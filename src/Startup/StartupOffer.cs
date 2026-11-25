@@ -128,10 +128,10 @@ namespace BetterMods.Startup
 
             if (!DesktopShortcut.IsSupported)
             {
-                string command = DesktopShortcut.ShellCommand(HookPathOrNull() ?? "");
+                string command = DesktopShortcut.ShellCommand(HookPathOrNull());
                 return Dim(Why) + "\n" + (command == null
                     ? "Launch the game with DOTNET_STARTUP_HOOKS set to " + Escape(HookPathOrNull() ?? "BetterModsHook.dll in ModConfig/BetterMods") + "."
-                    : "To have profiles on the main menu from startup, launch the game with:\n" + Escape(command));
+                    : "To have profiles on the main menu from startup, launch the game from a shell with (the client log has it to copy):\n" + Escape(command));
             }
 
             string line = ShortcutExists
@@ -197,7 +197,7 @@ namespace BetterMods.Startup
             if (commandLogged || HookLaunched) return;
             commandLogged = true;
 
-            string command = DesktopShortcut.ShellCommand(HookPathOrNull() ?? "");
+            string command = DesktopShortcut.ShellCommand(HookPathOrNull());
             if (command == null) return;
 
             StartupLog.Notification(
