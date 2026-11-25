@@ -1,8 +1,8 @@
-<p style="font-size: 1.15em; line-height: 1.6; margin: 0 0 14px 0;"><strong>Mod profiles for Vintage Story's mod manager + custom "Playstyles".</strong> Keep named sets of enabled and disabled mods, switch between them with one click, pick which installed version of a mod each profile uses, and update your mods from the mod DB - all inside the game's own Mods screen.</p>
+<p style="font-size: 1.15em; line-height: 1.6; margin: 0 0 14px 0;"><strong>Mod profiles for Vintage Story's mod manager + custom "Playstyles".</strong> Keep named sets of enabled and disabled mods, switch between them with one click, pick which version of a mod each profile uses - installed or straight from the mod DB - and update your mods from the mod DB - all inside the game's own Mods screen.</p>
 <div style="display: flex; flex-wrap: wrap; gap: 10px; margin: 14px 0 18px 0;">
-<div style="flex: 1 1 180px; padding: 10px 14px; border: 1px solid #d7cfbf; border-radius: 10px; background: #faf7f0;"><strong>Client-side only</strong><br /><span style="font-size: 0.9em; color: #7a6f5f;">works on any server</span></div>
-<div style="flex: 1 1 180px; padding: 10px 14px; border: 1px solid #d7cfbf; border-radius: 10px; background: #faf7f0;"><strong>Vintage Story 1.23.0-pre.1+</strong><br /><span style="font-size: 0.9em; color: #7a6f5f;">1.22: use BetterMods 1.2.1</span></div>
-<div style="flex: 1 1 180px; padding: 10px 14px; border: 1px solid #d7cfbf; border-radius: 10px; background: #faf7f0;"><strong>Main menu: Mods</strong><br /><span style="font-size: 0.9em; color: #7a6f5f;">profile tabs above the list</span></div>
+<div style="flex: 1 1 180px; padding: 10px 14px; border: 1px solid #d7cfbf; border-radius: 10px; background: #faf7f0;"><strong>Client-side only</strong><br /><span style="font-size: 0.9em; color: #7a6f5f;">Works on any server</span></div>
+<div style="flex: 1 1 180px; padding: 10px 14px; border: 1px solid #d7cfbf; border-radius: 10px; background: #faf7f0;"><strong>Vintage Story 1.23.0-pre.1+</strong><br /><span style="font-size: 0.9em; color: #7a6f5f;">1.22: use BetterMods 1.2.1</span><span style="font-size: 0.9em; color: #7a6f5f;"> (shhhhh)</span></div>
+<div style="flex: 1 1 180px; padding: 10px 14px; border: 1px solid #d7cfbf; border-radius: 10px; background: #faf7f0;"><strong>Main menu: Mods</strong><br /><span style="font-size: 0.9em; color: #7a6f5f;">Profile tabs above the list</span></div>
 <div style="flex: 1 1 180px; padding: 10px 14px; border: 1px solid #d7cfbf; border-radius: 10px; background: #faf7f0;"><strong>In game: Mod Profiles</strong><br /><span style="font-size: 0.9em; color: #7a6f5f;">bind a key in Settings &gt; Controls</span></div>
 </div>
 <h2 style="margin: 28px 0 10px 0; padding-bottom: 4px; border-bottom: 1px solid #e4dccb; color: #3a342c;">Lets be clear: this is a filthy Hack of a mod</h2>
@@ -29,6 +29,7 @@
 <ul style="line-height: 1.6; padding-left: 22px; margin: 8px 0;">
 <li style="margin: 6px 0;"><strong>Profiles as tabs</strong> - one per profile; <strong>+</strong> copies the one you are viewing, right-click to rename or delete. <strong>Apply Profile</strong> writes the game's own settings.</li>
 <li style="margin: 6px 0;"><strong>One card per mod</strong> - several installed versions share a card with a version drop-down; each profile can use a different version.</li>
+<li style="margin: 6px 0;"><strong>Any version from the mod DB</strong> - the drop-down lists every release of the mod, not just the ones you have. Click one you don't have and it downloads and switches to it.</li>
 <li style="margin: 6px 0;"><strong>Update checking</strong> against mods.vintagestory.at, with <strong>Update all</strong> and a <strong>(Retracted)</strong> note.</li>
 <li style="margin: 6px 0;"><strong>Fix dependencies</strong> - switches on, or downloads, what a mod needs.</li>
 <li style="margin: 6px 0;"><strong>Singleplayer worlds remember their mods</strong> and offer the matching profile.</li>
@@ -175,7 +176,21 @@ exec '&lt;game folder&gt;/Vintagestory' "$@"</pre>
 </div>
 <ul>
 <li style="margin: 6px 0;"><strong>Several versions of one mod</strong> share one card. Click the arrow on the version label and pick one: it is switched on in the viewed profile and the others are switched off.</li>
-<li style="margin: 6px 0;"><strong>Every mod DB version:</strong> for a mod on the mod DB the drop-down also lists every release it has (newest first) - greyed out with a download symbol when not installed, with a hint like <strong>(1.22)</strong> when not tagged for your game version. Click one to download it and switch the viewed profile to it, like Update (another game version asks first; the other versions stay). Long lists show installed + the newest 10, then <strong>Show all</strong>. Main menu only - in game it says so.</li>
+</ul>
+<div style="margin: 4px 0 14px; padding: 8px; border: 1px solid #d7cfbf; border-radius: 10px;"><img style="max-width: 100%; height: auto; border-radius: 6px; display: block; margin: 0 auto;" src="https://raw.githubusercontent.com/Seggr/BetterMods/main/docs/moddb/screenshots/10-version-dropdown-moddb.png" alt="Version drop-down of a mod on the mod DB: the version in use ticked, another installed version in white, every other release greyed out with a download symbol and its game version, then Show all" />
+<div style="font-size: 0.85em; color: #7a6f5f; margin-top: 6px; text-align: center;">Version drop-down of a mod on the mod DB: the version in use ticked, another installed version in white, every other release greyed out with a download symbol and its game version, then Show all</div>
+</div>
+<ul>
+<li style="margin: 6px 0;"><strong>Every mod DB version, downloaded or not:</strong> for a mod on the mod DB the drop-down lists every release it has, newest first - not just the ones in your Mods folder. The list loads the first time you open the drop-down (it shows <strong>Loading versions...</strong> for a moment) and is kept for the session.
+<ul>
+<li style="margin: 4px 0;"><strong>White</strong> versions are installed; the <strong>tick</strong> marks the one the viewed profile uses.</li>
+<li style="margin: 4px 0;"><strong>Greyed out with a download symbol</strong>: not installed. Click it to download that release and switch the viewed profile to it, the same way <strong>Update to ...</strong> does. Nothing is deleted - the version you had stays installed and in the list, so switching back is one click.</li>
+<li style="margin: 4px 0;"><strong>(1.22)</strong> after a version: that release is tagged for a different game version than yours. It still installs, but asks you first.</li>
+<li style="margin: 4px 0;"><strong>Show all N versions</strong>: long lists show your installed versions and the newest 10; click it for the rest.</li>
+<li style="margin: 4px 0;">Mods with only one installed version get the drop-down too, so you can go back to an older release or try a newer one.</li>
+<li style="margin: 4px 0;">Downloads happen on the main menu only; the in-game dialog lists the versions and tells you to install from the main menu.</li>
+</ul>
+</li>
 <li style="margin: 6px 0;"><strong>Restart notice:</strong> the game cannot swap the code of a mod it already loaded this session. Pointing a profile at a <em>different version</em> of such a mod shows "Restart needed - version changed". Never after a fresh launch, for mods that are off, for content-only mods, or for plain enable/disable.</li>
 </ul>
 </div>
@@ -196,7 +211,7 @@ exec '&lt;game folder&gt;/Vintagestory' "$@"</pre>
 <div style="margin: 4px 0 14px; padding: 8px; border: 1px solid #d7cfbf; border-radius: 10px;"><img style="max-width: 100%; height: auto; border-radius: 6px; display: block; margin: 0 auto;" src="https://raw.githubusercontent.com/Seggr/BetterMods/main/docs/moddb/screenshots/08-tooltip-update.png" alt="Tooltip of a mod with an update tagged for the exact game version: the green Update available line" />
 <div style="font-size: 0.85em; color: #7a6f5f; margin-top: 6px; text-align: center;">Tooltip of a mod with an update tagged for the exact game version: the green Update available line (Also Bannta you should go lookup what Semver is and what the numbers mean)</div>
 </div>
-<p><strong>Installing</strong> happens only when you click <strong>Update to ...</strong> or <strong>Update all</strong>, and only on the main menu:</p>
+<p><strong>Installing</strong> happens only when you click <strong>Update to ...</strong>, <strong>Update all</strong> or a greyed-out version in the drop-down, and only on the main menu:</p>
 <ul>
 <li style="margin: 6px 0;"><strong>Old versions are never deleted</strong> - the new file goes next to the old one and both stay in the version drop-down.</li>
 <li style="margin: 6px 0;"><strong>Only the viewed profile</strong> switches to the new version; every other profile keeps its own.</li>

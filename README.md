@@ -28,8 +28,8 @@ vanilla until a world loads. Nothing on your system is changed globally. See
 # BetterMods
 
 Mod **profiles** for Vintage Story's mod manager + custom "Playstyles". Keep named sets of enabled and disabled mods,
-switch between them with one click, pick which installed version of a mod each profile uses, and
-update your mods from the mod DB - all inside the game's own Mods screen.
+switch between them with one click, pick which version of a mod each profile uses - installed or
+straight from the mod DB - and update your mods from the mod DB - all inside the game's own Mods screen.
 
 ![Main-menu Mods screen: profile tabs above the mod list, mod cards with update buttons, the update status with Update all, and Apply Profile](docs/moddb/screenshots/01-mods-screen.png)
 
@@ -280,6 +280,8 @@ Installing is main-menu only: in game, those versions are listed but clicking on
 
 ![Two installed versions of one mod: the version drop-down open under the version label, the one in use ticked](docs/moddb/screenshots/03-version-dropdown.png)
 
+![Version drop-down of a mod on the mod DB: the version in use ticked, another installed version in white, every other release greyed out with a download symbol and its game version, then Show all](docs/moddb/screenshots/10-version-dropdown-moddb.png)
+
 **Restart notice.** The game cannot swap the code of a mod it has already loaded this session. If
 the viewed profile points such a mod at a *different* version, BetterMods says so:
 
@@ -315,8 +317,8 @@ again when you press **Reload Mods** or the status button. It never checks on a 
 ![Tooltip of a mod with an update tagged for the exact game version: the green Update available line](docs/moddb/screenshots/08-tooltip-update.png)
 *(Also Bannta you should go lookup what Semver is and what the numbers mean)*
 
-**Installing** happens only when you click **Update to ...** or **Update all**, and only on the main
-menu:
+**Installing** happens only when you click **Update to ...**, **Update all** or a greyed-out
+version in the version drop-down, and only on the main menu:
 
 - The new version is downloaded into your `Mods` folder **next to** the old one. **Old versions are
   never deleted** - they stay installed and in the version drop-down.
