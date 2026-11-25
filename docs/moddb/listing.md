@@ -59,9 +59,10 @@ mod page.
 | `07-add-shortcut.png` | figure 7 | BetterMods' own card with the Add Shortcut button, greyed out once the shortcut exists. |
 | `08-tooltip-update.png` | figure 8 | Tooltip of a mod with an update tagged for the exact game version: the green Update available line. |
 | `09-saved-playstyles.png` | figure 9 | Create New World with Save and Delete playstyle, and a saved custom playstyle. |
+| `10-version-dropdown-moddb.png` | figure 10 | Version drop-down of a mod on the mod DB: the version in use ticked, another installed version in white, every other release greyed out with a download symbol and its game version, then Show all. |
 
-**Upload order:** `logo-480x320.png` first (then select it as the logo), then `01` to `09` in file
-order, so the gallery opens on the hero shot. That is 10 of the 12 slots.
+**Upload order:** `logo-480x320.png` first (then select it as the logo), then `01` to `10` in file
+order, so the gallery opens on the hero shot. That is 11 of the 12 slots.
 
 **Logo.** The DB wants **480x480** or **480x320**; `logo-480x320.png` is the 480x320 one (it matches
 the listing cards). It is uploaded as a screenshot and counts toward the 12.
@@ -73,9 +74,9 @@ recognisable.
 
 ### Optional - add later
 
-Not captured yet. When one exists, commit it as `10-...png` and so on to `docs/moddb/screenshots/`,
-push it, and add a figure for it in the section named (only two slots are left,
-so pick the two that matter most):
+Not captured yet. When one exists, commit it as `11-...png` to `docs/moddb/screenshots/`,
+push it, and add a figure for it in the section named (only one slot is left,
+so pick the one that matters most):
 
 | Shot | What to capture | Section in `description.html` |
 |---|---|---|
@@ -106,7 +107,7 @@ Notes for later edits:
 - The editor strips `<script>`, `<style>` blocks, `<link>`, forms, `on*` attributes and most embeds.
   Keep styling inline, as the file does.
 - **Do not add HTML comments** - the site turns them into visible text.
-- The file is about 48 KB (most of it inline styling); the hard limit is 65,535 bytes. Keep
+- The file is about 54 KB (most of it inline styling); the hard limit is 65,535 bytes. Keep
   additions modest.
 - If the editor rewrites something on save, edit `description.html` here to match so the next paste
   does not undo it.
@@ -126,7 +127,10 @@ has no upload API).
    suffix such as `-pre.1`.
 6. Download `bettermods_X.Y.Z.zip` from the new GitHub Release.
 7. On the mod page's add-release form, upload the zip, tick the game version from `modinfo.json`'s
-   `dependencies.game`, paste the changelog (the release notes, without their Mod DB upload
-   block), and save. The DB reads the version
-   from the zip and refuses one it already has. The release notes' **Mod DB upload** block repeats
-   these steps with the exact names filled in.
+   `dependencies.game`, paste the GitHub Release notes as the changelog, and save. The DB reads the
+   version from the zip and refuses one it already has.
+
+The release notes are only a change summary, built by `.github/scripts/release-notes.sh` from the
+commit subjects since the previous tag: `feat:` commits under **New**, `fix:` under **Fixed**, other
+types under **Changes**, and `docs`, `ci`, `build`, `release`, `chore`, `test` and `style` commits
+left out. Write commit subjects as a player would read them; they become the changelog.
