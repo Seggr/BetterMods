@@ -153,22 +153,95 @@ The hook file only exists after BetterMods has run once, so load a world once fi
 ### Linux and macOS
 
 No shortcut is made. The greyed-out **Add Shortcut** button's tooltip shows the exact command for
-your install, and the same command is written once to `client-main.log`. It has this form:
+your install, and the same command is written once to `client-main.log`. It sets the variable only
+when the hook file is there, so the game still starts if the file is ever missing:
 
 ```sh
-DOTNET_STARTUP_HOOKS='<data folder>/ModConfig/BetterMods/BetterModsHook.dll' '<game folder>/Vintagestory'
+H='<data folder>/ModConfig/BetterMods/BetterModsHook.dll'; [ -f "$H" ] && export DOTNET_STARTUP_HOOKS="$H"; exec '<game folder>/Vintagestory'
 ```
 
-On Linux the data folder is normally `~/.config/VintagestoryData`. To keep the game launchable if
-the hook file is ever missing, use a script that sets the variable only when the file is there
-(adjust the paths to match the tooltip or log line):
+The exact hook path for your install is in that tooltip and log line - prefer copying it from there
+over typing it. With a custom data folder the command also ends in `--dataPath '<data folder>'`.
 
-```sh
-#!/bin/sh
-HOOK="$HOME/.config/VintagestoryData/ModConfig/BetterMods/BetterModsHook.dll"
-if [ -f "$HOOK" ]; then export DOTNET_STARTUP_HOOKS="$HOOK"; fi
-exec '<game folder>/Vintagestory' "$@"
-```
+**Linux.** The data folder is normally `~/.config/VintagestoryData` (`$XDG_CONFIG_HOME` when that is
+set). These steps make a launch script and a menu entry with the Vim editor, in a terminal. Type
+what is shown `like this` exactly; **bold** names a key to press.
+
+*A word to Linux players: I understand you are a neck beard and a nerd - you use Linux, after all -
+so I assume you want to keep growing that beard and use Vim like a true alpha nerd. These steps are
+written for you.*
+
+1. Create the folders: `mkdir -p ~/.local/bin ~/.local/share/applications`
+2. If Vim is not installed (`vim: command not found`), install it with your distro's package
+   manager, e.g. `sudo apt install vim` (Debian, Ubuntu, Mint), `sudo dnf install vim` (Fedora) or
+   `sudo pacman -S vim` (Arch).
+3. Open the new script in Vim: `vim ~/.local/bin/vs-bettermods`
+4. Press `i`. The bottom line shows `-- INSERT --`: you can now type.
+5. Paste this script with **Ctrl+Shift+V** (the terminal's paste; or right-click > Paste):
+
+   ```sh
+   #!/bin/sh
+   HOOK="${XDG_CONFIG_HOME:-$HOME/.config}/VintagestoryData/ModConfig/BetterMods/BetterModsHook.dll"
+   if [ -f "$HOOK" ]; then export DOTNET_STARTUP_HOOKS="$HOOK"; fi
+   exec '<game folder>/Vintagestory' "$@"
+   ```
+
+6. Replace `<game folder>` with your game folder, and the hook path if yours differs from the
+   tooltip or log line. Move with the arrow keys; **Backspace** deletes while `-- INSERT --` shows.
+7. Press **Esc** (`-- INSERT --` goes away), type `:wq` and press **Enter** to save and quit.
+8. Make it executable: `chmod +x ~/.local/bin/vs-bettermods`
+9. Test it: `~/.local/bin/vs-bettermods` - the game should start.
+10. For a menu entry, open `vim ~/.local/share/applications/vintagestory-bettermods.desktop`,
+    press `i`, paste the lines below with **Ctrl+Shift+V**, replace `/home/<you>` with your real
+    home folder (`echo $HOME` prints it), then press **Esc**, type `:wq` and press **Enter**.
+    `Exec=` is not a shell: use the script's absolute path - no `~`, no `$HOME`, no `VAR=x` prefix.
+    Optionally add an `Icon=` line pointing at the game's icon.
+
+    ```ini
+    [Desktop Entry]
+    Type=Application
+    Name=Vintage Story (BetterMods)
+    Exec="/home/<you>/.local/bin/vs-bettermods"
+    Terminal=false
+    Categories=Game;
+    ```
+
+If something goes wrong in Vim:
+
+- Press **Esc**, then `u` to undo the last change (press `u` again to undo more).
+- Press **Esc**, type `:q!` and press **Enter** to quit without saving, then start that step again.
+- If the pasted lines come out with ever-growing indentation (an older Vim without bracketed
+  paste), press **Esc** and `u` until the paste is gone, type `:set paste` and press **Enter**,
+  then press `i` and paste again.
+
+**Flatpak (Flathub `at.vintagestory.VintageStory`).** The data folder is
+`~/.var/app/at.vintagestory.VintageStory/config/VintagestoryData`, and the variable is passed into
+the sandbox with `flatpak run --env=`. The tooltip and log line already give the Flatpak form when
+the game runs as a Flatpak. Same keystrokes as above, with a different script:
+
+1. Do steps 1-4 above: create the folders, install Vim if needed, run
+   `vim ~/.local/bin/vs-bettermods` and press `i`.
+2. Paste this script instead with **Ctrl+Shift+V**:
+
+   ```sh
+   #!/bin/sh
+   HOOK="$HOME/.var/app/at.vintagestory.VintageStory/config/VintagestoryData/ModConfig/BetterMods/BetterModsHook.dll"
+   if [ -f "$HOOK" ]; then
+     exec flatpak run --env=DOTNET_STARTUP_HOOKS="$HOOK" at.vintagestory.VintageStory "$@"
+   else
+     exec flatpak run at.vintagestory.VintageStory "$@"
+   fi
+   ```
+
+3. There is no game folder to fill in; change the hook path only if yours differs from the tooltip
+   or log line. Press **Esc**, type `:wq` and press **Enter**.
+4. Do steps 8-10 above unchanged: `chmod +x`, test, and the menu entry.
+
+**macOS.** The data folder is normally `~/Library/Application Support/VintagestoryData`. Use the
+Linux script with that hook path:
+`HOOK="$HOME/Library/Application Support/VintagestoryData/ModConfig/BetterMods/BetterModsHook.dll"`,
+and the game launcher inside `<game folder>` - copy both from the tooltip or log line. The Vim
+steps for the script (1-9 above) work the same in Terminal.app, except paste is **Cmd+V**.
 
 > **Warning: never set `DOTNET_STARTUP_HOOKS` globally.** If it points at a file that is missing or
 > is not a valid startup hook, **the game does not start at all** - no error dialog, no game log.
@@ -582,7 +655,8 @@ to its log, and the game starts normally.
   an older version of it on moves to the newest. (Updates and dependencies BetterMods installs
   itself go only to the viewed profile.)
 - **ASCII only on cards** - the card font has no fallback, so non-ASCII characters show as `?`.
-- **Windows-only shortcut.** On Linux and macOS you add the launch command yourself. The shortcut
+- **Windows-only shortcut.** On Linux and macOS (Flatpak included) you add the launch script, and
+  any menu entry, yourself - see [Linux and macOS](#linux-and-macos). The shortcut
   also cannot be made if a path contains `%` or `"`.
 - **Saved playstyles based on Creative Building** are not recognised as creative by the game's
   new-world checks: the random world name is a survival one, the large-height warning uses the

@@ -227,28 +227,128 @@ namespace BetterMods.Startup
             return null;
         }
 
+        /// <summary>The Flathub app id of Vintage Story, used when the sandbox does not say its own.</summary>
+        public const string DefaultFlatpakId = "at.vintagestory.VintageStory";
+
         /// <summary>
-        /// The POSIX-shell launch command for Linux/macOS, where no shortcut is made:
-        /// <c>DOTNET_STARTUP_HOOKS='&lt;hook&gt;' '&lt;game&gt;'</c>. Null when the game executable
-        /// cannot be found.
+        /// The POSIX-shell launch command for Linux/macOS, where no shortcut is made - see
+        /// <see cref="PosixCommand"/> for its forms. Gathers this process's facts (hook path, game
+        /// executable or <c>dotnet Vintagestory.dll</c>, <c>--dataPath</c>, Flatpak sandbox) and hands
+        /// them to that pure builder. Null when no useful command can be made. Never throws.
         /// </summary>
         public static string ShellCommand(string hookPath)
         {
-            string game = PosixGameCommand();
-            if (game == null) return null;
+            try
+            {
+                string flatpakId = FlatpakAppId();
+                string[] game = flatpakId == null ? PosixGameArgv() : null;
 
-            string command = "DOTNET_STARTUP_HOOKS=" + ShellQuote(hookPath) + " " + game;
-
-            string dataPath = DataPathArgument();
-            if (dataPath != null) command += " --dataPath " + ShellQuote(dataPath);
-
-            return command;
+                return PosixCommand(hookPath, game, DataPathArgument(), flatpakId);
+            }
+            catch (Exception)
+            {
+                return null;
+            }
         }
 
-        private static string PosixGameCommand()
+        /// <summary>
+        /// The POSIX-shell command that starts the game with the startup hook, guarded so a missing
+        /// hook file still starts a plain game (a <c>DOTNET_STARTUP_HOOKS</c> entry naming a missing file
+        /// stops the game launching, with nothing logged). Pure: every path is single-quoted.
+        /// <list type="bullet">
+        /// <item>Plain install: <c>H='&lt;hook&gt;'; [ -f "$H" ] &amp;&amp; export DOTNET_STARTUP_HOOKS="$H"; exec '&lt;game&gt;'... [--dataPath '&lt;data&gt;']</c>,
+        /// where <paramref name="gameArgv"/> is the executable, or <c>dotnet</c> plus <c>Vintagestory.dll</c>.</item>
+        /// <item>Flatpak (<paramref name="flatpakId"/> set; <paramref name="gameArgv"/> ignored, the sandbox
+        /// paths do not exist on the host): <c>H='&lt;hook&gt;'; if [ -f "$H" ]; then exec flatpak run --env=DOTNET_STARTUP_HOOKS="$H" '&lt;id&gt;'...; else exec flatpak run '&lt;id&gt;'...; fi</c>.
+        /// The hook path is the same inside and outside the sandbox (<c>~/.var/app/&lt;id&gt;/...</c>).</item>
+        /// </list>
+        /// Null when <paramref name="hookPath"/> is empty (a command without the hook is just the game)
+        /// or, outside Flatpak, when the game is unknown.
+        /// </summary>
+        public static string PosixCommand(string hookPath, string[] gameArgv, string dataPath, string flatpakId)
+        {
+            if (string.IsNullOrEmpty(hookPath)) return null;
+
+            string appArgs = string.IsNullOrEmpty(dataPath) ? "" : " --dataPath " + ShellQuote(dataPath);
+            string setHook = "H=" + ShellQuote(hookPath) + "; ";
+
+            if (!string.IsNullOrEmpty(flatpakId))
+            {
+                string app = ShellQuote(flatpakId) + appArgs;
+                return setHook + "if [ -f \"$H\" ]; then exec flatpak run --env=DOTNET_STARTUP_HOOKS=\"$H\" " + app +
+                       "; else exec flatpak run " + app + "; fi";
+            }
+
+            if (gameArgv == null || gameArgv.Length == 0) return null;
+
+            StringBuilder game = new StringBuilder();
+            foreach (string word in gameArgv)
+            {
+                if (string.IsNullOrEmpty(word)) return null;
+                if (game.Length > 0) game.Append(' ');
+                game.Append(ShellQuote(word));
+            }
+
+            return setHook + "[ -f \"$H\" ] && export DOTNET_STARTUP_HOOKS=\"$H\"; exec " + game + appArgs;
+        }
+
+        /// <summary>
+        /// The Flatpak app id when this process runs in a Flatpak sandbox, else null. <c>FLATPAK_ID</c>
+        /// when set; otherwise, when <c>/.flatpak-info</c> exists, its <c>[Application] name=</c>, or
+        /// <see cref="DefaultFlatpakId"/>. Never throws.
+        /// </summary>
+        public static string FlatpakAppId()
+        {
+            if (OperatingSystem.IsWindows()) return null;
+
+            try
+            {
+                string id = Environment.GetEnvironmentVariable("FLATPAK_ID");
+                if (!string.IsNullOrWhiteSpace(id)) return id.Trim();
+
+                const string Info = "/.flatpak-info";
+                if (!File.Exists(Info)) return null;
+
+                try
+                {
+                    bool inApplication = false;
+                    foreach (string raw in File.ReadLines(Info))
+                    {
+                        string line = raw.Trim();
+                        if (line.StartsWith("[", StringComparison.Ordinal))
+                        {
+                            inApplication = line == "[Application]";
+                            continue;
+                        }
+
+                        if (inApplication && line.StartsWith("name=", StringComparison.Ordinal))
+                        {
+                            string name = line.Substring("name=".Length).Trim();
+                            if (name.Length > 0) return name;
+                        }
+                    }
+                }
+                catch (Exception)
+                {
+                    // Unreadable: still a sandbox, assume the Flathub build.
+                }
+
+                return DefaultFlatpakId;
+            }
+            catch (Exception)
+            {
+                return null;
+            }
+        }
+
+        /// <summary>
+        /// The game's command words, unquoted: the executable, or - launched as
+        /// <c>dotnet Vintagestory.dll</c> - <c>dotnet</c> and the dll. Null when unknown.
+        /// </summary>
+        private static string[] PosixGameArgv()
         {
             string exe = GameExecutable();
-            if (exe != null) return ShellQuote(exe);
+            if (exe != null) return new[] { exe };
 
             // Launched as "dotnet Vintagestory.dll".
             try
@@ -258,7 +358,7 @@ namespace BetterMods.Startup
                 if (!string.IsNullOrEmpty(process) && File.Exists(dll) &&
                     string.Equals(Path.GetFileNameWithoutExtension(process), "dotnet", StringComparison.OrdinalIgnoreCase))
                 {
-                    return ShellQuote(process) + " " + ShellQuote(Path.GetFullPath(dll));
+                    return new[] { process, Path.GetFullPath(dll) };
                 }
             }
             catch (Exception)
