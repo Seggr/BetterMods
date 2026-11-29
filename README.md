@@ -303,6 +303,8 @@ alike, sits one toolbar row:
   - It never touches BetterMods itself, the game's core mods or blocked mods.
   - Enabling uses the version each card already has selected, so it never needs a restart.
 
+![Toolbar between the tabs and the list: filter box, Sort button, the count and the master checkbox, part-ticked while only some shown mods are on](docs/moddb/screenshots/11-mod-list-toolbar.png)
+
 ## The in-game Mod Profiles dialog
 
 The same tabs, cards, version picker and **Apply Profile**, inside a running world - so you never

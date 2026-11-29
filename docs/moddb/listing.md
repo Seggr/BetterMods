@@ -39,7 +39,7 @@ description. On every release, set the game version tags to the versions it actu
 ## Screenshots
 
 The images are ready in `screenshots/` (PNG, native game pixels, cropped, no edits beyond cropping;
-each well under the DB's 2 MB and 1920x1080 px limits; the hero shot is scaled 97.6% and the playstyles shot trimmed 2 px to fit 1080). The DB takes up to 12.
+each well under the DB's 2 MB limit; all but `11` fit 1920x1080 - the hero shot is scaled 97.6% and the playstyles shot trimmed 2 px to fit 1080). The DB takes up to 12.
 
 `description.html` already points at these files in the GitHub repo
 (`https://raw.githubusercontent.com/Seggr/BetterMods/main/docs/moddb/screenshots/<file>`), so the
@@ -61,9 +61,10 @@ mod page.
 | `08-tooltip-update.png` | figure 8 | Tooltip of a mod with an update tagged for the exact game version: the green Update available line. |
 | `09-saved-playstyles.png` | figure 9 | Create New World with Save and Delete playstyle, and a saved custom playstyle. |
 | `10-version-dropdown-moddb.png` | figure 10 | Version drop-down of a mod on the mod DB: the version in use ticked, another installed version in white, every other release greyed out with a download symbol and its game version, then Show all. |
+| `11-mod-list-toolbar.png` | figure 11 | Toolbar between the tabs and the list: filter box, Sort button, the count and the master checkbox, part-ticked while only some shown mods are on. 1200x1116 - **36 px over the 1080 limit**, so the gallery upload needs a trimmed copy (the bottom button row can go); the description links the full file. Its BetterMods card still reads 1.4.0, the version re-released as 1.3.2. |
 
-**Upload order:** `logo-480x320.png` first (then select it as the logo), then `01` to `10` in file
-order, so the gallery opens on the hero shot. That is 11 of the 12 slots.
+**Upload order:** `logo-480x320.png` first (then select it as the logo), then `01` to `11` in file
+order, so the gallery opens on the hero shot. That is all 12 slots.
 
 **Logo.** The DB wants **480x480** or **480x320**; `logo-480x320.png` is the 480x320 one (it matches
 the listing cards). It is uploaded as a screenshot and counts toward the 12.
@@ -75,9 +76,9 @@ recognisable.
 
 ### Optional - add later
 
-Not captured yet. When one exists, commit it as `11-...png` to `docs/moddb/screenshots/`,
-push it, and add a figure for it in the section named (only one slot is left,
-so pick the one that matters most; a figure costs about 600 bytes, see the size note below):
+Not captured yet. When one exists, commit it as `12-...png` to `docs/moddb/screenshots/`,
+push it, and add a figure for it in the section named (the gallery is full, so it can only replace
+an upload; a figure costs about 700 bytes, see the size note below):
 
 | Shot | What to capture | Section in `description.html` |
 |---|---|---|
@@ -85,7 +86,7 @@ so pick the one that matters most; a figure costs about 600 bytes, see the size 
 | Fix dependencies | A card with the yellow **Fix dependencies** button, hovered so the tooltip lists the dependency problems. | "Fix dependencies" |
 | World-start prompt | Starting a singleplayer world with the wrong profile: headline, list of missing mods, and **Cancel / Play with ... / Switch to ...**. | "Worlds remember their profile and mods" |
 | Open mod page question | The first-click question: **Cancel / Always trust mods.vintagestory.at / Open**. | "Open mod page and trusted links" |
-| Mod list toolbar (1.3.2) | The toolbar between the tabs and the list with a filter typed in (e.g. `lib`): the filter box, the sort button, "K shown, N of M on" and the master checkbox part-ticked. | "Profiles" (the Toolbar bullet) |
+| ~~Mod list toolbar (1.3.2)~~ | **Done** - `11-mod-list-toolbar.png`, figure 11 (no filter typed in). | "Profiles" (the Toolbar bullet) |
 
 Take them at a GUI scale where text is easy to read, then crop to the feature with a little room
 around it (no upscaling).
@@ -109,8 +110,9 @@ Notes for later edits:
 - The editor strips `<script>`, `<style>` blocks, `<link>`, forms, `on*` attributes and most embeds.
   Keep styling inline, as the file does.
 - **Do not add HTML comments** - the site turns them into visible text.
-- The file is **63,995 bytes** at 1.3.2 (LF line endings, most of it inline styling); the hard limit
-  is 65,535 bytes, so only about **1.5 KB** is left. Anything new needs an equal trim elsewhere -
+- The file is **64,703 bytes** at 1.3.2 with the toolbar figure (LF line endings, most of it inline
+  styling); the hard limit is 65,535 bytes, so only about **800 bytes** are left - not enough for
+  another figure. Anything new needs an equal trim elsewhere -
   measure the byte count (not characters) after every edit.
 - If the editor rewrites something on save, edit `description.html` here to match so the next paste
   does not undo it.
