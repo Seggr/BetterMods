@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using BetterMods.Profiles;
 using BetterMods.Updates;
 using HarmonyLib;
@@ -172,6 +173,18 @@ namespace BetterMods.Gui
         /// </summary>
         public static void CaptureScroll(GuiScreenMods screen)
         {
+            // The filter box is rebuilt with everything else; a rebuild that lands while the player is
+            // typing (an update check answering) must hand the keyboard back to the new one.
+            focusFilterOnce = ModListToolbar.FilterHasFocus(screen?.ElementComposer);
+
+            if (scrollToTopOnce)
+            {
+                // A re-sort: the rows the player was looking at are somewhere else now.
+                scrollToTopOnce = false;
+                DiscardCapturedScroll();
+                return;
+            }
+
             pendingScroll = ModListScroll.Capture(screen?.ElementComposer, ScrollbarKey);
             hasPendingScroll = true;
         }
@@ -307,7 +320,36 @@ namespace BetterMods.Gui
             if (profileId == null || profileId != ProfileStore.ActiveProfile?.Id) return;
 
             ProfileStore.PushGroupToClientSettings(group.Keys, group.Enabled ? group.SelectedKey : null);
+            MirrorLiveStatus(group);
+        }
 
+        /// <summary>
+        /// <see cref="MirrorToClientSettingsIfActive(string, ModVersionGroup)"/> for several groups, with
+        /// ONE <c>ClientSettings</c> write - the toolbar's enable/disable-all. Each group is pushed
+        /// exactly as the single-group overload pushes it.
+        /// </summary>
+        public static void MirrorToClientSettingsIfActive(string profileId, IReadOnlyList<ModVersionGroup> groups)
+        {
+            if (groups == null || groups.Count == 0) return;
+            if (profileId == null || profileId != ProfileStore.ActiveProfile?.Id) return;
+
+            List<KeyValuePair<List<string>, string>> pushes = new List<KeyValuePair<List<string>, string>>();
+            foreach (ModVersionGroup group in groups)
+            {
+                if (group != null) pushes.Add(new KeyValuePair<List<string>, string>(group.Keys, group.Enabled ? group.SelectedKey : null));
+            }
+
+            ProfileStore.PushGroupsToClientSettings(pushes);
+
+            foreach (ModVersionGroup group in groups)
+            {
+                if (group != null) MirrorLiveStatus(group);
+            }
+        }
+
+        /// <summary>The live <c>ModContainer.Status</c> half of the mirror, as vanilla's own toggle sets it.</summary>
+        private static void MirrorLiveStatus(ModVersionGroup group)
+        {
             ModContainer selected = group.Selected;
             foreach (ModContainer version in group.Versions)
             {
@@ -315,6 +357,348 @@ namespace BetterMods.Gui
                 if (version.Status != ModStatus.Enabled && version.Status != ModStatus.Disabled) continue;
 
                 version.Status = group.Enabled && version == selected ? ModStatus.Enabled : ModStatus.Disabled;
+            }
+        }
+
+        // ---------------------------------------------------------------- list view (filter, sort, bulk)
+
+        // Session view state. Static, like the viewed profile, so it survives every in-place rebuild
+        // (SuppressNextViewReset re-entries, tab switches, update refreshes, resizes); a genuine
+        // (re)open of the screen clears it (ResetListView, from the OnScreenLoaded prefix). Display
+        // only - nothing here is ever saved.
+        private static string filterText = "";
+        private static ModListSort sortMode = ModListSort.Name;
+
+        private static bool toolbarShown;
+        private static bool suppressFilterEvents;
+        private static bool filterReloadQueued;
+        private static bool focusFilterOnce;
+        private static bool scrollToTopOnce;
+
+        /// <summary>
+        /// Every row the last <c>LoadModCells</c> produced, after grouping, in vanilla's order - the
+        /// list the filter and sort are applied to. The cell list itself only ever holds the rows
+        /// that are shown.
+        /// </summary>
+        private static readonly List<ModCellEntry> AllEntries = new List<ModCellEntry>();
+
+        /// <summary>
+        /// True for a mod vanilla treats as part of the game - the predicate behind the core-mod
+        /// confirmation on a row click (<c>GuiScreenMods.OnClickCellRight</c>: <c>mod.Info != null &amp;&amp;
+        /// mod.Info.CoreMod</c>). Shared by that confirmation and the toolbar's lock.
+        /// </summary>
+        public static bool IsCoreMod(ModContainer mod)
+        {
+            return mod?.Info != null && mod.Info.CoreMod;
+        }
+
+        /// <summary>Clears the filter and the sort, for a genuine (re)open of the screen.</summary>
+        public static void ResetListView()
+        {
+            filterText = "";
+            sortMode = ModListSort.Name;
+            focusFilterOnce = false;
+            scrollToTopOnce = false;
+        }
+
+        /// <summary><see cref="ResetListView"/> when a filter or a non-default sort is in force; true if it was.</summary>
+        private static bool ResetListViewIfActive()
+        {
+            bool active = ModListView.IsFiltering(filterText) || sortMode != ModListSort.Name;
+            if (active) ResetListView();
+            return active;
+        }
+
+        /// <summary>
+        /// Takes the grouped rows the <c>LoadModCells</c> postfix produced and returns the ones to
+        /// SHOW, filtered and sorted. Cells are only ever created for what this returns, so the cell
+        /// list's <c>elementCells</c> - which vanilla's click routing indexes - is exactly the visible
+        /// list (see NOTES, "cell index"). Never throws: on any failure every row is shown, in order.
+        /// </summary>
+        public static List<ModCellEntry> ApplyListView(List<ModCellEntry> entries)
+        {
+            AllEntries.Clear();
+            if (entries == null) return new List<ModCellEntry>();
+
+            foreach (ModCellEntry entry in entries)
+            {
+                if (entry != null) AllEntries.Add(entry);
+            }
+
+            return ShownEntries();
+        }
+
+        /// <summary><see cref="AllEntries"/> through the current filter and sort. Never throws.</summary>
+        private static List<ModCellEntry> ShownEntries()
+        {
+            try
+            {
+                List<ModListRow<ModCellEntry>> rows = BuildRows(AllEntries, sortMode == ModListSort.UpdatesFirst);
+                return ModListView.Apply(rows, filterText, sortMode).Select(row => row.Item).ToList();
+            }
+            catch (Exception e)
+            {
+                BetterModsModSystem.Logger?.Error("[BetterMods] Could not filter the mod list; showing every mod.");
+                BetterModsModSystem.Logger?.Error(e);
+                return new List<ModCellEntry>(AllEntries);
+            }
+        }
+
+        /// <summary>
+        /// The toolbar's view of <paramref name="entries"/>. <paramref name="withUpdates"/> asks the
+        /// update service per row, which only the Updates first sort needs.
+        /// </summary>
+        private static List<ModListRow<ModCellEntry>> BuildRows(IEnumerable<ModCellEntry> entries, bool withUpdates)
+        {
+            List<ModListRow<ModCellEntry>> rows = new List<ModListRow<ModCellEntry>>();
+            if (entries == null) return rows;
+
+            foreach (ModCellEntry entry in entries)
+            {
+                if (entry == null) continue;
+
+                ModContainer mod = entry.Mod;
+                rows.Add(ModListToolbar.RowFor(entry, mod, GroupFor(mod), entry.Enabled, entry.Title, withUpdates));
+            }
+
+            return rows;
+        }
+
+        /// <summary>The rows the cell list is showing right now, in list order.</summary>
+        private static List<ModCellEntry> VisibleEntries(GuiScreenMods screen)
+        {
+            List<ModCellEntry> visible = new List<ModCellEntry>();
+
+            GuiElementCellList<ModCellEntry> list = screen?.ElementComposer?.GetCellList<ModCellEntry>(CellListKey);
+            if (list?.elementCells == null) return visible;
+
+            foreach (IGuiElementCell cell in list.elementCells)
+            {
+                if (cell is GuiElementModCell modCell && modCell.cell != null) visible.Add(modCell.cell);
+            }
+
+            return visible;
+        }
+
+        /// <summary>
+        /// Puts the count line and the master checkbox in step with the rows - after a rebuild, a
+        /// filter change, and a single row's own toggle (which rebuilds nothing). No-op without a
+        /// toolbar. Never throws.
+        /// </summary>
+        public static void RefreshToolbar(GuiScreenMods screen)
+        {
+            try
+            {
+                if (!toolbarShown) return;
+
+                GuiComposer composer = screen?.ElementComposer;
+                if (composer == null) return;
+
+                List<ModListRow<ModCellEntry>> all = BuildRows(AllEntries, withUpdates: false);
+                List<ModListRow<ModCellEntry>> visible = BuildRows(VisibleEntries(screen), withUpdates: false);
+
+                string count = ModListView.CountText(all, visible.Count, ModListView.IsFiltering(filterText));
+                ModListToolbar.Refresh(composer, count, ModListView.MasterState(visible), ModListView.CanToggle(visible));
+            }
+            catch (Exception e)
+            {
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not refresh the mod list toolbar: " + e.Message);
+            }
+        }
+
+        /// <summary>
+        /// Where the master checkbox goes, unscaled, in content-box coordinates: over the cards' on/off
+        /// column. Read after <see cref="FitBesideSidebar"/>, which narrows the list.
+        /// </summary>
+        private static double ToolbarBoxX(GuiComposer composer, ElementBounds insetBounds, ElementBounds clippingBounds, ElementBounds listBounds)
+        {
+            try
+            {
+                GuiElementCellList<ModCellEntry> cellList = composer.GetCellList<ModCellEntry>(CellListKey);
+                double cellPadding = cellList?.UnscaledCellHorPadding ?? 7;
+                return ModListToolbar.CardBoxX(insetBounds, clippingBounds, listBounds, cellPadding);
+            }
+            catch (Exception e)
+            {
+                // Negative: FitsWidth then says no, and the screen goes without a toolbar.
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not place the mod list toolbar: " + e.Message);
+                return -1.0;
+            }
+        }
+
+        /// <summary>
+        /// Adds the toolbar row at <paramref name="x"/>, <paramref name="y"/> (unscaled, content-box
+        /// coordinates) with the master checkbox at <paramref name="boxX"/>. Returns the added bounds,
+        /// or null when the row was not added - the caller then leaves the list unfiltered. Never throws.
+        /// </summary>
+        private static List<ElementBounds> AddToolbar(GuiScreenMods screen, GuiComposer composer, double x, double y, double boxX)
+        {
+            try
+            {
+                List<ElementBounds> added = ModListToolbar.Add(
+                    composer, x, y, boxX, RuntimeEnv.GUIScale,
+                    ModListView.SortLabel(sortMode),
+                    text => OnFilterChanged(screen, text),
+                    () => OnSortClicked(screen),
+                    () => OnBulkToggle(screen),
+                    () => !screen.IsOpened || PopupOpen(screen));
+
+                if (added == null) BetterModsModSystem.Logger?.Notification("[BetterMods] The mod list is too narrow for its toolbar; it is left out.");
+                return added;
+            }
+            catch (Exception e)
+            {
+                BetterModsModSystem.Logger?.Error("[BetterMods] Could not add the mod list toolbar; the list stays unfiltered.");
+                BetterModsModSystem.Logger?.Error(e);
+                return null;
+            }
+        }
+
+        /// <summary>
+        /// The filter text moved. The cells are reloaded in place on the next frame - NOT a screen
+        /// rebuild, which would take the keyboard away from the box being typed in - and coalesced, so
+        /// a burst of keys costs one reload.
+        /// </summary>
+        private static void OnFilterChanged(GuiScreenMods screen, string text)
+        {
+            if (suppressFilterEvents) return;
+
+            string value = text ?? "";
+            if (value == filterText) return;
+            filterText = value;
+
+            if (filterReloadQueued) return;
+            filterReloadQueued = true;
+
+            ICoreClientAPI api = screen?.ElementComposer?.Api;
+            if (api == null)
+            {
+                filterReloadQueued = false;
+                ReloadShownCells(screen);
+                return;
+            }
+
+            api.Event.EnqueueMainThreadTask(() =>
+            {
+                filterReloadQueued = false;
+                ReloadShownCells(screen);
+            }, "bettermods-modfilter");
+        }
+
+        /// <summary>
+        /// Rebuilds the cells for the current filter and sort without touching the composer - the
+        /// same <c>ReloadCells</c> + <c>SetHeights</c> tail vanilla's <c>OnScreenLoaded</c> runs - and
+        /// goes back to the top of the list. Never throws.
+        /// </summary>
+        private static void ReloadShownCells(GuiScreenMods screen)
+        {
+            try
+            {
+                if (screen == null || !screen.IsOpened) return;
+                if (ClippingBoundsRef == null || ListBoundsRef == null) return;
+
+                GuiComposer composer = screen.ElementComposer;
+                GuiElementCellList<ModCellEntry> list = composer?.GetCellList<ModCellEntry>(CellListKey);
+                GuiElementScrollbar scrollbar = composer?.GetScrollbar(ScrollbarKey);
+                ElementBounds clippingBounds = ClippingBoundsRef(screen);
+                ElementBounds listBounds = ListBoundsRef(screen);
+                if (list == null || scrollbar == null || clippingBounds == null || listBounds == null) return;
+
+                // The picker is anchored to a cell that is about to be disposed.
+                (composer.GetElement(VersionMenuKey) as GuiElementVersionMenu)?.CloseMenu();
+
+                list.ReloadCells(ShownEntries());
+
+                listBounds.CalcWorldBounds();
+                clippingBounds.CalcWorldBounds();
+                scrollbar.SetHeights((float)clippingBounds.fixedHeight, (float)listBounds.fixedHeight);
+                scrollbar.CurrentYPosition = 0f;
+                scrollbar.TriggerChanged();
+
+                RefreshToolbar(screen);
+            }
+            catch (Exception e)
+            {
+                BetterModsModSystem.Logger?.Error("[BetterMods] Could not apply the mod list filter.");
+                BetterModsModSystem.Logger?.Error(e);
+            }
+        }
+
+        /// <summary>
+        /// The sort button: next mode, then a deferred rebuild (the label is baked into the button)
+        /// that lands back at the top of the list. A button handler, so nothing rebuilds inline.
+        /// </summary>
+        private static bool OnSortClicked(GuiScreenMods screen)
+        {
+            try
+            {
+                sortMode = ModListView.NextSort(sortMode);
+                scrollToTopOnce = true;
+                RebuildDeferred(screen);
+            }
+            catch (Exception e)
+            {
+                BetterModsModSystem.Logger?.Error("[BetterMods] The mod list sort button failed.");
+                BetterModsModSystem.Logger?.Error(e);
+            }
+
+            return true;
+        }
+
+        /// <summary>
+        /// The master checkbox: switch every visible, unlocked row on - or off when they all already
+        /// are - in the viewed profile, with ONE profile save, the ClientSettings mirror once when that
+        /// profile is the active one, and no confirmation. Enabling picks each mod's
+        /// <see cref="ModVersionGroup.SelectedKey"/>, the version its own checkbox would enable, so it
+        /// swaps no version and raises no restart notice. Runs from the checkbox's mouse-up, inside the
+        /// composer's walk: the cells' switches are updated in place and the rebuild that refreshes the
+        /// rest (dependency marks, the count) is deferred.
+        /// </summary>
+        private static void OnBulkToggle(GuiScreenMods screen)
+        {
+            try
+            {
+                string profileId = ViewedProfileId;
+                if (profileId == null) return;
+
+                List<ModListRow<ModCellEntry>> visible = BuildRows(VisibleEntries(screen), withUpdates: false);
+                bool enable = ModListView.ClickEnables(ModListView.MasterState(visible));
+
+                List<ModListRow<ModCellEntry>> changed = new List<ModListRow<ModCellEntry>>();
+                List<KeyValuePair<List<string>, string>> selections = ModListView.BulkSelections(visible, enable, changed);
+                if (selections.Count == 0) return;
+
+                // Unlocked rows always have a group (ModListToolbar.IsLockedForBulk), so this lines up with selections.
+                List<ModVersionGroup> groups = changed.Select(row => GroupFor(row.Item.Mod)).Where(group => group != null).ToList();
+                if (groups.Count != changed.Count) return;
+
+                if (!ModGrouping.SetEnabledMany(profileId, groups, enable, selections)) return;
+
+                HashSet<ModCellEntry> touched = new HashSet<ModCellEntry>();
+                foreach (ModListRow<ModCellEntry> row in changed)
+                {
+                    row.Item.Enabled = enable;
+                    touched.Add(row.Item);
+                }
+
+                GuiElementCellList<ModCellEntry> list = screen.ElementComposer?.GetCellList<ModCellEntry>(CellListKey);
+                if (list?.elementCells != null)
+                {
+                    foreach (IGuiElementCell cell in list.elementCells)
+                    {
+                        if (cell is GuiElementModCell modCell && modCell.cell != null && touched.Contains(modCell.cell)) modCell.On = enable;
+                    }
+                }
+
+                MirrorToClientSettingsIfActive(profileId, groups);
+
+                RefreshToolbar(screen);
+                RebuildDeferred(screen);
+            }
+            catch (Exception e)
+            {
+                BetterModsModSystem.Logger?.Error("[BetterMods] Switching every shown mod failed.");
+                BetterModsModSystem.Logger?.Error(e);
             }
         }
 
@@ -326,6 +710,10 @@ namespace BetterMods.Gui
         /// </summary>
         public static void Decorate(GuiScreenMods screen)
         {
+            // Raised again below once the toolbar is actually on screen; every way out before that
+            // (including the catch) leaves the list unfiltered.
+            toolbarShown = false;
+
             try
             {
                 GuiComposer composer = screen?.ElementComposer;
@@ -338,6 +726,7 @@ namespace BetterMods.Gui
                 if (clippingBounds == null || listBounds == null || scrollbar == null)
                 {
                     BetterModsModSystem.Logger?.Warning("[BetterMods] Mods screen layout not recognised, leaving it as vanilla.");
+                    UnfilterAfterFailure(screen);
                     return;
                 }
 
@@ -345,7 +734,11 @@ namespace BetterMods.Gui
                 // content bounds that dialogBase() opened - that is where our elements belong.
                 ElementBounds insetBounds = clippingBounds.ParentBounds;
                 ElementBounds contentBounds = insetBounds?.ParentBounds;
-                if (insetBounds == null || contentBounds == null) return;
+                if (insetBounds == null || contentBounds == null)
+                {
+                    UnfilterAfterFailure(screen);
+                    return;
+                }
 
                 // Before anything is laid out against the inset's width: the tab strip and the
                 // notice below are sized from it.
@@ -359,13 +752,21 @@ namespace BetterMods.Gui
 
                 // Free a row above the list. The inset keeps its bottom edge, so the vanilla button
                 // row - which was positioned relative to it at compose time - does not move.
+                // The toolbar row goes under the tabs, and only when the list keeps a usable height
+                // after both - a tab row the player can read outranks a toolbar.
                 double shift = RowShiftFor(insetBounds.fixedHeight);
                 double tabRowY = insetBounds.fixedY + TabRowGap;
-                insetBounds.fixedY += shift;
-                insetBounds.fixedHeight -= shift;
-                clippingBounds.fixedHeight -= shift;
-                scrollbar.Bounds.fixedOffsetY += shift;
-                scrollbar.Bounds.fixedHeight -= shift;
+                double toolbarY = insetBounds.fixedY + shift + ModListToolbar.RowGap;
+                double toolbarBoxX = ToolbarBoxX(composer, insetBounds, clippingBounds, listBounds);
+                bool toolbarFits = insetBounds.fixedHeight - shift - ModListToolbar.RowShift >= MinListHeight()
+                                   && ModListToolbar.FitsWidth(insetBounds.fixedX, toolbarBoxX, RuntimeEnv.GUIScale);
+                double totalShift = shift + (toolbarFits ? ModListToolbar.RowShift : 0.0);
+
+                insetBounds.fixedY += totalShift;
+                insetBounds.fixedHeight -= totalShift;
+                clippingBounds.fixedHeight -= totalShift;
+                scrollbar.Bounds.fixedOffsetY += totalShift;
+                scrollbar.Bounds.fixedHeight -= totalShift;
 
                 List<ModProfile> profiles = ProfileStore.Profiles;
                 string viewedId = ViewedProfileId;
@@ -428,6 +829,13 @@ namespace BetterMods.Gui
                         NoticeKey);
                 }
 
+                // Before the popups: the rename panel drops over this row, and its elements stand
+                // aside while a popup is open (see ModListToolbar).
+                List<ElementBounds> toolbarBounds = toolbarFits
+                    ? AddToolbar(screen, composer, insetBounds.fixedX, toolbarY, toolbarBoxX)
+                    : null;
+                toolbarShown = toolbarBounds != null;
+
                 // Before the two popups, which must stay the last elements offered a mouse event.
                 List<ElementBounds> headerBounds = AddUpdateHeader(screen, composer, contentBounds);
 
@@ -457,6 +865,10 @@ namespace BetterMods.Gui
                 if (noticeBounds != null) ReParent(composer, noticeBounds, contentBounds);
                 if (tooltipBounds != null) ReParent(composer, tooltipBounds, contentBounds);
                 foreach (ElementBounds bounds in headerBounds) ReParent(composer, bounds, contentBounds);
+                if (toolbarBounds != null)
+                {
+                    foreach (ElementBounds bounds in toolbarBounds) ReParent(composer, bounds, contentBounds);
+                }
 
                 // Same sequence the engine uses when a window resize invalidates a dialog
                 // (GuiComposer.PostRender): dirty the whole tree, recalculate it, then recompose.
@@ -465,6 +877,20 @@ namespace BetterMods.Gui
                 composer.Bounds.MarkDirtyRecursive();
                 composer.Bounds.CalcWorldBounds();
                 composer.Compose(focusFirstElement: false);
+
+                if (toolbarShown)
+                {
+                    bool focus = focusFilterOnce;
+                    focusFilterOnce = false;
+                    ModListToolbar.AfterCompose(composer, filterText, focus, setting => suppressFilterEvents = setting);
+                    RefreshToolbar(screen);
+                }
+                else if (ResetListViewIfActive())
+                {
+                    // No toolbar to show it on, so no filter or sort may hide or move rows. The cells
+                    // were built (LoadModCells) before this decided the toolbar would not fit.
+                    composer.GetCellList<ModCellEntry>(CellListKey)?.ReloadCells(ShownEntries());
+                }
 
                 // Same tail as vanilla InitGui: the list moved, so the scrollbar needs new heights.
                 listBounds.CalcWorldBounds();
@@ -475,6 +901,7 @@ namespace BetterMods.Gui
             {
                 BetterModsModSystem.Logger?.Error("[BetterMods] Could not decorate the mods screen; falling back to vanilla.");
                 BetterModsModSystem.Logger?.Error(e);
+                toolbarShown = false;
 
                 // We may have died between reopening the composer and re-composing it. Leaving it
                 // half open would leave the screen unrendered, so put it back together.
@@ -487,7 +914,38 @@ namespace BetterMods.Gui
                 {
                     BetterModsModSystem.Logger?.Error(recomposeError);
                 }
+
+                UnfilterAfterFailure(screen);
             }
+        }
+
+        /// <summary>
+        /// The decoration did not happen, so there is no toolbar: drop any filter or sort and put every
+        /// row back, so nothing is hidden by a control the player cannot see. Never throws.
+        /// </summary>
+        private static void UnfilterAfterFailure(GuiScreenMods screen)
+        {
+            try
+            {
+                toolbarShown = false;
+                if (!ResetListViewIfActive()) return;
+
+                GuiComposer composer = screen?.ElementComposer;
+                if (composer == null || !composer.Composed) return;
+
+                composer.GetCellList<ModCellEntry>(CellListKey)?.ReloadCells(ShownEntries());
+            }
+            catch (Exception e)
+            {
+                BetterModsModSystem.Logger?.Error("[BetterMods] Could not clear the mod list filter.");
+                BetterModsModSystem.Logger?.Error(e);
+            }
+        }
+
+        /// <summary>Shortest the mod list inset may be left, unscaled: one minimum-height row and its padding.</summary>
+        private static double MinListHeight()
+        {
+            return ModCellLayout.MinUnscaledRowHeight() + 2.0 * ModCellLayout.UnscaledCellPadding;
         }
 
         /// <summary>

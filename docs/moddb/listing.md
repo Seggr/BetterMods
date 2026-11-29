@@ -12,9 +12,10 @@ Shown on listing cards and link previews, not on the page itself. Pick one:
 | 1 | `Switch between mod profiles in one click, pick mod versions, and update mods from the Mods screen.` | 98 |
 | 2 | `Adds mod profiles, a version picker and mod DB update checks to the Mods screen. Client-side.` | 93 |
 | 3 | `Save sets of enabled mods as profiles; switch in one click from the menu or in game. Client-side.` | 97 |
+| 4 | `Switch mod profiles in one click, filter and toggle mods in bulk, and update them from the mod DB.` | 98 |
 
-Recommendation: **1** for the feature spread, **3** if the listing should lead with what it does for
-the player.
+Recommendation: **4** once the mod list toolbar ships (1.3.2 for 1.23, 1.2.2 for 1.22) - it is **1** plus the toolbar (filter, switch all) - or
+**3** if the listing should lead with what it does for the player.
 
 ## Fields
 
@@ -76,7 +77,7 @@ recognisable.
 
 Not captured yet. When one exists, commit it as `11-...png` to `docs/moddb/screenshots/`,
 push it, and add a figure for it in the section named (only one slot is left,
-so pick the one that matters most):
+so pick the one that matters most; a figure costs about 600 bytes, see the size note below):
 
 | Shot | What to capture | Section in `description.html` |
 |---|---|---|
@@ -84,6 +85,7 @@ so pick the one that matters most):
 | Fix dependencies | A card with the yellow **Fix dependencies** button, hovered so the tooltip lists the dependency problems. | "Fix dependencies" |
 | World-start prompt | Starting a singleplayer world with the wrong profile: headline, list of missing mods, and **Cancel / Play with ... / Switch to ...**. | "Worlds remember their profile and mods" |
 | Open mod page question | The first-click question: **Cancel / Always trust mods.vintagestory.at / Open**. | "Open mod page and trusted links" |
+| Mod list toolbar (1.3.2 / 1.2.2) | The toolbar between the tabs and the list with a filter typed in (e.g. `lib`): the filter box, the sort button, "K shown, N of M on" and the master checkbox part-ticked. | "Profiles" (the Toolbar bullet) |
 
 Take them at a GUI scale where text is easy to read, then crop to the feature with a little room
 around it (no upscaling).
@@ -107,8 +109,9 @@ Notes for later edits:
 - The editor strips `<script>`, `<style>` blocks, `<link>`, forms, `on*` attributes and most embeds.
   Keep styling inline, as the file does.
 - **Do not add HTML comments** - the site turns them into visible text.
-- The file is about 54 KB (most of it inline styling); the hard limit is 65,535 bytes. Keep
-  additions modest.
+- The file is **63,995 bytes** with the toolbar (LF line endings, most of it inline styling); the hard limit
+  is 65,535 bytes, so only about **1.5 KB** is left. Anything new needs an equal trim elsewhere -
+  measure the byte count (not characters) after every edit.
 - If the editor rewrites something on save, edit `description.html` here to match so the next paste
   does not undo it.
 - Images are loaded from `raw.githubusercontent.com` on `main`; keep the files there.

@@ -8,6 +8,7 @@ docs/moddb/preview.html
 build.ps1
 deploy.ps1
 docs/moddb/preview.ps1
+test.ps1
 
 # Internal design notes
 docs/PROPOSAL-mod-profiles-in-core.md

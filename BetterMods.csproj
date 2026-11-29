@@ -30,6 +30,10 @@
     <Compile Remove="BetterModsHook\**" />
     <EmbeddedResource Remove="BetterModsHook\**" />
     <None Remove="BetterModsHook\**" />
+    <!-- Unit tests are their own projects (tests\*.Tests, run by test.ps1) and never part of the mod. -->
+    <Compile Remove="tests\**" />
+    <EmbeddedResource Remove="tests\**" />
+    <None Remove="tests\**" />
   </ItemGroup>
 
   <ItemGroup>
