@@ -2,7 +2,7 @@
 
 # Lets be clear: this is a filthy Hack of a mod
 
-> **This is the `1.22.x` branch: the Vintage Story 1.22 build of BetterMods (1.2.1).** The Vintage Story 1.23
+> **This is the `1.22.x` branch: the Vintage Story 1.22 build of BetterMods (1.2.2).** The Vintage Story 1.23
 > build lives on [`main`](https://github.com/Seggr/BetterMods/tree/main).
 
 This mod introduces features I believe should be stock in the game, and I hope the developers look at this and say "oh yes, he is correct; this is how it should be" and then implement everything it does. They don't even need to say thank you, I'll know ;3
@@ -362,7 +362,7 @@ each profile can use a different version.
 **Every mod DB version.** For a mod the update check found on the mod DB, the drop-down also lists
 every release the DB has for it - so a mod with only one version installed gets the drop-down too.
 Newest first, installed and not-installed mixed: not-installed versions are greyed out with a
-download symbol, and a release not tagged for your game version carries a hint such as **(1.22)**.
+download symbol, and a release not tagged for your game version carries a hint such as **(1.22.6)** or **(1.21)**.
 Clicking one downloads and installs that version (the others stay installed) and switches the
 **viewed profile** to it, exactly like **Update**; a release for another game version asks first.
 Long lists show your installed versions and the newest 10 others, plus **Show all N versions**.
