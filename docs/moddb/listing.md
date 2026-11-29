@@ -39,7 +39,7 @@ description. On every release, set the game version tags to the versions it actu
 ## Screenshots
 
 The images are ready in `screenshots/` (PNG, native game pixels, cropped, no edits beyond cropping;
-each well under the DB's 2 MB limit; all but `11` fit 1920x1080 - the hero shot is scaled 97.6% and the playstyles shot trimmed 2 px to fit 1080). The DB takes up to 12.
+each well under the DB's 2 MB limit; all fit 1920x1080 - the hero shot is scaled 97.6%, the toolbar shot 96.8% and the playstyles shot trimmed 2 px to fit 1080). The DB takes up to 12.
 
 `description.html` already points at these files in the GitHub repo
 (`https://raw.githubusercontent.com/Seggr/BetterMods/main/docs/moddb/screenshots/<file>`), so the
@@ -61,7 +61,7 @@ mod page.
 | `08-tooltip-update.png` | figure 8 | Tooltip of a mod with an update tagged for the exact game version: the green Update available line. |
 | `09-saved-playstyles.png` | figure 9 | Create New World with Save and Delete playstyle, and a saved custom playstyle. |
 | `10-version-dropdown-moddb.png` | figure 10 | Version drop-down of a mod on the mod DB: the version in use ticked, another installed version in white, every other release greyed out with a download symbol and its game version, then Show all. |
-| `11-mod-list-toolbar.png` | figure 11 | Toolbar between the tabs and the list: filter box, Sort button, the count and the master checkbox, part-ticked while only some shown mods are on. 1200x1116 - **36 px over the 1080 limit**, so the gallery upload needs a trimmed copy (the bottom button row can go); the description links the full file. Its BetterMods card still reads 1.4.0, the version re-released as 1.3.2. |
+| `11-mod-list-toolbar.png` | figure 11 | Toolbar between the tabs and the list: filter box, Sort button, the count and the master checkbox, part-ticked while only some shown mods are on. 1161x1080 - scaled 96.8% (Lanczos) from a 1200x1116 capture to fit the 1080 limit; nothing cropped. Its BetterMods card still reads 1.4.0, the version re-released as 1.3.2. |
 
 **Upload order:** `logo-480x320.png` first (then select it as the logo), then `01` to `11` in file
 order, so the gallery opens on the hero shot. That is all 12 slots.
