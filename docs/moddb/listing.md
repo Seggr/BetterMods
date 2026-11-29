@@ -14,7 +14,7 @@ Shown on listing cards and link previews, not on the page itself. Pick one:
 | 3 | `Save sets of enabled mods as profiles; switch in one click from the menu or in game. Client-side.` | 97 |
 | 4 | `Switch mod profiles in one click, filter and toggle mods in bulk, and update them from the mod DB.` | 98 |
 
-Recommendation: **4** from 1.4.0 on - it is **1** plus the mod list toolbar (filter, switch all) - or
+Recommendation: **4** from 1.3.2 on - it is **1** plus the mod list toolbar (filter, switch all) - or
 **3** if the listing should lead with what it does for the player.
 
 ## Fields
@@ -34,7 +34,7 @@ Suggested **tags** (use whichever of these the DB's tag list offers): `Utility`,
 
 **Changelogs** belong to each release in the **Files** tab (one per uploaded zip), not in the
 description. On every release, set the game version tags to the versions it actually supports:
-1.3.x and 1.4.x are `1.23.0-pre.1` and later 1.23 builds; the 1.2.1 file is the one for 1.22 (`1.22.0` through `1.22.7`).
+1.3.x files are `1.23.0-pre.1` and later 1.23 builds; the 1.2.1 file is the one for 1.22 (`1.22.0` through `1.22.7`).
 
 ## Screenshots
 
@@ -85,7 +85,7 @@ so pick the one that matters most; a figure costs about 600 bytes, see the size 
 | Fix dependencies | A card with the yellow **Fix dependencies** button, hovered so the tooltip lists the dependency problems. | "Fix dependencies" |
 | World-start prompt | Starting a singleplayer world with the wrong profile: headline, list of missing mods, and **Cancel / Play with ... / Switch to ...**. | "Worlds remember their profile and mods" |
 | Open mod page question | The first-click question: **Cancel / Always trust mods.vintagestory.at / Open**. | "Open mod page and trusted links" |
-| Mod list toolbar (1.4.0) | The toolbar between the tabs and the list with a filter typed in (e.g. `lib`): the filter box, the sort button, "K shown, N of M on" and the master checkbox part-ticked. | "Profiles" (the Toolbar bullet) |
+| Mod list toolbar (1.3.2) | The toolbar between the tabs and the list with a filter typed in (e.g. `lib`): the filter box, the sort button, "K shown, N of M on" and the master checkbox part-ticked. | "Profiles" (the Toolbar bullet) |
 
 Take them at a GUI scale where text is easy to read, then crop to the feature with a little room
 around it (no upscaling).
@@ -109,7 +109,7 @@ Notes for later edits:
 - The editor strips `<script>`, `<style>` blocks, `<link>`, forms, `on*` attributes and most embeds.
   Keep styling inline, as the file does.
 - **Do not add HTML comments** - the site turns them into visible text.
-- The file is **63,995 bytes** at 1.4.0 (LF line endings, most of it inline styling); the hard limit
+- The file is **63,995 bytes** at 1.3.2 (LF line endings, most of it inline styling); the hard limit
   is 65,535 bytes, so only about **1.5 KB** is left. Anything new needs an equal trim elsewhere -
   measure the byte count (not characters) after every edit.
 - If the editor rewrites something on save, edit `description.html` here to match so the next paste
