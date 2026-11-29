@@ -893,6 +893,32 @@ namespace BetterMods.Profiles
         }
 
         /// <summary>
+        /// <see cref="PushGroupToClientSettings"/> for several mods at once, with ONE
+        /// <c>ClientSettings</c> write at the end - the mod list toolbar's enable/disable-all. Same pair
+        /// shape as <see cref="SetVersionSelections"/>.
+        /// </summary>
+        public static void PushGroupsToClientSettings(IEnumerable<KeyValuePair<List<string>, string>> selections)
+        {
+            if (selections == null) return;
+
+            lock (Lock)
+            {
+                List<string> disabled = ReadClientDisabledMods();
+                bool any = false;
+
+                foreach (KeyValuePair<List<string>, string> selection in selections)
+                {
+                    if (selection.Key == null) continue;
+
+                    ApplyGroupToDisabledList(disabled, selection.Key, selection.Value);
+                    any = true;
+                }
+
+                if (any) WriteClientDisabledMods(disabled);
+            }
+        }
+
+        /// <summary>
         /// The body of <see cref="PushGroupToClientSettings"/> against a list in hand: every key off
         /// except <paramref name="enabledKey"/>, plus the bare-id catch-all when the mod is off.
         /// </summary>

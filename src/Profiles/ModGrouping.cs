@@ -131,6 +131,44 @@ namespace BetterMods.Profiles
         }
 
         /// <summary>
+        /// <see cref="SetEnabled"/> for several groups with ONE profile save - the mod list toolbar's
+        /// enable/disable-all. <paramref name="selections"/> is what <c>ModListView.BulkSelections</c>
+        /// produced for exactly these <paramref name="groups"/>: each group's keys with its
+        /// <see cref="ModVersionGroup.SelectedKey"/> on, or null for off - the same write a single
+        /// click makes. Each group's choice is remembered as <see cref="SetEnabled"/> does, and its
+        /// <see cref="ModVersionGroup.Enabled"/> follows. Returns false when nothing was written.
+        /// </summary>
+        public static bool SetEnabledMany(
+            string profileId, IReadOnlyList<ModVersionGroup> groups, bool enabled,
+            IEnumerable<KeyValuePair<List<string>, string>> selections)
+        {
+            if (groups == null || groups.Count == 0 || selections == null) return false;
+
+            try
+            {
+                foreach (ModVersionGroup group in groups)
+                {
+                    if (group != null) SetPending(profileId, group.ModId, group.SelectedKey);
+                }
+
+                ProfileStore.SetVersionSelections(profileId, selections);
+
+                foreach (ModVersionGroup group in groups)
+                {
+                    if (group != null) group.Enabled = enabled;
+                }
+
+                return true;
+            }
+            catch (Exception e)
+            {
+                BetterModsModSystem.Logger?.Error("[BetterMods] Could not switch " + groups.Count + " mods in profile '" + profileId + "'.");
+                BetterModsModSystem.Logger?.Error(e);
+                return false;
+            }
+        }
+
+        /// <summary>
         /// Points the profile at another installed version of the same mod. Only writes the profile
         /// when the mod is switched on - when it is off every version is disabled and there is
         /// nothing to write, so the choice is only remembered.

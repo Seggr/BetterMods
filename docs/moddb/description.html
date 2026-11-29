@@ -29,6 +29,7 @@
 <ul style="line-height: 1.6; padding-left: 22px; margin: 8px 0;">
 <li style="margin: 6px 0;"><strong>Profiles as tabs</strong> - one per profile; <strong>+</strong> copies the one you are viewing, right-click to rename or delete. <strong>Apply Profile</strong> writes the game's own settings.</li>
 <li style="margin: 6px 0;"><strong>One card per mod</strong> - several installed versions share a card with a version drop-down; each profile can use a different version.</li>
+<li style="margin: 6px 0;"><strong>Filter, sort, switch all</strong> - a toolbar above the list filters by name or mod id, sorts, and turns every shown mod on or off in one click.</li>
 <li style="margin: 6px 0;"><strong>Any version from the mod DB</strong> - the drop-down lists every release of the mod, not just the ones you have. Click one you don't have and it downloads and switches to it.</li>
 <li style="margin: 6px 0;"><strong>Update checking</strong> against mods.vintagestory.at, with <strong>Update all</strong> and a <strong>(Retracted)</strong> note.</li>
 <li style="margin: 6px 0;"><strong>Fix dependencies</strong> - switches on, or downloads, what a mod needs.</li>
@@ -161,6 +162,7 @@ fi</pre></li>
 <li style="margin: 6px 0;"><strong>Viewed vs active:</strong> the selected tab is the one your clicks edit; the active profile is the one the game loads. The Mods screen always opens on the active one.</li>
 <li style="margin: 6px 0;"><strong>Toggling a mod</strong> edits the viewed profile only. On the main menu, if that is also the active profile, the change goes straight to the game like vanilla; otherwise it waits for <strong>Apply Profile</strong>.</li>
 <li style="margin: 6px 0;"><strong>Apply Profile</strong> makes the viewed profile active: it writes the game's own settings, so the game boots with that set every launch, with or without BetterMods. Deleting the active profile applies the first remaining one.</li>
+<li style="margin: 6px 0;"><strong>Toolbar</strong> (between the tabs and the list, menu and in game): a <strong>filter</strong> box (name or mod id), a <strong>sort</strong> button (Name / Enabled first / Updates first - display only, never saved), the count ("N of M on", with "K shown" while filtering) and a <strong>master checkbox</strong>. One click switches every shown mod in the viewed profile on or off, no confirmation - filter "lib" and untick it to turn off just those. It never touches BetterMods, core mods or blocked mods, and enabling keeps each card's selected version, so no restart.</li>
 <li style="margin: 6px 0;">Mods the game changes itself (for example when joining a server) are folded into the active profile. Blocklisted mods stay blocked.</li>
 <li style="margin: 6px 0;">Profiles live in <code style="background: #efe8da; padding: 1px 5px; border-radius: 4px; overflow-wrap: anywhere;">ModConfig\bettermods.json</code> (plus a <code style="background: #efe8da; padding: 1px 5px; border-radius: 4px; overflow-wrap: anywhere;">.bak</code>). If it exists but cannot be read, BetterMods shows "Not saving - config unreadable" and never overwrites it.</li>
 </ul>
@@ -178,7 +180,7 @@ fi</pre></li>
 <th style="padding: 8px 10px; background: #e7dece; border: 1px solid #d7cfbf;">In game</th>
 </tr>
 <tr>
-<td style="padding: 7px 10px; border: 1px solid #e1d8c7;">Profiles, toggles, versions, Apply</td>
+<td style="padding: 7px 10px; border: 1px solid #e1d8c7;">Profiles, toggles, filter, versions, Apply</td>
 <td style="text-align: center; padding: 7px 10px; border: 1px solid #e1d8c7;">yes</td>
 <td style="text-align: center; padding: 7px 10px; border: 1px solid #e1d8c7;">yes (next world load)</td>
 </tr>

@@ -154,13 +154,23 @@ namespace BetterMods.Patches
                     kept.Add(cell);
                 }
 
+                // The toolbar's filter and sort pick which rows get a cell, and in what order. Cells
+                // are created ONLY for the shown rows, so vanilla's click routing - which indexes
+                // elementCells - always lands on the row that was clicked. Never throws; a failure
+                // inside shows every row.
+                List<ModCellEntry> shown = ModsScreenProfileUi.ApplyListView(kept);
+
                 __result.Clear();
-                __result.AddRange(kept);
+                __result.AddRange(shown);
             }
             catch (Exception e)
             {
                 BetterModsModSystem.Logger?.Error("[BetterMods] Could not apply profile state to the mod list.");
                 BetterModsModSystem.Logger?.Error(e);
+
+                // Vanilla's rows stand, unfiltered; the toolbar must not keep working from the rows
+                // of an earlier rebuild. ApplyListView does not throw.
+                if (__result != null) ModsScreenProfileUi.ApplyListView(new List<ModCellEntry>(__result));
             }
         }
     }
@@ -335,7 +345,7 @@ namespace BetterMods.Patches
                 ModVersionGroup group = ModsScreenProfileUi.GroupFor(mod);
                 if (group == null) return true;
 
-                confirm = mod.Info != null && mod.Info.CoreMod && group.Enabled;
+                confirm = ModsScreenProfileUi.IsCoreMod(mod) && group.Enabled;
             }
             catch (Exception e)
             {
@@ -384,7 +394,7 @@ namespace BetterMods.Patches
         public static bool Prepare() => PatchTarget.Exists("SwitchModStatus", new[] { typeof(GuiElementModCell), typeof(ModContainer) });
 
         [HarmonyPrefix]
-        public static bool Prefix(GuiElementModCell guicell, ModContainer mod, ref bool __state)
+        public static bool Prefix(GuiScreenMods __instance, GuiElementModCell guicell, ModContainer mod, ref bool __state)
         {
             __state = false;
 
@@ -407,6 +417,9 @@ namespace BetterMods.Patches
 
                 ModGrouping.SetEnabled(viewedId, group, on);
                 ModsScreenProfileUi.MirrorToClientSettingsIfActive(group);
+
+                // The toolbar's count and master checkbox; a single toggle rebuilds nothing else.
+                ModsScreenProfileUi.RefreshToolbar(__instance);
 
                 return false;
             }
@@ -485,6 +498,9 @@ namespace BetterMods.Patches
                 ModsScreenProfileUi.DiscardCapturedScroll();
                 ModsScreenProfileUi.ResetViewToActive();
 
+                // A fresh look at the list: no filter, default sort. Before InitGui builds the cells.
+                ModsScreenProfileUi.ResetListView();
+
                 // A genuine (re)open is never in the middle of a click, so this is the safe place to
                 // clear a gate whose mouse-up went somewhere else entirely - the window losing focus
                 // mid-click is the realistic way that happens. See PopupClickGate.
@@ -502,6 +518,9 @@ namespace BetterMods.Patches
         {
             // Has its own try/catch and is a no-op when nothing was captured.
             ModsScreenProfileUi.RestoreScroll(__instance);
+
+            // Vanilla's tail replaced the cells InitGui made; count what is shown now. Never throws.
+            ModsScreenProfileUi.RefreshToolbar(__instance);
         }
     }
 

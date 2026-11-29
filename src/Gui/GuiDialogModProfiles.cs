@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Text;
 using BetterMods.Profiles;
 using BetterMods.Startup;
@@ -75,6 +76,25 @@ namespace BetterMods.Gui
 
         /// <summary>The player pressed Add Shortcut since this dialog opened: its outcome owns the notice line.</summary>
         private bool showShortcutResult;
+
+        // The toolbar's view state (filter text, sort). This dialog's own, NOT shared with the main
+        // menu screen: the two surfaces are never on screen together, each starts clean when it opens
+        // (the screen in ResetListView, this dialog in OnGuiOpened), and sharing would tie the
+        // in-game path to the screen's statics for nothing. Kept across recomposes while open.
+        private string filterText = "";
+        private ModListSort sortMode = ModListSort.Name;
+
+        /// <summary>The toolbar made it onto the current composer; without it nothing may be filtered.</summary>
+        private bool toolbarShown;
+
+        private bool suppressFilterEvents;
+        private bool filterReloadQueued;
+
+        /// <summary>
+        /// <c>GuiElementCellList.UnscaledCellHorPadding</c>'s default, which this dialog's list keeps.
+        /// The master checkbox is placed before the list exists, so it cannot be read off it.
+        /// </summary>
+        private const double CellHorPadding = 7.0;
 
         public override string ToggleKeyCombinationCode => HotkeyCode;
 
@@ -168,6 +188,10 @@ namespace BetterMods.Gui
             fixSummary = null;
             showShortcutResult = false;
 
+            // Every open starts with the whole list, in name order.
+            filterText = "";
+            sortMode = ModListSort.Name;
+
             RefreshInstalledMods();
 
             // Every open starts centred. The title bar's "Movable" mode stores a position under the
@@ -240,8 +264,14 @@ namespace BetterMods.Gui
         {
             try
             {
-                // Read before the old composer is disposed further down.
+                // Read before the old composer is disposed further down. A recompose that lands while
+                // the player is typing in the filter (an update check answering) hands the keyboard
+                // back to the new box.
                 float scroll = preserveScroll ? ModListScroll.Capture(SingleComposer, ScrollbarKey) : 0f;
+                bool focusFilter = ModListToolbar.FilterHasFocus(SingleComposer);
+
+                // Raised again below once the new composer actually carries the row.
+                toolbarShown = false;
 
                 List<ModProfile> profiles = ProfileStore.Profiles;
                 string viewedId = ViewedProfileId;
@@ -260,8 +290,6 @@ namespace BetterMods.Gui
                 double guiScale = RuntimeEnv.GUIScale;
                 if (!(guiScale > 0.01)) guiScale = 1.0;
 
-                double listHeight = Math.Clamp((double)capi.Render.FrameHeight / guiScale - 260.0, 200.0, 520.0);
-
                 // The height was already clamped against the window; the width was not, so at GUI
                 // scale 2 a fixed 700 unscaled is 1400 real pixels and hangs off both sides of a
                 // 1280-wide window, taking Apply Profile and Close off the edges with it.
@@ -270,10 +298,24 @@ namespace BetterMods.Gui
                     MinListWidth,
                     PreferredListWidth);
 
+                // The toolbar row sits between the tabs and the list. Decided before anything is laid
+                // out: only the horizontal geometry matters, and a row that cannot be shown costs no
+                // height. Without it, no filter or sort may hide or move a row.
+                double toolbarBoxX = ToolbarBoxX(listWidth);
+                bool toolbarFits = toolbarBoxX > 0.0 && ModListToolbar.FitsWidth(0.0, toolbarBoxX, guiScale);
+                if (!toolbarFits) ResetListView();
+                double toolbarShift = toolbarFits ? ModListToolbar.RowShift : 0.0;
+
+                // The list gives the toolbar its height, so the dialog as a whole stays the size it was.
+                double listHeight = Math.Clamp(
+                    (double)capi.Render.FrameHeight / guiScale - 260.0 - toolbarShift,
+                    200.0 - toolbarShift,
+                    520.0 - toolbarShift);
+
                 ElementBounds tabBounds = ElementBounds.Fixed(0.0, 30.0, listWidth, TabRowHeight);
-                ElementBounds insetBounds = ElementBounds.Fixed(0.0, 0.0, listWidth, listHeight).FixedUnder(tabBounds, 4.0);
-                clipBounds = insetBounds.ForkContainingChild(3.0, 3.0, 3.0, 3.0);
-                listBounds = clipBounds.ForkContainingChild(0.0, 0.0, 0.0, -3.0).WithFixedPadding(5.0);
+                double toolbarY = tabBounds.fixedY + tabBounds.fixedHeight + 4.0 + ModListToolbar.RowGap;
+                ElementBounds insetBounds = CreateListBounds(listWidth, listHeight, out clipBounds, out listBounds)
+                    .FixedUnder(tabBounds, 4.0 + toolbarShift);
 
                 ElementBounds noticeBounds = ElementBounds.Fixed(0.0, 0.0, listWidth, 22.0).FixedUnder(insetBounds, 8.0);
                 ElementBounds buttonBounds = ElementBounds.FixedSize(60.0, 30.0).WithFixedPadding(10.0, 2.0).FixedUnder(noticeBounds, 6.0);
@@ -329,7 +371,19 @@ namespace BetterMods.Gui
                     .AddShadedDialogBG(bgBounds)
                     .AddDialogTitleBar("Mod Profiles", OnTitleBarClose)
                     .BeginChildElements(bgBounds)
-                        .AddInteractiveElement(tabs, TabsKey)
+                        .AddInteractiveElement(tabs, TabsKey);
+
+                // Before the two popups, which must stay the last elements offered a mouse event: the
+                // rename panel drops out of the tab strip straight over this row, and the row's
+                // elements stand aside while a popup is open (see ModListToolbar).
+                toolbarShown = toolbarFits && AddToolbar(composer, toolbarY, toolbarBoxX);
+                if (!toolbarShown && ResetListView())
+                {
+                    // Built above for a toolbar that did not make it; no hidden rows without one.
+                    cells = BuildCells();
+                }
+
+                composer
                         .AddInset(insetBounds)
                         .AddVerticalScrollbar(OnNewScrollbarValue, ElementStdBounds.VerticalScrollbar(insetBounds), ScrollbarKey)
                         .BeginClip(clipBounds)
@@ -357,7 +411,10 @@ namespace BetterMods.Gui
                 // its own bounds and those of the text field it hosts.
                 GuiElementRenamePanel.AddTo(composer, RenamePanelKey);
 
-                SingleComposer = composer.Compose();
+                // No first-element focus: with the toolbar, the first focusable element is the filter
+                // box, and an unasked-for focused text field would swallow every key the player
+                // presses while the dialog is open. The box gets the keyboard back only when it had it.
+                SingleComposer = composer.Compose(focusFirstElement: false);
 
                 // Same tail as the vanilla mods screen: the cell list decides its own height, so the
                 // scrollbar can only be sized once the bounds have been calculated.
@@ -368,6 +425,12 @@ namespace BetterMods.Gui
                 // After SetHeights, never before: the restore is clamped against the heights it
                 // just published, and the list may well be shorter than the one we measured.
                 ModListScroll.Restore(SingleComposer, ScrollbarKey, clipBounds, listBounds, scroll);
+
+                if (toolbarShown)
+                {
+                    ModListToolbar.AfterCompose(SingleComposer, filterText, focusFilter, setting => suppressFilterEvents = setting);
+                    RefreshToolbar();
+                }
             }
             catch (Exception e)
             {
@@ -408,7 +471,11 @@ namespace BetterMods.Gui
                 Dependencies = DependencyFixService.BuildView(groups)
             };
 
-            foreach (ModVersionGroup group in groups)
+            // groupsByModId keeps EVERY group - the restart line, the update hint and Apply Profile
+            // read the whole profile - while cells are only made for the rows the filter and sort
+            // show. A click carries an index into the cells that exist, so a filtered list routes
+            // correctly (NOTES, "Cell index -> mod").
+            foreach (ModVersionGroup group in ShownGroups(groups))
             {
                 ModContainer mod = group.Selected;
                 ModInfo info = mod.Info;
@@ -447,6 +514,39 @@ namespace BetterMods.Gui
             }
 
             return cells;
+        }
+
+        /// <summary>
+        /// <paramref name="groups"/> through the toolbar's filter and sort. Never throws: on any
+        /// failure every group is shown, in its incoming order.
+        /// </summary>
+        private List<ModVersionGroup> ShownGroups(List<ModVersionGroup> groups)
+        {
+            try
+            {
+                List<ModListRow<ModVersionGroup>> rows = GroupRows(groups, sortMode == ModListSort.UpdatesFirst);
+                return ModListView.Apply(rows, filterText, sortMode).Select(row => row.Item).ToList();
+            }
+            catch (Exception e)
+            {
+                BetterModsModSystem.Logger?.Error("[BetterMods] Could not filter the mod list; showing every mod.");
+                BetterModsModSystem.Logger?.Error(e);
+                return new List<ModVersionGroup>(groups);
+            }
+        }
+
+        /// <summary>The toolbar's view of <paramref name="groups"/>, as each row's own switch shows it.</summary>
+        private static List<ModListRow<ModVersionGroup>> GroupRows(IEnumerable<ModVersionGroup> groups, bool withUpdates)
+        {
+            List<ModListRow<ModVersionGroup>> rows = new List<ModListRow<ModVersionGroup>>();
+            if (groups == null) return rows;
+
+            foreach (ModVersionGroup group in groups)
+            {
+                if (group != null) rows.Add(ModListToolbar.RowFor(group, group.Selected, group, group.Enabled, null, withUpdates));
+            }
+
+            return rows;
         }
 
         private static string DetailTextFor(ModContainer mod, ModInfo info)
@@ -607,6 +707,253 @@ namespace BetterMods.Gui
             return warningIcon;
         }
 
+        // ---------------------------------------------------------------- list toolbar (filter, sort, bulk)
+
+        /// <summary>The inset, clip and list bounds, as this dialog has always nested them.</summary>
+        private static ElementBounds CreateListBounds(double width, double height, out ElementBounds clip, out ElementBounds list)
+        {
+            ElementBounds inset = ElementBounds.Fixed(0.0, 0.0, width, height);
+            clip = inset.ForkContainingChild(3.0, 3.0, 3.0, 3.0);
+            list = clip.ForkContainingChild(0.0, 0.0, 0.0, -3.0).WithFixedPadding(5.0);
+            return inset;
+        }
+
+        /// <summary>
+        /// Where the master checkbox goes, unscaled, in the dialog's content coordinates: over the
+        /// cards' on/off column. Measured on a throwaway copy of the list's bounds - only their
+        /// horizontal geometry counts, and the real ones are not sized until the toolbar is decided.
+        /// Negative on failure, which leaves the dialog without a toolbar.
+        /// </summary>
+        private static double ToolbarBoxX(double listWidth)
+        {
+            try
+            {
+                ElementBounds inset = CreateListBounds(listWidth, 100.0, out ElementBounds clip, out ElementBounds list);
+                return ModListToolbar.CardBoxX(inset, clip, list, CellHorPadding);
+            }
+            catch (Exception e)
+            {
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not place the mod list toolbar: " + e.Message);
+                return -1.0;
+            }
+        }
+
+        /// <summary>Adds the toolbar row to the open composer. False when it was not added. Never throws.</summary>
+        private bool AddToolbar(GuiComposer composer, double y, double boxX)
+        {
+            try
+            {
+                List<ElementBounds> added = ModListToolbar.Add(
+                    composer, 0.0, y, boxX, RuntimeEnv.GUIScale,
+                    ModListView.SortLabel(sortMode),
+                    OnFilterChanged,
+                    OnSortClicked,
+                    OnBulkToggle,
+                    ToolbarBlocked);
+
+                if (added == null) BetterModsModSystem.Logger?.Notification("[BetterMods] The mod profiles dialog is too narrow for its toolbar; it is left out.");
+                return added != null;
+            }
+            catch (Exception e)
+            {
+                BetterModsModSystem.Logger?.Error("[BetterMods] Could not add the mod list toolbar to the profiles dialog; the list stays unfiltered.");
+                BetterModsModSystem.Logger?.Error(e);
+                return false;
+            }
+        }
+
+        /// <summary>The toolbar stands aside while the dialog is closed or one of its popups is open.</summary>
+        private bool ToolbarBlocked()
+        {
+            if (!IsOpened()) return true;
+
+            GuiComposer composer = SingleComposer;
+            if (composer?.GetElement(VersionMenuKey) is GuiElementVersionMenu menu && menu.IsOpened) return true;
+            return composer?.GetElement(RenamePanelKey) is GuiElementRenamePanel panel && panel.IsOpen;
+        }
+
+        /// <summary>Clears the filter and the sort; true if either was in force.</summary>
+        private bool ResetListView()
+        {
+            bool active = ModListView.IsFiltering(filterText) || sortMode != ModListSort.Name;
+            filterText = "";
+            sortMode = ModListSort.Name;
+            return active;
+        }
+
+        /// <summary>The rows the cell list is showing right now, in list order, one per card.</summary>
+        private List<ModListRow<GuiElementModCell>> VisibleRows()
+        {
+            List<ModListRow<GuiElementModCell>> rows = new List<ModListRow<GuiElementModCell>>();
+
+            GuiElementCellList<ModCellEntry> list = SingleComposer?.GetCellList<ModCellEntry>(ListKey);
+            if (list?.elementCells == null) return rows;
+
+            foreach (IGuiElementCell element in list.elementCells)
+            {
+                if (!(element is GuiElementModCell cell) || cell.cell == null) continue;
+
+                ModContainer mod = cell.cell.Mod;
+                rows.Add(ModListToolbar.RowFor(cell, mod, GroupFor(mod), cell.cell.Enabled, cell.cell.Title, withUpdates: false));
+            }
+
+            return rows;
+        }
+
+        /// <summary>
+        /// Puts the count line and the master checkbox in step with the rows: after a compose, a filter
+        /// change, and a row's own switch. The count covers the whole viewed profile. No-op without a
+        /// toolbar. Never throws.
+        /// </summary>
+        private void RefreshToolbar()
+        {
+            try
+            {
+                if (!toolbarShown) return;
+
+                GuiComposer composer = SingleComposer;
+                if (composer == null) return;
+
+                List<ModListRow<ModVersionGroup>> all = GroupRows(groupsByModId.Values, withUpdates: false);
+                List<ModListRow<GuiElementModCell>> visible = VisibleRows();
+
+                string count = ModListView.CountText(all, visible.Count, ModListView.IsFiltering(filterText));
+                ModListToolbar.Refresh(composer, count, ModListView.MasterState(visible), ModListView.CanToggle(visible));
+            }
+            catch (Exception e)
+            {
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not refresh the profiles dialog toolbar: " + e.Message);
+            }
+        }
+
+        /// <summary>
+        /// The filter text moved. The cells are reloaded in place on the next frame - NOT a recompose,
+        /// which would take the keyboard away from the box being typed in - and coalesced, so a burst of
+        /// keys costs one reload.
+        /// </summary>
+        private void OnFilterChanged(string text)
+        {
+            if (suppressFilterEvents) return;
+
+            string value = text ?? "";
+            if (value == filterText) return;
+            filterText = value;
+
+            if (filterReloadQueued) return;
+            filterReloadQueued = true;
+
+            capi.Event.EnqueueMainThreadTask(() =>
+            {
+                filterReloadQueued = false;
+                ReloadShownCells();
+            }, "bettermods-dialog-modfilter");
+        }
+
+        /// <summary>
+        /// Rebuilds the cells for the current filter and sort without touching the composer - the same
+        /// <c>ReloadCells</c> + <c>SetHeights</c> tail the main menu screen runs - and goes back to the
+        /// top of the list. Never throws.
+        /// </summary>
+        private void ReloadShownCells()
+        {
+            try
+            {
+                if (!IsOpened() || !toolbarShown) return;
+
+                GuiComposer composer = SingleComposer;
+                GuiElementCellList<ModCellEntry> list = composer?.GetCellList<ModCellEntry>(ListKey);
+                GuiElementScrollbar scrollbar = composer?.GetScrollbar(ScrollbarKey);
+                if (list == null || scrollbar == null || listBounds == null || clipBounds == null) return;
+
+                // The picker is anchored to a cell that is about to be disposed.
+                (composer.GetElement(VersionMenuKey) as GuiElementVersionMenu)?.CloseMenu();
+
+                // Rebuilt from the profile rather than re-filtering the last build: a row switched
+                // since then is drawn from what the profile now says.
+                list.ReloadCells(BuildCells());
+
+                listBounds.CalcWorldBounds();
+                clipBounds.CalcWorldBounds();
+                scrollbar.SetHeights((float)clipBounds.fixedHeight, (float)listBounds.fixedHeight);
+                scrollbar.CurrentYPosition = 0f;
+                scrollbar.TriggerChanged();
+
+                RefreshToolbar();
+            }
+            catch (Exception e)
+            {
+                BetterModsModSystem.Logger?.Error("[BetterMods] Could not apply the mod list filter in the profiles dialog.");
+                BetterModsModSystem.Logger?.Error(e);
+            }
+        }
+
+        /// <summary>
+        /// The sort button: next mode, then a deferred recompose (the label is baked into the button)
+        /// that lands back at the top of the list. A button handler, so nothing recomposes inline.
+        /// </summary>
+        private bool OnSortClicked()
+        {
+            try
+            {
+                sortMode = ModListView.NextSort(sortMode);
+                capi.Event.EnqueueMainThreadTask(() => Compose(preserveScroll: false), "bettermods-recompose");
+            }
+            catch (Exception e)
+            {
+                BetterModsModSystem.Logger?.Error("[BetterMods] The mod list sort button failed.");
+                BetterModsModSystem.Logger?.Error(e);
+            }
+
+            return true;
+        }
+
+        /// <summary>
+        /// The master checkbox: every visible, unlocked row on - or off when they all already are - in
+        /// the VIEWED profile, with one profile save and no confirmation. Locked rows (BetterMods, core
+        /// mods, blocked mods) are never touched, so the core-mod confirmation a row click asks for has
+        /// nothing to ask about. Like the row switch (<see cref="OnToggleCell"/>) it writes the profile
+        /// file only: <c>ClientSettings</c> and the live mod status stay as they are until Apply
+        /// Profile. Enabling picks each mod's <see cref="ModVersionGroup.SelectedKey"/>, the version its
+        /// own switch would enable, so no version is swapped. Runs from the checkbox's mouse-up inside
+        /// the composer's walk: the switches flip in place, and the recompose that redraws the rest
+        /// (dependency marks) is deferred.
+        /// </summary>
+        private void OnBulkToggle()
+        {
+            try
+            {
+                string profileId = ViewedProfileId;
+                if (profileId == null) return;
+
+                List<ModListRow<GuiElementModCell>> visible = VisibleRows();
+                bool enable = ModListView.ClickEnables(ModListView.MasterState(visible));
+
+                List<ModListRow<GuiElementModCell>> changed = new List<ModListRow<GuiElementModCell>>();
+                List<KeyValuePair<List<string>, string>> selections = ModListView.BulkSelections(visible, enable, changed);
+                if (selections.Count == 0) return;
+
+                // Unlocked rows always have a group (ModListToolbar.IsLockedForBulk), so this lines up with selections.
+                List<ModVersionGroup> groups = changed.Select(row => GroupFor(row.Item.cell.Mod)).Where(group => group != null).ToList();
+                if (groups.Count != changed.Count) return;
+
+                if (!ModGrouping.SetEnabledMany(profileId, groups, enable, selections)) return;
+
+                foreach (ModListRow<GuiElementModCell> row in changed)
+                {
+                    row.Item.On = enable;
+                    row.Item.cell.Enabled = enable;
+                }
+
+                RefreshToolbar();
+                RecomposeDeferred();
+            }
+            catch (Exception e)
+            {
+                BetterModsModSystem.Logger?.Error("[BetterMods] Switching every shown mod in the profiles dialog failed.");
+                BetterModsModSystem.Logger?.Error(e);
+            }
+        }
+
         // ---------------------------------------------------------------- handlers
 
         private void OnNewScrollbarValue(float value)
@@ -666,6 +1013,9 @@ namespace BetterMods.Gui
                 // Only the profile file changes. ClientSettings and the live ModContainer.Status are
                 // deliberately untouched - nothing is being enabled or disabled right now.
                 ModGrouping.SetEnabled(ViewedProfileId, group, cell.On);
+
+                // Nothing is rebuilt for a single switch, so the count and the master box follow here.
+                RefreshToolbar();
             }
             catch (Exception e)
             {

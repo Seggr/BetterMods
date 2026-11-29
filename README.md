@@ -50,6 +50,7 @@ straight from the mod DB - and update your mods from the mod DB - all inside the
     - [Making the shortcut by hand (Windows)](#making-the-shortcut-by-hand-windows)
     - [Linux and macOS](#linux-and-macos)
   - [Profiles](#profiles)
+    - [The list toolbar: filter, sort, switch all](#the-list-toolbar-filter-sort-switch-all)
   - [The in-game Mod Profiles dialog](#the-in-game-mod-profiles-dialog)
     - [Mod cards](#mod-cards)
     - [Several versions of one mod](#several-versions-of-one-mod)
@@ -286,6 +287,22 @@ good save. If that file exists but cannot be read (locked by another program, fo
 BetterMods shows **"Not saving - config unreadable"** and writes nothing until it can, so your
 profiles are never overwritten.
 
+### The list toolbar: filter, sort, switch all
+
+Between the profile tabs and the mod list, on the main-menu Mods screen and in the in-game dialog
+alike, sits one toolbar row:
+
+- **Filter box** - shows only the mods whose name or mod id contains what you type.
+- **Sort button** - cycles **Name**, **Enabled first** and **Updates first**. It only changes the
+  order on screen and is never saved.
+- **Count** - "N of M on" for the viewed profile; while a filter is active, "K shown" comes first.
+- **Master checkbox** - in line with the cards' own checkboxes, showing whether all, some or none of
+  the shown mods are on. One click switches **every shown mod** in the viewed profile on (or off, when
+  they all already are), with no confirmation - for example, filter `lib` and untick it to turn off
+  only the matching mods. It follows the same rules as toggling one card.
+  - It never touches BetterMods itself, the game's core mods or blocked mods.
+  - Enabling uses the version each card already has selected, so it never needs a restart.
+
 ## The in-game Mod Profiles dialog
 
 The same tabs, cards, version picker and **Apply Profile**, inside a running world - so you never
@@ -301,6 +318,7 @@ game restart is needed, except in the version case under
 |---|:---:|:---:|
 | Create, rename, delete, switch profiles | yes | yes |
 | Toggle mods, pick versions, Apply Profile | yes | yes (applies at next world load) |
+| Filter, sort, switch all shown mods | yes | yes |
 | Card tooltips, update marker, `(Retracted)` note | yes | yes |
 | Update check | yes | yes |
 | Download and install updates | yes | no - the status line points you to the main menu |
