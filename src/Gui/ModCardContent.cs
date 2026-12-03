@@ -50,6 +50,10 @@ namespace BetterMods.Gui
     /// </summary>
     internal static class ModCardContent
     {
+        /// <summary>On BetterMods' own card: what its switch and its version picker change.</summary>
+        private const string SharedStateNote =
+            "Every profile shares BetterMods' version and on/off switch. Changing either, including turning it off, applies to all profiles at once, without Apply Profile.";
+
         /// <summary>Longest a description may run in the tooltip, characters.</summary>
         private const int MaxDescriptionChars = 600;
 
@@ -117,6 +121,8 @@ namespace BetterMods.Gui
                 cell.HoverText = BuildTooltip(mod, cell.Title, status, offer, canInstall, issues, actions.CanDownload, modId);
                 cell.DetailText = status;
 
+                if (SharedModRule.IsShared(modId)) cell.HoverText += "\n\n" + Dim(SharedStateNote);
+
                 bool ownCard = actions.AddShortcut != null && StartupOffer.IsOwnMod(mod);
                 if (ownCard)
                 {
@@ -147,7 +153,7 @@ namespace BetterMods.Gui
                 foreach (DependencyIssue issue in issues) fixable |= !issue.GameProvided;
 
                 // BetterMods' own card only, added first so it is the leftmost and the update action
-                // (if one ever appeared - BetterMods is left out of the update check) keeps the corner.
+                // keeps the corner.
                 // Normal priority: it outlasts the mod page link, goes before the update action.
                 // Disabled once our shortcut is on the desktop, and always off Windows, where the
                 // tooltip carries the launch command instead.
@@ -245,6 +251,8 @@ namespace BetterMods.Gui
         private static void AppendVanillaNotes(ModCellEntry cell, UpdateOffer offer, bool canInstall, List<DependencyIssue> issues)
         {
             List<string> notes = new List<string>();
+
+            if (SharedModRule.IsShared(InstalledModScanner.ModIdOf(cell.Mod))) notes.Add(SharedStateNote);
 
             // A vanilla row has no buttons, so dependency problems are information only here.
             foreach (DependencyIssue issue in issues ?? new List<DependencyIssue>())
@@ -380,7 +388,7 @@ namespace BetterMods.Gui
                 if (fixable)
                 {
                     Note(Dim(canDownload || !needsDownload
-                        ? "Fix dependencies switches on what is installed and downloads what is not, for this profile only."
+                        ? "Fix dependencies switches on what is installed and downloads what is not, for this profile only (BetterMods itself is shared by every profile)."
                         : "Fix dependencies switches on what is installed; anything that has to be downloaded is done from the Mods screen in the main menu."));
                 }
             }
@@ -450,7 +458,7 @@ namespace BetterMods.Gui
             return issue.Problem switch
             {
                 DependencyProblem.Missing => needed + ": not installed",
-                DependencyProblem.Disabled => needed + ": switched off in this profile",
+                DependencyProblem.Disabled => needed + (SharedModRule.IsShared(issue.ModId) ? ": switched off in every profile" : ": switched off in this profile"),
                 DependencyProblem.TooOld => needed + ": " + (installed.Length > 0 ? installed : "the selected version") + " is too old",
                 DependencyProblem.GameTooOld => needed + ": this game provides " + (installed.Length > 0 ? installed : "an older version") + " (cannot be fixed here)",
                 DependencyProblem.CoreModDisabled => id + ": a core mod, switched off in this profile (not fixed here)",

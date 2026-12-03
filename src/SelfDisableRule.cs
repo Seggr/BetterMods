@@ -49,6 +49,38 @@ namespace BetterMods
         }
 
         /// <summary>
+        /// Whether a copy whose patches were already applied in this process, and then removed by
+        /// another mod, must leave them off. Only for that re-arm; the first patching asks
+        /// <see cref="IsSwitchedOff"/> alone.
+        /// <para>
+        /// The running copy's own version being disabled is not enough here: an update or rollback
+        /// disables it as soon as another version is selected, and until the restart this copy still
+        /// has to show the menu and its restart notice. So it may re-arm when at least one OTHER
+        /// version in <paramref name="installedVersions"/> is enabled. A bare id, or no other enabled
+        /// version, means BetterMods is off as a whole. Null <paramref name="installedVersions"/> means
+        /// they could not be read, and then <see cref="IsSwitchedOff"/> decides alone. Blank versions
+        /// are ignored.
+        /// </para>
+        /// </summary>
+        public static bool StaysOffOnRearm(
+            IReadOnlyCollection<string> disabledMods, string modId, string ownVersion, IEnumerable<string> installedVersions)
+        {
+            if (!IsSwitchedOff(disabledMods, modId, ownVersion)) return false;
+
+            // Off with no version to match means a bare id.
+            if (installedVersions == null || IsSwitchedOff(disabledMods, modId, null)) return true;
+
+            foreach (string version in installedVersions)
+            {
+                if (string.IsNullOrWhiteSpace(version)) continue;
+                if (string.Equals(version.Trim(), ownVersion?.Trim(), StringComparison.OrdinalIgnoreCase)) continue;
+                if (!IsSwitchedOff(disabledMods, modId, version)) return false;
+            }
+
+            return true;
+        }
+
+        /// <summary>
         /// The <c>version</c> a <c>modinfo.json</c> declares, read the way Newtonsoft fills
         /// <c>ModInfo</c> (and the way the startup hook's <c>HookModLocator.TryParseModInfo</c> does):
         /// property names case-insensitively, the last match wins, a number or boolean taken as its

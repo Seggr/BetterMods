@@ -1,7 +1,9 @@
+using System;
 using System.Collections.Generic;
 using BetterMods.Profiles;
 using BetterMods.Updates;
 using Vintagestory.API.Client;
+using Vintagestory.API.Config;
 
 namespace BetterMods.Gui
 {
@@ -19,8 +21,12 @@ namespace BetterMods.Gui
         /// Never "up to date": on a preview build almost nothing is tagged for the game version yet,
         /// and "nothing newer for this version" is all the DB can actually tell us.
         /// </para>
+        /// <para>
+        /// <paramref name="self"/> is the BetterMods restart notice, or null. It leads the summary of a
+        /// run that installed BetterMods, so "Update all" says it too and an elided line keeps it.
+        /// </para>
         /// </summary>
-        public static string HeaderStatus(IEnumerable<ModVersionGroup> groups, out double[] color, out string buttonLabel, out bool buttonInstalls)
+        public static string HeaderStatus(IEnumerable<ModVersionGroup> groups, SelfUpdateNotice self, out double[] color, out string buttonLabel, out bool buttonInstalls)
         {
             color = null;
             buttonLabel = null;
@@ -44,9 +50,10 @@ namespace BetterMods.Gui
 
             if (ModUpdateService.InstallSummary != null)
             {
-                if (ModUpdateService.InstallSummaryIsError) color = GuiStyle.WarningTextColor;
+                bool restart = self != null && ModUpdateService.InstallSummaryIncludesSelf;
+                if (ModUpdateService.InstallSummaryIsError || restart) color = GuiStyle.WarningTextColor;
                 buttonLabel ??= "Check again";
-                return ModUpdateService.InstallSummary;
+                return restart ? self.Headline + " " + ModUpdateService.InstallSummary : ModUpdateService.InstallSummary;
             }
 
             switch (ModUpdateService.State)
@@ -107,6 +114,30 @@ namespace BetterMods.Gui
             return updates == 1
                 ? "1 mod update available" + extra + " - install it from the Mods screen in the main menu."
                 : updates + " mod updates available" + extra + " - install them from the Mods screen in the main menu.";
+        }
+
+        /// <summary>The font both surfaces draw the BetterMods restart notice in.</summary>
+        public static CairoFont SelfNoticeFont() => CairoFont.WhiteDetailText().WithColor(GuiStyle.WarningTextColor);
+
+        /// <summary>
+        /// How tall <paramref name="text"/> is in <see cref="SelfNoticeFont"/> once wrapped to
+        /// <paramref name="width"/>; both unscaled. Never throws.
+        /// </summary>
+        public static double SelfNoticeHeight(string text, double width)
+        {
+            try
+            {
+                double guiScale = RuntimeEnv.GUIScale;
+                if (!(guiScale > 0.01)) guiScale = 1.0;
+
+                double height = new TextDrawUtil().GetMultilineTextHeight(SelfNoticeFont(), text, GuiElement.scaled(width)) / guiScale;
+                return Math.Max(18.0, height);
+            }
+            catch (Exception e)
+            {
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not measure the restart notice: " + e.Message);
+                return 54.0;
+            }
         }
 
         /// <summary>The older game version tier 2 asked about, as words.</summary>

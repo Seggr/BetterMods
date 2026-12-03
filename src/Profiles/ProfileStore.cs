@@ -6,6 +6,7 @@ using System.Text;
 using BetterMods.Updates;
 using Newtonsoft.Json;
 using Vintagestory.API.Config;
+using Vintagestory.Client;
 using Vintagestory.Client.NoObf;
 using Vintagestory.ModDb;
 
@@ -76,8 +77,9 @@ namespace BetterMods.Profiles
         }
 
         /// <summary>
-        /// The currently active profile. Never null once <see cref="Load"/> has run — the store
-        /// self-heals by activating the first profile, or creating one, if the id is dangling.
+        /// The currently active profile — the store self-heals by activating the first one if the id
+        /// is dangling. Null only while there is no profile at all: a first run whose live setting
+        /// cannot be read yet (see <see cref="SeedIfEmpty"/>).
         /// </summary>
         public static ModProfile ActiveProfile
         {
@@ -163,6 +165,10 @@ namespace BetterMods.Profiles
                 bool seeded = SeedIfEmpty();
                 ResolveActive();
 
+                // Also the upgrade from builds where each profile chose its own BetterMods version:
+                // where stored profiles disagree, the live setting wins.
+                bool mirrored = MirrorSharedState();
+
                 // Read, seeded or recovered — all three mean the file is usable again, so a previous
                 // suspension is lifted here and writing resumes.
                 PersistenceSuspended = false;
@@ -171,7 +177,7 @@ namespace BetterMods.Profiles
                 suspensionLogged = false;
                 lastWrittenJson = null;
 
-                if (recovered || migrated || seeded) Save();
+                if (recovered || migrated || seeded || mirrored) Save();
                 else lastWrittenJson = Serialize();
             }
         }
@@ -261,7 +267,7 @@ namespace BetterMods.Profiles
 
             BetterModsModSystem.Logger?.Error(
                 "[BetterMods] " + ConfigFilePath + " exists but could not be read. Profiles are running from memory " +
-                "and NOTHING will be written until it can be read again, so the file cannot be overwritten by defaults.");
+                "and this file will not be written until it can be read again, so it cannot be overwritten by defaults.");
         }
 
         /// <summary>Drops structurally broken entries rather than letting them poison the GUI.</summary>
@@ -278,12 +284,15 @@ namespace BetterMods.Profiles
             }
         }
 
-        /// <summary>First run: one profile seeded from whatever the player already has disabled.</summary>
+        /// <summary>
+        /// First run: one profile seeded from whatever the player already has disabled. When that
+        /// cannot be read there is no profile yet - an empty one would switch every mod on when
+        /// applied - and <see cref="EnsureLoaded"/> tries again.
+        /// </summary>
         private static bool SeedIfEmpty()
         {
             if (config.Profiles.Count > 0) return false;
-
-            List<string> disabled = ReadClientDisabledMods();
+            if (!TryReadClientDisabledMods(out List<string> disabled)) return false;
 
             ModProfile seed = new ModProfile("Profile 1", disabled);
             config.Profiles.Add(seed);
@@ -567,7 +576,7 @@ namespace BetterMods.Profiles
         /// Creates a profile seeded by cloning another profile's disabled set —
         /// <paramref name="cloneFromId"/> when it names a known profile, the active profile
         /// otherwise. A null/blank <paramref name="name"/> auto-names it "Profile N" for the
-        /// lowest free N.
+        /// lowest free N. Null when there is nothing to clone yet (<see cref="SeedIfEmpty"/>).
         /// </summary>
         public static ModProfile CreateProfile(string name, string cloneFromId = null)
         {
@@ -576,9 +585,14 @@ namespace BetterMods.Profiles
                 EnsureLoaded();
 
                 ModProfile source = Find(cloneFromId) ?? ResolveActive();
+                if (source == null)
+                {
+                    NoteProblem(SettingsUnreadable);
+                    return null;
+                }
                 string finalName = string.IsNullOrWhiteSpace(name) ? NextAutoName() : name.Trim();
 
-                ModProfile created = new ModProfile(finalName, source?.DisabledMods);
+                ModProfile created = new ModProfile(finalName, EffectiveDisabledMods(source));
                 config.Profiles.Add(created);
                 Save();
                 return created;
@@ -607,7 +621,8 @@ namespace BetterMods.Profiles
         }
 
         /// <summary>
-        /// Deletes a profile. Refuses to delete the last remaining one.
+        /// Deletes a profile. Refuses to delete the last remaining one, and the active one when the
+        /// profile replacing it cannot be applied.
         /// <para>
         /// Deleting the ACTIVE profile promotes the first remaining one AND applies it, because the
         /// alternative is a game that boots the deleted profile's mod set while every surface shows
@@ -632,6 +647,8 @@ namespace BetterMods.Profiles
                 ModProfile profile = Find(id);
                 if (profile == null) return false;
 
+                if (config.ActiveProfileId == profile.Id && !ApplyInternal(config.Profiles.First(p => p != profile))) return false;
+
                 config.Profiles.Remove(profile);
 
                 if (config.SavegameBindings != null)
@@ -640,12 +657,7 @@ namespace BetterMods.Profiles
                         b => b != null && string.Equals(b.ProfileId, profile.Id, StringComparison.Ordinal));
                 }
 
-                if (config.ActiveProfileId == profile.Id)
-                {
-                    ApplyInternal(config.Profiles[0]);
-                }
-
-                Save();
+                SaveSelection();
                 return true;
             }
         }
@@ -666,6 +678,7 @@ namespace BetterMods.Profiles
         /// <summary>
         /// Snapshot of a profile's disabled set, in <c>"modid@version"</c> form. Returns an empty
         /// list for an unknown id, which reads as "everything enabled" — the safe direction.
+        /// BetterMods' own entries always come from the live setting (<see cref="SharedModRule"/>).
         /// </summary>
         public static List<string> GetDisabledMods(string id)
         {
@@ -674,7 +687,7 @@ namespace BetterMods.Profiles
                 EnsureLoaded();
 
                 ModProfile profile = Find(id);
-                return profile != null ? new List<string>(profile.DisabledMods) : new List<string>();
+                return EffectiveDisabledMods(profile);
             }
         }
 
@@ -703,34 +716,52 @@ namespace BetterMods.Profiles
         /// for every toggle and version pick, and <c>ModGrouping.Build</c>, which normalises a
         /// legacy or freshly cloned profile the first time either surface displays it.
         /// </para>
+        /// <para>
+        /// BetterMods' own live entries are carried over untouched: no profile chooses its version or
+        /// switches it on or off (<see cref="SharedModRule"/>).
+        /// </para>
+        /// <para>
+        /// False, with nothing applied and the active profile unchanged, when the profile is unknown or
+        /// the live setting cannot be read or changed (<see cref="TakeWriteProblem"/> says which).
+        /// </para>
         /// </summary>
-        public static void ApplyProfile(string id)
+        public static bool ApplyProfile(string id)
         {
             lock (Lock)
             {
                 EnsureLoaded();
 
                 ModProfile profile = Find(id);
-                if (profile == null) return;
+                if (profile == null)
+                {
+                    NoteProblem(NoProfile);
+                    return false;
+                }
 
                 // Whatever the game changed behind our back belongs to the profile that is active
                 // NOW, so it has to be collected before the active id moves.
                 ReconcileActiveFromClientSettingsInternal();
 
-                ApplyInternal(profile);
-                Save();
+                if (!ApplyInternal(profile)) return false;
+
+                SaveSelection();
+                return true;
             }
         }
 
         /// <summary>
         /// Makes <paramref name="profile"/> the active one and pushes its disabled set into
         /// <c>ClientSettings</c>. Caller holds the lock and is responsible for the <see cref="Save"/>.
+        /// Changes nothing and returns false when the live setting cannot be read - its blocked mods'
+        /// and BetterMods' own entries have to be kept - or cannot be changed.
         /// </summary>
-        private static void ApplyInternal(ModProfile profile)
+        private static bool ApplyInternal(ModProfile profile)
         {
-            config.ActiveProfileId = profile.Id;
-
-            List<string> current = ReadClientDisabledMods();
+            if (!TryReadClientDisabledMods(out List<string> current))
+            {
+                NoteProblem(SettingsUnreadable);
+                return false;
+            }
 
             List<string> target = new List<string>();
             HashSet<string> seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -751,7 +782,10 @@ namespace BetterMods.Profiles
                 if (seen.Add(normalized)) target.Add(normalized);
             }
 
-            WriteClientDisabledMods(target);
+            if (!WriteClientDisabledMods(SharedModRule.Project(target, current))) return false;
+
+            config.ActiveProfileId = profile.Id;
+            return true;
         }
 
         // ---------------------------------------------------------------- live edits
@@ -769,7 +803,9 @@ namespace BetterMods.Profiles
         /// <para>
         /// Keys are <c>"modid@version"</c>. Does not touch <c>ClientSettings</c>; see
         /// <see cref="ApplyProfile"/> and <see cref="PushGroupToClientSettings"/> for that.
-        /// Returns true if the profile actually changed. Unknown ids are ignored.
+        /// Returns true when the choice now holds, whether or not it already did; false when nothing was
+        /// changed (<see cref="TakeWriteProblem"/> says why). An unknown id can only hold a choice about
+        /// BetterMods itself, which belongs to no profile.
         /// </para>
         /// <para>
         /// Switching the mod OFF also writes the BARE mod id. That is the only way to be right about
@@ -785,6 +821,10 @@ namespace BetterMods.Profiles
         /// <c>"modid@version"</c> — still gets the answer it needs for every row it drew, and it is
         /// removed again the moment any version is switched back on.
         /// </para>
+        /// <para>
+        /// For BetterMods itself the choice is not this profile's: it goes straight into
+        /// <c>ClientSettings</c> and from there into every profile (<see cref="SetSharedSelection"/>).
+        /// </para>
         /// </summary>
         public static bool SetVersionSelection(string profileId, IEnumerable<string> allVersionKeys, string enabledKey)
         {
@@ -792,12 +832,10 @@ namespace BetterMods.Profiles
             {
                 EnsureLoaded();
 
-                ModProfile profile = Find(profileId);
-                if (profile == null) return false;
-
-                bool changed = SetVersionSelectionInternal(profile, allVersionKeys, enabledKey);
-                if (changed) Save();
-                return changed;
+                bool changed = false;
+                bool applied = SetVersionSelectionInternal(Find(profileId), allVersionKeys, enabledKey, ref changed);
+                if (changed) SaveSelection();
+                return applied;
             }
         }
 
@@ -808,39 +846,54 @@ namespace BetterMods.Profiles
         /// whole list on every tab switch — vanilla even runs <c>LoadModCells</c> twice per rebuild —
         /// so a save per group turns opening the mods screen into a burst of full file rewrites.
         /// </para>
+        /// <para>
+        /// One result per selection, in order: whether that choice now holds. One that does not never
+        /// undoes the others.
+        /// </para>
         /// </summary>
-        public static bool SetVersionSelections(string profileId, IEnumerable<KeyValuePair<List<string>, string>> selections)
+        public static List<bool> SetVersionSelections(string profileId, IEnumerable<KeyValuePair<List<string>, string>> selections)
         {
-            if (selections == null) return false;
+            List<bool> applied = new List<bool>();
+            if (selections == null) return applied;
 
             lock (Lock)
             {
                 EnsureLoaded();
 
                 ModProfile profile = Find(profileId);
-                if (profile == null) return false;
-
                 bool changed = false;
                 foreach (KeyValuePair<List<string>, string> selection in selections)
                 {
-                    changed |= SetVersionSelectionInternal(profile, selection.Key, selection.Value);
+                    applied.Add(SetVersionSelectionInternal(profile, selection.Key, selection.Value, ref changed));
                 }
 
-                if (changed) Save();
-                return changed;
+                if (changed) SaveSelection();
+                return applied;
             }
         }
 
-        /// <summary>The body of <see cref="SetVersionSelection"/>, without the save. Caller holds the lock.</summary>
-        private static bool SetVersionSelectionInternal(ModProfile profile, IEnumerable<string> allVersionKeys, string enabledKey)
+        /// <summary>
+        /// The body of <see cref="SetVersionSelection"/>, without the save: raises
+        /// <paramref name="changed"/> when there is something to save. Caller holds the lock.
+        /// </summary>
+        private static bool SetVersionSelectionInternal(
+            ModProfile profile, IEnumerable<string> allVersionKeys, string enabledKey, ref bool changed)
         {
             if (allVersionKeys == null) return false;
 
+            List<string> keys = new List<string>(allVersionKeys);
+            if (keys.Any(SharedModRule.IsSharedEntry)) return SetSharedSelection(keys, enabledKey, ref changed);
+
+            if (profile == null)
+            {
+                NoteProblem(NoProfile);
+                return false;
+            }
+
             string enabled = string.IsNullOrWhiteSpace(enabledKey) ? null : enabledKey.Trim();
-            bool changed = false;
             string modId = null;
 
-            foreach (string key in allVersionKeys)
+            foreach (string key in keys)
             {
                 if (string.IsNullOrWhiteSpace(key)) continue;
 
@@ -859,7 +912,7 @@ namespace BetterMods.Profiles
             // whole mod is off; any enabled version must clear it or the mod would never load again.
             if (!string.IsNullOrEmpty(modId)) changed |= SetEntry(profile, modId, enabled == null);
 
-            return changed;
+            return true;
         }
 
         /// <summary>Adds or removes one entry from a profile's disabled set. Returns true if it moved.</summary>
@@ -879,42 +932,42 @@ namespace BetterMods.Profiles
         /// for when the profile being edited IS the active one and the player would otherwise see the
         /// menu disagree with what the game will load next. Same invariant as
         /// <see cref="SetVersionSelection"/>; a null <paramref name="enabledKey"/> disables all of them.
+        /// False, with nothing changed, when the setting cannot be read or changed.
         /// </summary>
-        public static void PushGroupToClientSettings(IEnumerable<string> allVersionKeys, string enabledKey)
+        public static bool PushGroupToClientSettings(List<string> allVersionKeys, string enabledKey)
         {
-            if (allVersionKeys == null) return;
-
-            lock (Lock)
-            {
-                List<string> disabled = ReadClientDisabledMods();
-                ApplyGroupToDisabledList(disabled, allVersionKeys, enabledKey);
-                WriteClientDisabledMods(disabled);
-            }
+            return PushGroupsToClientSettings(new[] { new KeyValuePair<List<string>, string>(allVersionKeys, enabledKey) });
         }
 
         /// <summary>
         /// <see cref="PushGroupToClientSettings"/> for several mods at once, with ONE
         /// <c>ClientSettings</c> write at the end - the mod list toolbar's enable/disable-all. Same pair
-        /// shape as <see cref="SetVersionSelections"/>.
+        /// shape as <see cref="SetVersionSelections"/>, which has already written any choice about
+        /// BetterMods itself; those are skipped here.
         /// </summary>
-        public static void PushGroupsToClientSettings(IEnumerable<KeyValuePair<List<string>, string>> selections)
+        public static bool PushGroupsToClientSettings(IEnumerable<KeyValuePair<List<string>, string>> selections)
         {
-            if (selections == null) return;
+            if (selections == null) return false;
 
             lock (Lock)
             {
-                List<string> disabled = ReadClientDisabledMods();
+                if (!TryReadClientDisabledMods(out List<string> disabled))
+                {
+                    NoteProblem(SettingsNotUpdated);
+                    return false;
+                }
+
                 bool any = false;
 
                 foreach (KeyValuePair<List<string>, string> selection in selections)
                 {
-                    if (selection.Key == null) continue;
+                    if (selection.Key == null || selection.Key.Any(SharedModRule.IsSharedEntry)) continue;
 
                     ApplyGroupToDisabledList(disabled, selection.Key, selection.Value);
                     any = true;
                 }
 
-                if (any) WriteClientDisabledMods(disabled);
+                return !any || WriteClientDisabledMods(disabled, SettingsNotUpdated);
             }
         }
 
@@ -985,10 +1038,24 @@ namespace BetterMods.Profiles
         /// point of downloading a missing dependency is that the profile needing it uses it). Every
         /// other profile is still pinned exactly as above.
         /// </para>
+        /// <para>
+        /// None of the per-profile rules apply to BetterMods itself. Its state is shared, so the new
+        /// version is selected for every profile when it was on (or <paramref name="enableInViewed"/>)
+        /// and stays off when it was off - see <see cref="SharedModRule.Install"/>. What was installed
+        /// before is read now, not taken from the click, so it covers copies installed since then;
+        /// <paramref name="installedPath"/>, the new file, is not one of them.
+        /// </para>
+        /// <para>
+        /// False when <c>ClientSettings</c> could not be read or changed. The profiles then still hold
+        /// the result for every other mod, but nothing was selected for BetterMods: its file is only
+        /// installed, and what the game loads next is whatever the live setting says.
+        /// </para>
         /// </summary>
-        public static void AdoptInstalledVersions(string viewedProfileId, IEnumerable<KeyValuePair<List<string>, string>> installs, bool enableInViewed = false)
+        public static bool AdoptInstalledVersions(
+            string viewedProfileId, IEnumerable<KeyValuePair<List<string>, string>> installs,
+            bool enableInViewed = false, string installedPath = null)
         {
-            if (installs == null) return;
+            if (installs == null) return false;
 
             lock (Lock)
             {
@@ -998,8 +1065,9 @@ namespace BetterMods.Profiles
 
                 ModProfile viewed = Find(viewedProfileId);
                 ModProfile active = ResolveActive();
-                List<string> client = ReadClientDisabledMods();
+                bool clientKnown = TryReadClientDisabledMods(out List<string> client);
                 bool clientTouched = false;
+                string sharedInstall = null;
 
                 foreach (KeyValuePair<List<string>, string> install in installs)
                 {
@@ -1008,6 +1076,21 @@ namespace BetterMods.Profiles
                     string newKey = install.Value.Trim();
                     WorldModList.Split(newKey, out string modId, out string version);
                     if (string.IsNullOrEmpty(modId) || string.IsNullOrEmpty(version)) continue;
+
+                    if (SharedModRule.IsShared(modId))
+                    {
+                        List<string> before = InstalledSharedKeys(out bool listReadable, installedPath);
+                        if (!listReadable && install.Key != null) before.AddRange(install.Key);
+
+                        // The key exactly as the archive gives it, which is what the game will look for.
+                        client = SharedModRule.Install(client, before, install.Value, enableInViewed, out bool sharedOn);
+                        clientTouched = true;
+
+                        // Said only once it is true.
+                        sharedInstall = "[BetterMods] Installed " + newKey + "; " +
+                            (sharedOn ? "it is now selected for every profile." : "BetterMods is off, so it stays off for every profile.");
+                        continue;
+                    }
 
                     List<string> existing = new List<string>();
                     foreach (string key in install.Key ?? new List<string>())
@@ -1023,7 +1106,8 @@ namespace BetterMods.Profiles
 
                     foreach (ModProfile profile in config.Profiles)
                     {
-                        if (profile == viewed && viewedOn) SetVersionSelectionInternal(profile, allKeys, newKey);
+                        bool ignored = false;
+                        if (profile == viewed && viewedOn) SetVersionSelectionInternal(profile, allKeys, newKey, ref ignored);
                         else SetEntry(profile, newKey, disabled: true);
                     }
 
@@ -1044,8 +1128,21 @@ namespace BetterMods.Profiles
                         ", every other profile keeps its previous choice.");
                 }
 
-                if (clientTouched) WriteClientDisabledMods(client);
-                Save();
+                bool written = !clientTouched || (clientKnown && WriteClientDisabledMods(client));
+                SaveSelection();
+
+                if (!written)
+                {
+                    BetterModsModSystem.Logger?.Error(
+                        "[BetterMods] The game's disabled-mods setting could not be updated for what was just installed." +
+                        (sharedInstall != null ? " No BetterMods version was selected." : ""));
+                }
+                else if (sharedInstall != null)
+                {
+                    BetterModsModSystem.Logger?.Notification(sharedInstall);
+                }
+
+                return written;
             }
         }
 
@@ -1090,6 +1187,10 @@ namespace BetterMods.Profiles
         /// With no baseline (a v3 config, or a first run) there is nothing to attribute a difference
         /// to, so one is recorded and nothing is changed.
         /// </para>
+        /// <para>
+        /// BetterMods' own entries are not part of the delta: they are copied from the live setting
+        /// into every profile, and into the baseline, first (<see cref="MirrorSharedState()"/>).
+        /// </para>
         /// </summary>
         public static bool ReconcileActiveFromClientSettings()
         {
@@ -1105,7 +1206,12 @@ namespace BetterMods.Profiles
             ModProfile active = ResolveActive();
             if (active == null) return false;
 
-            List<string> current = Clean(ReadClientDisabledMods());
+            // Unreadable is not "nothing is disabled": reading it that way would switch every mod on.
+            if (!TryReadClientDisabledMods(out List<string> live)) return false;
+
+            MirrorSharedState(live);
+
+            List<string> current = Clean(live);
             List<string> baseline = config.LastAppliedClientDisabled;
 
             if (baseline == null)
@@ -1178,6 +1284,205 @@ namespace BetterMods.Profiles
             List<string> cleaned = Clean(entries);
             cleaned.Sort(StringComparer.OrdinalIgnoreCase);
             config.LastAppliedClientDisabled = cleaned;
+        }
+
+        // ---------------------------------------------------------------- shared BetterMods state
+
+        private static readonly UnlistedCopies Unlisted = new UnlistedCopies();
+
+        /// <summary>
+        /// A BetterMods file is on disk: just installed, or found by <c>NextSelfLoad</c>. That is all
+        /// this records: whether its version is selected is for the live setting to say.
+        /// </summary>
+        public static void NoteInstalledShared(string key, string path)
+        {
+            lock (Lock)
+            {
+                Unlisted.Add(key, FullPath(path));
+            }
+        }
+
+        /// <summary>
+        /// The key of every BetterMods copy on disk: those in the menu's mod list, plus those installed
+        /// this session or found on disk that it does not hold yet (<see cref="UnlistedCopies"/>) - the one set that
+        /// adoption, every choice, the restart notice and the re-arm all work from.
+        /// <paramref name="listReadable"/> is false when the menu's list could not be read and the set
+        /// is therefore incomplete. <paramref name="exceptPath"/> is left out.
+        /// </summary>
+        public static List<string> InstalledSharedKeys(out bool listReadable, string exceptPath = null)
+        {
+            lock (Lock)
+            {
+                List<KeyValuePair<string, string>> listed = new List<KeyValuePair<string, string>>();
+                foreach (Vintagestory.Common.ModContainer mod in InstalledModScanner.MenuMods(ClientProgram.screenManager, out listReadable))
+                {
+                    if (!SharedModRule.IsShared(InstalledModScanner.ModIdOf(mod))) continue;
+                    listed.Add(new KeyValuePair<string, string>(FullPath(mod.SourcePath), InstalledModScanner.EntryKey(mod)));
+                }
+
+                return Unlisted.InstalledKeys(listed, path => File.Exists(path) || Directory.Exists(path), FullPath(exceptPath));
+            }
+        }
+
+        private static string FullPath(string path)
+        {
+            try
+            {
+                return string.IsNullOrWhiteSpace(path) ? null : Path.GetFullPath(path);
+            }
+            catch (Exception)
+            {
+                return path;
+            }
+        }
+
+        /// <summary>A copy of the live disabled set. False, with an empty list, when it cannot be read.</summary>
+        public static bool TryGetLiveDisabledMods(out List<string> live) => TryReadClientDisabledMods(out live);
+
+        /// <summary>
+        /// <paramref name="profile"/>'s disabled set as it takes effect: its own entries for every other
+        /// mod (none for null), the live ones for BetterMods. Caller holds the lock.
+        /// </summary>
+        private static List<string> EffectiveDisabledMods(ModProfile profile)
+        {
+            List<string> own = profile?.DisabledMods ?? new List<string>();
+
+            return TryReadClientDisabledMods(out List<string> live)
+                ? SharedModRule.Project(own, live)
+                : new List<string>(own);
+        }
+
+        /// <summary>
+        /// Writes a choice about BetterMods itself to <c>ClientSettings</c> at once, whichever profile
+        /// is viewed or active, and mirrors it into every profile. No other mod's entry changes, and
+        /// the baseline keeps its other entries, so an outside edit is still found by the next
+        /// reconciliation. True when the choice now holds in the live setting. Raises
+        /// <paramref name="changed"/> when the profiles need saving. Caller holds the lock and saves.
+        /// </summary>
+        private static bool SetSharedSelection(List<string> versionKeys, string enabledKey, ref bool changed)
+        {
+            if (!TryReadClientDisabledMods(out List<string> live))
+            {
+                NoteProblem(SettingsUnreadable);
+                return false;
+            }
+
+            // The caller's list may be missing copies installed since it was built.
+            versionKeys.AddRange(InstalledSharedKeys(out bool _));
+            List<string> updated = SharedModRule.Select(live, versionKeys, enabledKey);
+
+            if (!SharedModRule.InStep(live, updated) && !WriteClientSetting(updated))
+            {
+                changed |= MirrorSharedState();
+                return false;
+            }
+
+            changed |= MirrorSharedState(updated);
+            return true;
+        }
+
+        /// <summary>
+        /// Runs <paramref name="install"/>, which puts a BetterMods file in place, without changing any
+        /// choice (<see cref="SharedModRule.InstallOnly"/>). The setting is changed and saved first, so
+        /// the new version is never selected, not even after a restart. False when that did not work:
+        /// then nothing is installed. Whenever nothing is installed the setting is put back, also when
+        /// <paramref name="install"/> throws, which is passed on. Main thread only.
+        /// </summary>
+        public static bool InstallSharedUnselected(string newKey, Action install)
+        {
+            lock (Lock)
+            {
+                EnsureLoaded();
+
+                if (!TryReadClientDisabledMods(out List<string> before)) return false;
+
+                List<string> updated = SharedModRule.InstallOnly(before, InstalledSharedKeys(out bool _), newKey);
+                bool write = !SharedModRule.InStep(before, updated);
+
+                try
+                {
+                    if (write)
+                    {
+                        // An older problem is not about this write. Any new one, also that it is not
+                        // saved, means the version could still end up selected.
+                        TakeWriteProblem();
+                        bool written = WriteClientSetting(updated);
+                        if (TakeWriteProblem() != null || !written)
+                        {
+                            UndoClientSetting(updated, before);
+                            return false;
+                        }
+                    }
+
+                    install();
+                }
+                catch (Exception)
+                {
+                    if (write) UndoClientSetting(updated, before);
+                    throw;
+                }
+
+                return true;
+            }
+        }
+
+        /// <summary>
+        /// Puts <paramref name="before"/> back, but only if the live setting can be read and is still
+        /// <paramref name="written"/>. Logged if it fails. Caller holds the lock.
+        /// </summary>
+        private static void UndoClientSetting(List<string> written, List<string> before)
+        {
+            if (TryReadClientDisabledMods(out List<string> now) && now.SequenceEqual(written, StringComparer.Ordinal))
+            {
+                WriteClientSetting(before);
+            }
+
+            TakeWriteProblem();
+        }
+
+        /// <summary>
+        /// After <see cref="InstallSharedUnselected"/>: mirrors the live BetterMods entries into every
+        /// profile. Separate, because the file is in place by then and nothing here can undo that.
+        /// </summary>
+        public static void SaveSharedMirror()
+        {
+            lock (Lock)
+            {
+                if (MirrorSharedState()) SaveSelection();
+            }
+        }
+
+        private static bool MirrorSharedState()
+        {
+            return TryReadClientDisabledMods(out List<string> live) && MirrorSharedState(live);
+        }
+
+        /// <summary>
+        /// Copies BetterMods' own entries from <paramref name="live"/> into every stored profile and the
+        /// baseline. Never writes <c>ClientSettings</c>, never touches another mod's entry, and does
+        /// nothing the second time. True when something changed. Caller holds the lock and saves.
+        /// </summary>
+        private static bool MirrorSharedState(List<string> live)
+        {
+            bool changed = false;
+
+            foreach (ModProfile profile in config.Profiles)
+            {
+                if (SharedModRule.InStep(profile.DisabledMods, live)) continue;
+
+                profile.DisabledMods = SharedModRule.Project(profile.DisabledMods, live);
+                changed = true;
+            }
+
+            // Null is "no baseline" and must survive.
+            List<string> baseline = config.LastAppliedClientDisabled;
+            if (baseline != null && !SharedModRule.InStep(baseline, Clean(live)))
+            {
+                SetBaseline(SharedModRule.Project(baseline, live));
+                changed = true;
+            }
+
+            return changed;
         }
 
         // ---------------------------------------------------------------- savegame bindings
@@ -1446,7 +1751,11 @@ namespace BetterMods.Profiles
         {
             lock (Lock)
             {
-                if (loaded) return;
+                if (loaded)
+                {
+                    if (SeedIfEmpty()) Save();
+                    return;
+                }
 
                 if (PersistenceSuspended &&
                     Environment.TickCount64 - lastLoadAttempt < RetryIntervalMs)
@@ -1464,17 +1773,16 @@ namespace BetterMods.Profiles
             return config.Profiles.FirstOrDefault(p => p.Id == id);
         }
 
-        /// <summary>Returns the active profile, repairing a dangling/blank active id in place.</summary>
+        /// <summary>
+        /// Returns the active profile, repairing a dangling/blank active id in place. Null when there
+        /// is no profile yet (<see cref="SeedIfEmpty"/>).
+        /// </summary>
         private static ModProfile ResolveActive()
         {
             ModProfile active = Find(config.ActiveProfileId);
             if (active != null) return active;
 
-            if (config.Profiles.Count == 0)
-            {
-                ModProfile seed = new ModProfile("Profile 1", ReadClientDisabledMods());
-                config.Profiles.Add(seed);
-            }
+            if (config.Profiles.Count == 0) return null;
 
             active = config.Profiles[0];
             config.ActiveProfileId = active.Id;
@@ -1527,37 +1835,129 @@ namespace BetterMods.Profiles
             }
         }
 
-        private static List<string> ReadClientDisabledMods()
+        private const string SettingsUnreadable = "Nothing changed - the game settings could not be read";
+        private const string SettingsUnwritable = "Nothing changed - the game settings could not be changed";
+        private const string SettingsNotUpdated = "Profile changed, but not the game settings - press Apply Profile to retry";
+        private const string SettingsUnsaved = "Changed, but the game could not save its settings file yet";
+        private const string ProfilesUnsaved = "Changed, but the profile file could not be saved";
+        private const string NoProfile = "Nothing changed - there is no profile to save it in";
+
+        private static string writeProblem;
+
+        /// <summary>
+        /// What went wrong with the changes made since the last call, as one ASCII line for a status
+        /// slot, or null. The first problem wins. Already logged.
+        /// </summary>
+        public static string TakeWriteProblem()
+        {
+            lock (Lock)
+            {
+                string problem = writeProblem;
+                writeProblem = null;
+                return problem;
+            }
+        }
+
+        private static void NoteProblem(string problem)
+        {
+            BetterModsModSystem.Logger?.Warning("[BetterMods] " + problem + ".");
+            writeProblem ??= problem;
+        }
+
+        /// <summary>
+        /// <see cref="Save"/> after a change the player asked for. A failed save leaves the change in
+        /// effect for this session, and the next save tries again. Suspended needs no word: both
+        /// surfaces already say nothing is being saved.
+        /// </summary>
+        private static void SaveSelection()
+        {
+            if (!Save() && !PersistenceSuspended) NoteProblem(ProfilesUnsaved);
+        }
+
+        /// <summary>So an unreadable live setting is logged once, not on every read, until it is readable again.</summary>
+        private static bool unreadableLogged;
+
+        /// <summary>
+        /// A copy of the live setting. False, with an empty list, when it could not be READ - which is
+        /// not the same as an empty or absent setting, i.e. nothing disabled. There is deliberately no
+        /// variant without the result: a list from a failed read must never be saved or written.
+        /// </summary>
+        private static bool TryReadClientDisabledMods(out List<string> entries)
         {
             try
             {
                 List<string> disabled = ClientSettings.DisabledMods;
-                return disabled != null ? new List<string>(disabled) : new List<string>();
+                entries = disabled != null ? new List<string>(disabled) : new List<string>();
+                unreadableLogged = false;
+                return true;
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not read ClientSettings.DisabledMods: " + e.Message);
-                return new List<string>();
+                if (!unreadableLogged) BetterModsModSystem.Logger?.Warning("[BetterMods] Could not read ClientSettings.DisabledMods: " + e.Message);
+                unreadableLogged = true;
+                entries = new List<string>();
+                return false;
             }
         }
 
-        private static void WriteClientDisabledMods(List<string> entries)
+        private static bool WriteClientDisabledMods(List<string> entries, string problem = SettingsUnwritable)
         {
+            if (!WriteClientSetting(entries, problem)) return false;
+
+            // Everything from here on is somebody else's edit — see
+            // ReconcileActiveFromClientSettings. Recorded even if the caller does not save
+            // straight away; the next Save picks it up.
+            SetBaseline(entries);
+            MirrorSharedState(entries);
+            return true;
+        }
+
+        /// <summary>
+        /// Writes the live setting and nothing else. True when the live value is now
+        /// <paramref name="entries"/>; otherwise <paramref name="problem"/> is noted.
+        /// <para>
+        /// Setting the value and saving the file are separate: the value is in effect as soon as it is
+        /// set. <c>SettingsBase.Save</c> returns false on an <c>IOException</c> and throws anything
+        /// else; either way the change is live but not on disk, which is noted too.
+        /// </para>
+        /// </summary>
+        private static bool WriteClientSetting(List<string> entries, string problem = SettingsUnwritable)
+        {
+            // Every change BetterMods makes to its own selection comes through here.
+            if (!TryReadClientDisabledMods(out List<string> before) || !SharedModRule.InStep(before, entries))
+            {
+                Updates.SelfUpdate.NoteChange();
+            }
+
             try
             {
                 ClientSettings.DisabledMods = entries;
-                ClientSettings.Inst.Save(force: true);
-
-                // Everything from here on is somebody else's edit — see
-                // ReconcileActiveFromClientSettings. Recorded even if the caller does not save
-                // straight away; the next Save picks it up.
-                SetBaseline(entries);
             }
             catch (Exception e)
             {
                 BetterModsModSystem.Logger?.Error("[BetterMods] Could not write ClientSettings.DisabledMods.");
                 BetterModsModSystem.Logger?.Error(e);
+
+                // A settings watcher can throw after the value was stored.
+                if (!TryReadClientDisabledMods(out List<string> now) || !now.SequenceEqual(entries, StringComparer.Ordinal))
+                {
+                    NoteProblem(problem);
+                    return false;
+                }
             }
+
+            try
+            {
+                if (ClientSettings.Inst.Save(force: true)) return true;
+            }
+            catch (Exception e)
+            {
+                BetterModsModSystem.Logger?.Error("[BetterMods] Could not save the game's settings file.");
+                BetterModsModSystem.Logger?.Error(e);
+            }
+
+            NoteProblem(SettingsUnsaved);
+            return true;
         }
     }
 }

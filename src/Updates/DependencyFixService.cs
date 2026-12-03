@@ -70,7 +70,9 @@ namespace BetterMods.Updates
     /// (<see cref="ModGrouping.SelectVersion"/> + <see cref="ModGrouping.SetEnabled"/>), and - main
     /// menu only - downloads what is not installed with the update installer
     /// (<see cref="ModUpdateService.StartDependencyInstall"/>), whose profile transaction switches the
-    /// viewed profile to each new file and pins every other profile. A downloaded mod's own
+    /// viewed profile to each new file and pins every other profile. BetterMods is the exception:
+    /// switching it on or to another version, installed or downloaded, changes it for every profile
+    /// (<see cref="SharedModRule"/>). A downloaded mod's own
     /// dependencies are only known once it is on disk, so the next round picks them up. A mod is
     /// downloaded at most once per run, and at most <see cref="MaxRounds"/> download rounds run.
     /// </para>
@@ -101,6 +103,12 @@ namespace BetterMods.Updates
             public DependencyFixSurface Surface;
             public int Rounds;
 
+            /// <summary>The mod DB is being asked for a BetterMods release. It ends when the answer, or its timeout, is in.</summary>
+            public bool LookingUpSelf;
+
+            /// <summary>A newer choice about BetterMods was kept over this run's download of it, so the run selects none.</summary>
+            public bool KeepSelfChoice;
+
             public readonly List<string> Enabled = new List<string>();
             public readonly List<string> Installed = new List<string>();
             public readonly Dictionary<string, string> Failed = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -122,6 +130,13 @@ namespace BetterMods.Updates
         private static readonly Dictionary<string, List<string>> LastOutcomes = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
 
         public static bool IsRunning => running != null;
+
+        /// <summary>
+        /// A fix is about to install BetterMods. The install itself is
+        /// <see cref="ModUpdateService.IsInstallingSelf"/>. A question in between does not count: it can
+        /// stay unanswered, and nothing is installed until it is.
+        /// </summary>
+        public static bool IsLookingUpSelf => running != null && running.LookingUpSelf;
 
         /// <summary>The mod whose dependencies are being fixed right now, or null.</summary>
         public static string RunningModId => running?.RootModId;
@@ -236,7 +251,7 @@ namespace BetterMods.Updates
             {
                 BetterModsModSystem.Logger?.Error("[BetterMods] Fixing dependencies failed.");
                 BetterModsModSystem.Logger?.Error(e);
-                running = null;
+                Stop();
                 SafeReport(surface, "Fixing dependencies failed (see the log)", true);
                 return false;
             }
@@ -252,7 +267,7 @@ namespace BetterMods.Updates
             {
                 if (run.Enabled.Count == 0 && run.Installed.Count == 0)
                 {
-                    run.Failed[run.RootModId] = "it is not switched on in this profile";
+                    run.Failed[run.RootModId] = SharedModRule.IsShared(run.RootModId) ? "it is switched off" : "it is not switched on in this profile";
                 }
 
                 Finish(run);
@@ -327,6 +342,8 @@ namespace BetterMods.Updates
             string gameVersion = ModUpdateService.GameVersionChecked;
             string older = ModUpdateService.OlderGameVersion;
 
+            run.LookingUpSelf = downloads.Any(d => SharedModRule.IsShared(d.ModId));
+
             Task.Run(() => ResolveAsync(downloads, modDbUrl, gameVersion, older))
                 .ContinueWith(task => Post(() => OnResolved(run, task)), TaskScheduler.Default);
         }
@@ -334,6 +351,9 @@ namespace BetterMods.Updates
         /// <summary>Switches one dependency on in the profile, at the planned version.</summary>
         private static void ApplyEnable(FixRun run, List<ModVersionGroup> groups, string modId, string key)
         {
+            // Already reported as not selected.
+            if (run.KeepSelfChoice && SharedModRule.IsShared(modId)) return;
+
             ModVersionGroup group = groups.FirstOrDefault(g => string.Equals(g?.ModId, modId, StringComparison.OrdinalIgnoreCase));
             int index = group == null ? -1 : group.Keys.FindIndex(k => string.Equals(k, key, StringComparison.OrdinalIgnoreCase));
             if (index < 0)
@@ -342,8 +362,19 @@ namespace BetterMods.Updates
                 return;
             }
 
-            ModGrouping.SelectVersion(run.ProfileId, group, index);
-            ModGrouping.SetEnabled(run.ProfileId, group, true);
+            // A later round follows a download, so a world may have been started since the click. Its
+            // mods must not change before the game has read them, or when that cannot be told.
+            if (SharedModRule.IsShared(modId) && run.Rounds > 0 && RestartGate.WorldActive() != false)
+            {
+                run.Failed[modId] = "a world may be open - press Fix dependencies again from the main menu";
+                return;
+            }
+
+            if (!ModGrouping.SelectVersion(run.ProfileId, group, index) || !ModGrouping.SetEnabled(run.ProfileId, group, true))
+            {
+                run.Failed[modId] = ProfileStore.TakeWriteProblem() ?? "it could not be switched on (see the log)";
+                return;
+            }
 
             try
             {
@@ -353,6 +384,10 @@ namespace BetterMods.Updates
             {
                 BetterModsModSystem.Logger?.Warning("[BetterMods] Could not mirror a dependency fix into the client settings: " + e.Message);
             }
+
+            // Switched on, but not everything could be saved or mirrored.
+            string problem = ProfileStore.TakeWriteProblem();
+            if (problem != null) run.Failed[modId] = problem;
 
             if (!run.Enabled.Contains(key)) run.Enabled.Add(key);
         }
@@ -496,6 +531,7 @@ namespace BetterMods.Updates
         /// <summary>Main thread: the lookup answered. Confirms tier-2 picks, then installs.</summary>
         private static void OnResolved(FixRun run, Task<List<Resolution>> task)
         {
+            run.LookingUpSelf = false;
             if (run != running) return;
 
             if (task.IsFaulted || task.IsCanceled)
@@ -551,7 +587,8 @@ namespace BetterMods.Updates
             }
 
             body.Append("\nThey are tagged for ").Append(Vtml(olderVersion)).Append(" and untested on ").Append(Vtml(gameVersion))
-                .Append(". Install them anyway? Only this profile will use them.");
+                .Append(". Install them anyway? Only this profile will use them")
+                .Append(older.Concat(current).Any(r => SharedModRule.IsShared(r.Need.ModId)) ? ", except BetterMods, which every profile shares." : ".");
 
             try
             {
@@ -620,6 +657,12 @@ namespace BetterMods.Updates
 
                     foreach (DependencyInstallResult result in results)
                     {
+                        if (result.KeptChoice)
+                        {
+                            run.KeepSelfChoice = true;
+                            run.Failed[result.ModId] = "it was installed but not selected, to keep your current BetterMods choice";
+                        }
+
                         if (result.InstalledKey != null) run.Installed.Add(result.InstalledKey);
                         else run.Failed[result.ModId] = "the download of " + result.Version + " failed: " + result.Error;
                     }
@@ -646,10 +689,17 @@ namespace BetterMods.Updates
 
         // ---------------------------------------------------------------- outcome
 
+        /// <summary>Nothing is being fixed any more, which the restart popup may be waiting for.</summary>
+        private static void Stop()
+        {
+            running = null;
+            RestartGate.CheckSoon();
+        }
+
         private static void Finish(FixRun run)
         {
             if (run != running) return;
-            running = null;
+            Stop();
 
             List<string> problems = new List<string>();
             foreach (KeyValuePair<string, string> failure in run.Failed) problems.Add(failure.Key + ": " + failure.Value);
@@ -724,7 +774,7 @@ namespace BetterMods.Updates
                 {
                     BetterModsModSystem.Logger?.Error("[BetterMods] A dependency fix task failed on the main thread.");
                     BetterModsModSystem.Logger?.Error(e);
-                    running = null;
+                    Stop();
                 }
             });
         }

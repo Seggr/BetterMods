@@ -24,7 +24,7 @@ namespace BetterMods
         /// The mod id from modinfo.json. Same string as <see cref="HarmonyId"/>, but a different
         /// thing: this one is what <c>ClientSettings.DisabledMods</c> entries are keyed by.
         /// </summary>
-        public const string ModId = "bettermods";
+        public const string ModId = Profiles.SharedModRule.ModId;
 
         /// <summary>Set once the client side starts. Null while the player is in the main menu.</summary>
         public static ICoreClientAPI ClientApi { get; private set; }
@@ -71,6 +71,16 @@ namespace BetterMods
             catch (Exception e)
             {
                 Logger?.Error("[BetterMods] Could not install the Harmony patches; the mod manager stays vanilla.");
+                Logger?.Error(e);
+            }
+
+            try
+            {
+                Updates.RestartGate.OnWorldLoaded();
+            }
+            catch (Exception e)
+            {
+                Logger?.Error("[BetterMods] The restart check is not available.");
                 Logger?.Error(e);
             }
 

@@ -20,8 +20,10 @@ namespace BetterMods.Profiles
     /// Note what this is NOT: it is not "has a world been loaded". A version swap is free for a mod
     /// whose assembly was never loaded - a cold launch, a content mod, or a mod that was switched off
     /// for every world so far - and warning about those would train the player to ignore the line.
-    /// The only mods recorded here are the CODE mods that a world actually loaded, taken from
-    /// <c>IModLoader.Mods</c>, which is the post-disable, post-block, post-dependency set.
+    /// The mods recorded here are the CODE mods that a world actually loaded, taken from
+    /// <c>IModLoader.Mods</c>, which is the post-disable, post-block, post-dependency set - plus
+    /// BetterMods itself, which the startup hook can load before any world
+    /// (<see cref="RecordRunning"/>).
     /// </para>
     /// <para>
     /// Process-lifetime state on purpose, exactly like the resident assemblies it describes: it is
@@ -32,8 +34,7 @@ namespace BetterMods.Profiles
     public static class LoadedModVersions
     {
         /// <summary>ModID to the version whose assembly this process is holding.</summary>
-        private static readonly Dictionary<string, string> ResidentVersions =
-            new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        private static readonly ResidentVersionTable Resident = new ResidentVersionTable();
 
         /// <summary>
         /// The tab-row form, for the main-menu screen where there is only a narrow slot. ASCII only -
@@ -43,6 +44,18 @@ namespace BetterMods.Profiles
 
         /// <summary>What the in-game dialog says once a profile has been applied.</summary>
         public const string AppliedSuffix = " Restart the game to use the new version.";
+
+        /// <summary>
+        /// Records the BetterMods version that is running. <c>PatchBootstrap</c> calls this before
+        /// anything else it does; null (the version could not be read) records nothing.
+        /// </summary>
+        public static void RecordRunning(string version)
+        {
+            Resident.Record(SharedModRule.ModId, version);
+        }
+
+        /// <summary>The version of <paramref name="modId"/> this process holds, or null when unknown.</summary>
+        public static string ResidentVersion(string modId) => Resident.VersionOf(modId);
 
         /// <summary>
         /// Records the code mods a world has just loaded. Called from
@@ -68,9 +81,7 @@ namespace BetterMods.Profiles
                     if (info.Type != EnumModType.Code) continue;
 
                     // First load wins; see the class remarks.
-                    if (ResidentVersions.ContainsKey(info.ModID)) continue;
-
-                    ResidentVersions[info.ModID] = info.Version;
+                    Resident.Record(info.ModID, info.Version);
                 }
             }
             catch (Exception e)
@@ -91,13 +102,16 @@ namespace BetterMods.Profiles
         /// </summary>
         public static bool NeedsRestart(ModVersionGroup group)
         {
-            if (group == null || !group.Enabled || string.IsNullOrEmpty(group.ModId)) return false;
-            if (!ResidentVersions.TryGetValue(group.ModId, out string resident)) return false;
+            return group != null && NeedsRestart(group.ModId, group.Enabled, group.Selected?.Info?.Version);
+        }
 
-            string selected = group.Selected?.Info?.Version;
-            if (string.IsNullOrEmpty(selected)) return false;
-
-            return !string.Equals(resident, selected, StringComparison.OrdinalIgnoreCase);
+        /// <summary>
+        /// <see cref="NeedsRestart(ModVersionGroup)"/> for a selection that is in no group yet: a
+        /// version installed while the mod list could not be reloaded.
+        /// </summary>
+        public static bool NeedsRestart(string modId, bool enabled, string selectedVersion)
+        {
+            return Resident.NeedsRestart(modId, enabled, selectedVersion);
         }
 
         /// <summary>The mod ids in <paramref name="groups"/> that a restart is needed for, if any.</summary>

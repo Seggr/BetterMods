@@ -404,21 +404,32 @@ namespace BetterMods.Patches
 
                 string viewedId = ModsScreenProfileUi.ViewedProfileId;
                 ModVersionGroup group = ModsScreenProfileUi.GroupFor(mod);
-                if (viewedId == null || group == null)
+                // BetterMods itself needs no profile to be saved in.
+                if (group == null || (viewedId == null && !SharedModRule.IsShared(group.ModId)))
                 {
                     __state = true;
                     return true;
                 }
 
+                // The row only moves once the change holds.
                 bool on = !guicell.On;
+                if (!ModGrouping.SetEnabled(viewedId, group, on))
+                {
+                    ModsScreenProfileUi.ReportWriteProblem();
+                    return false;
+                }
+
                 guicell.On = on;
                 if (guicell.cell != null) guicell.cell.Enabled = on;
 
-                ModGrouping.SetEnabled(viewedId, group, on);
                 ModsScreenProfileUi.MirrorToClientSettingsIfActive(group);
+                ModsScreenProfileUi.ReportWriteProblem();
 
                 // The toolbar's count and master checkbox; a single toggle rebuilds nothing else.
                 ModsScreenProfileUi.RefreshToolbar(__instance);
+
+                // Except for BetterMods itself, whose restart notice depends on it.
+                ModsScreenProfileUi.AfterToggle(__instance, group);
 
                 return false;
             }
@@ -520,6 +531,18 @@ namespace BetterMods.Patches
 
             // Vanilla's tail replaced the cells InitGui made; count what is shown now. Never throws.
             ModsScreenProfileUi.RefreshToolbar(__instance);
+
+            try
+            {
+                // Every change of BetterMods' own version made on this screen ends in a rebuild.
+                RestartGate.CheckSoon();
+            }
+            catch (Exception e)
+            {
+                // It could not even be set up. This screen must open: the version is changed back here.
+                BetterModsModSystem.Logger?.Error("[BetterMods] The restart check is not available.");
+                BetterModsModSystem.Logger?.Error(e);
+            }
         }
     }
 

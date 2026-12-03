@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Reflection;
 using BetterMods.Profiles;
+using BetterMods.Updates;
 using HarmonyLib;
 using Vintagestory.Client;
 using Vintagestory.Client.NoObf;
@@ -45,8 +47,15 @@ namespace BetterMods
     {
         private static readonly object Lock = new object();
 
-        /// <summary>So the "you switched BetterMods off" line is written once per session, not per call.</summary>
-        private static bool disabledNoticeLogged;
+        /// <summary>The last reason logged for installing nothing, so it is not repeated on every call.</summary>
+        private static string loggedOffReason;
+
+        /// <summary>
+        /// A pass over our patch classes ran to its end in this process and installed something. Never
+        /// reset, and never inferred from <c>Harmony.HasAnyPatches</c>: that is true for a single patch
+        /// under our id, so it cannot tell a finished pass from one that was cut short.
+        /// </summary>
+        private static bool patchesWereApplied;
 
         /// <summary>
         /// Loads the profile store if it is not loaded yet, then installs the Harmony patches if they
@@ -63,17 +72,32 @@ namespace BetterMods
         /// </summary>
         public static void ApplyPatches()
         {
+            Apply(rearming: false);
+        }
+
+        /// <summary>
+        /// The body of <see cref="ApplyPatches"/>. Deliberately not an overload of it: the startup hook
+        /// looks that method up by name. <paramref name="rearming"/> only changes which switched-off
+        /// check runs, and only once the patches have been in place.
+        /// </summary>
+        private static void Apply(bool rearming)
+        {
             lock (Lock)
             {
-                if (IsDisabledInSettings())
+                // This assembly is resident from here on, whatever happens below. After a hooked
+                // launch no world has loaded yet, so nothing else would have recorded it. Unknown
+                // (null) records nothing, and a later call cannot replace the first version.
+                LoadedModVersions.RecordRunning(RunningVersion());
+
+                // Installed earlier and still there: nothing to decide, and nothing to log as "not
+                // installed". Never true for the first call, which always asks whether it is off.
+                if (patchesWereApplied && Harmony.HasAnyPatches(BetterModsModSystem.HarmonyId)) return;
+
+                string offReason = OffReason(rearming && patchesWereApplied);
+                if (offReason != null)
                 {
-                    if (!disabledNoticeLogged)
-                    {
-                        disabledNoticeLogged = true;
-                        BetterModsModSystem.Logger?.Notification(
-                            "[BetterMods] Switched off in the mod manager; not installing any patches. " +
-                            "(The startup hook honours this too - it does not need to be unset.)");
-                    }
+                    if (offReason != loggedOffReason) BetterModsModSystem.Logger?.Notification(offReason);
+                    loggedOffReason = offReason;
                     return;
                 }
 
@@ -84,13 +108,13 @@ namespace BetterMods
                 // StartupHookInstaller for why that path and how a running hook is replaced.
                 Startup.StartupHookInstaller.EnsureInstalledOnce();
 
-                // Cheap re-entry guard that also covers the case where the patches were installed by
-                // the other caller, before this class' own state existed (they share the id).
+                // Patches under our id that no finished pass here accounts for. Patching on top of them
+                // could patch twice, and they are no proof of a full set, so they are left alone and
+                // not recorded.
                 if (Harmony.HasAnyPatches(BetterModsModSystem.HarmonyId)) return;
 
-                // The Harmony instance is deliberately not kept: nothing may ever unpatch (see above),
-                // and HasAnyPatches is the only state this class needs to consult.
-                PatchEachClassSeparately(new Harmony(BetterModsModSystem.HarmonyId));
+                // The Harmony instance is deliberately not kept: nothing may ever unpatch (see above).
+                if (PatchEachClassSeparately(new Harmony(BetterModsModSystem.HarmonyId))) patchesWereApplied = true;
             }
         }
 
@@ -121,9 +145,15 @@ namespace BetterMods
         /// <c>[HarmonyPatchCategory]</c>; <see cref="BetterModsModSystem.HarmonyId"/> is the OWNER
         /// id, which is what <c>Harmony.HasAnyPatches</c> and any unpatch would key on.
         /// </para>
+        /// <para>
+        /// True when at least one class was patched. Read off what each <c>Patch()</c> call returns, so
+        /// it needs no Harmony query that could fail after the patches are in.
+        /// </para>
         /// </summary>
-        private static void PatchEachClassSeparately(Harmony harmony)
+        private static bool PatchEachClassSeparately(Harmony harmony)
         {
+            bool patched = false;
+
             // Deliberately outside the loop's try: if the assembly's types cannot be enumerated at
             // all there is nothing to isolate, and the caller should see it.
             Type[] types = AccessTools.GetTypesFromAssembly(typeof(PatchBootstrap).Assembly);
@@ -132,7 +162,8 @@ namespace BetterMods
             {
                 try
                 {
-                    harmony.CreateClassProcessor(type).Patch();
+                    List<MethodInfo> replacements = harmony.CreateClassProcessor(type).Patch();
+                    if (replacements != null && replacements.Exists(method => method != null)) patched = true;
                 }
                 catch (Exception e)
                 {
@@ -142,6 +173,8 @@ namespace BetterMods
                     BetterModsModSystem.Logger?.Error(e);
                 }
             }
+
+            return patched;
         }
 
         // ---------------------------------------------------------------- re-arm
@@ -193,49 +226,116 @@ namespace BetterMods
 
                 BetterModsModSystem.Logger?.Notification(
                     "[BetterMods] Another mod removed every Harmony patch in the process (an UnpatchAll " +
-                    "with no owner id, which matches all owners). Re-installing BetterMods' patches.");
+                    "with no owner id, which matches all owners). Re-installing BetterMods' patches unless it is switched off.");
 
-                ApplyPatches();
+                Apply(rearming: true);
             }
             catch (Exception e)
             {
                 BetterModsModSystem.Logger?.Error("[BetterMods] Could not re-install the patches after a world exit.");
                 BetterModsModSystem.Logger?.Error(e);
             }
+
+            try
+            {
+                // The main menu may have opened while the patch that asks this was gone.
+                RestartGate.CheckSoon();
+            }
+            catch (Exception e)
+            {
+                BetterModsModSystem.Logger?.Error("[BetterMods] The restart check is not available.");
+                BetterModsModSystem.Logger?.Error(e);
+            }
         }
 
         // ---------------------------------------------------------------- disabled check
 
+        private const string SwitchedOff =
+            "[BetterMods] Switched off in the mod manager; not installing any patches. " +
+            "(The startup hook honours this too - it does not need to be unset.)";
+
+        private const string OtherVersionUnknown =
+            "[BetterMods] This version is disabled, and the installed mods cannot be read to tell whether another " +
+            "BetterMods version is selected. Its removed patches stay off until the game restarts.";
+
         /// <summary>
-        /// True if the player has switched THIS copy of BetterMods off. <c>ClientSettings.DisabledMods</c>
-        /// holds <c>"modid@version"</c> entries (ClientSettings.cs:1396-1406), and
-        /// <c>ModLoader.DisableMods</c> also honours a bare <c>modid</c> (ModLoader.cs:325). Only the
-        /// bare id and the running copy's own <c>bettermods@&lt;version&gt;</c> count: with two
-        /// versions installed and the older one switched off, the entry for the older one must not
-        /// stop the newer one patching. <see cref="SelfDisableRule"/> holds the decision.
+        /// Why no patches may be installed now, as the line to log, or null when they may.
+        /// <c>ClientSettings.DisabledMods</c> holds <c>"modid@version"</c> entries
+        /// (ClientSettings.cs:1396-1406), and <c>ModLoader.DisableMods</c> also honours a bare
+        /// <c>modid</c> (ModLoader.cs:325). Only the bare id and the running copy's own
+        /// <c>bettermods@&lt;version&gt;</c> count: with two versions installed and the older one
+        /// switched off, the entry for the older one must not stop the newer one patching. A re-arm of
+        /// patches that were in place also looks at the other installed versions.
+        /// <see cref="SelfDisableRule"/> holds both decisions.
         /// <para>
-        /// Fails open. A settings read that goes wrong must not silently turn the mod off - that is
-        /// the failure mode this whole check exists to remove.
+        /// The setting is read ONCE, so both decisions see the same list, and it fails open: a read
+        /// that goes wrong must not silently turn the mod off - that is the failure mode this whole
+        /// check exists to remove. An unreadable installed list does not: the first decision stands.
         /// </para>
         /// </summary>
-        private static bool IsDisabledInSettings()
+        private static string OffReason(bool rearming)
         {
+            List<string> disabled;
             try
             {
-                List<string> disabled = ClientSettings.DisabledMods;
-                if (disabled == null || disabled.Count == 0) return false;
+                disabled = ClientSettings.DisabledMods;
+                if (disabled == null || disabled.Count == 0) return null;
 
-                return SelfDisableRule.IsSwitchedOff(disabled, BetterModsModSystem.ModId, RunningVersion());
+                disabled = new List<string>(disabled);
             }
             catch (Exception e)
             {
                 BetterModsModSystem.Logger?.Warning(
                     "[BetterMods] Could not read the disabled-mods setting, carrying on as enabled: " + e.Message);
+                return null;
             }
 
-            return false;
-        }
+            if (!SelfDisableRule.IsSwitchedOff(disabled, BetterModsModSystem.ModId, RunningVersion())) return null;
+            if (!rearming) return SwitchedOff;
 
+            List<string> installed = null;
+            try
+            {
+                installed = InstalledVersions();
+            }
+            catch (Exception e)
+            {
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not list the installed BetterMods versions: " + e.Message);
+            }
+
+            if (SelfDisableRule.StaysOffOnRearm(disabled, BetterModsModSystem.ModId, RunningVersion(), installed))
+            {
+                // A bare id is off whatever is installed.
+                return installed == null && !SelfDisableRule.IsSwitchedOff(disabled, BetterModsModSystem.ModId, null)
+                    ? OtherVersionUnknown
+                    : SwitchedOff;
+            }
+
+            BetterModsModSystem.Logger?.Notification(
+                "[BetterMods] This version is switched off because another installed version is selected; " +
+                "it keeps running until the game restarts.");
+            return null;
+        }
+        /// <summary>
+        /// The BetterMods versions on disk that the game may load, or null when the menu's mod list
+        /// cannot be read. Only <c>loadMods()</c> changes that list, so it survives a world;
+        /// <see cref="ProfileStore.InstalledSharedKeys"/> leaves out copies deleted since and adds
+        /// those BetterMods installed.
+        /// </summary>
+        private static List<string> InstalledVersions()
+        {
+            List<string> keys = ProfileStore.InstalledSharedKeys(out bool listReadable);
+            if (!listReadable) return null;
+
+            List<string> versions = new List<string>();
+            foreach (string key in keys)
+            {
+                WorldModList.Split(key, out string _, out string version);
+                if (!ModUpdateService.IsReleaseBlocked(BetterModsModSystem.ModId, version)) versions.Add(version);
+            }
+
+            return versions;
+        }
         private static bool runningVersionResolved;
         private static string runningVersion;
 

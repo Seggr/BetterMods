@@ -49,6 +49,9 @@ namespace BetterMods.Gui
         /// <summary>The tab-row line after a failed Add Shortcut. Short: the slot is 220 wide; the reason is in the card's tooltip.</summary>
         private const string ShortcutFailedNotice = "Add Shortcut failed";
 
+        /// <summary>Clear space above and below the BetterMods restart notice's own row, unscaled.</summary>
+        private const double SelfNoticeGap = 3.0;
+
         /// <summary>Room reserved for the tab-row notice, unscaled.</summary>
         private const double NoticeWidth = 220.0;
 
@@ -61,6 +64,7 @@ namespace BetterMods.Gui
 
         public const string ApplyButtonKey = "bettermods-applyprofile";
         public const string NoticeKey = "bettermods-readonlynotice";
+        public const string SelfNoticeKey = "bettermods-selfnotice";
         public const string UpdateButtonKey = "bettermods-updatebutton";
         public const string UpdateStatusKey = "bettermods-updatestatus";
 
@@ -273,8 +277,8 @@ namespace BetterMods.Gui
                 switch (row?.Kind)
                 {
                     case VersionRowKind.Installed:
-                        ModGrouping.SelectVersion(profileId, group, row.InstalledIndex);
-                        MirrorToClientSettingsIfActive(group);
+                        if (ModGrouping.SelectVersion(profileId, group, row.InstalledIndex)) MirrorToClientSettingsIfActive(group);
+                        ReportWriteProblem();
                         RebuildDeferred(screen);
                         return VersionMenuPick.Close;
 
@@ -302,7 +306,8 @@ namespace BetterMods.Gui
         /// Pushes a group's state into <c>ClientSettings</c> and the live <c>ModContainer.Status</c>
         /// when the profile on screen is the ACTIVE one, which is what vanilla's own toggle handler
         /// does (GuiScreenMods.cs:210-228). Editing any other profile only writes the profile file:
-        /// nothing is being enabled or disabled right now.
+        /// nothing is being enabled or disabled right now. BetterMods itself is the exception:
+        /// <c>ProfileStore</c> has already written its shared state, so only the live status is left.
         /// </summary>
         public static void MirrorToClientSettingsIfActive(ModVersionGroup group)
         {
@@ -317,10 +322,16 @@ namespace BetterMods.Gui
         public static void MirrorToClientSettingsIfActive(string profileId, ModVersionGroup group)
         {
             if (group == null) return;
+
+            if (SharedModRule.IsShared(group.ModId))
+            {
+                MirrorLiveStatus(group);
+                return;
+            }
+
             if (profileId == null || profileId != ProfileStore.ActiveProfile?.Id) return;
 
-            ProfileStore.PushGroupToClientSettings(group.Keys, group.Enabled ? group.SelectedKey : null);
-            MirrorLiveStatus(group);
+            if (ProfileStore.PushGroupToClientSettings(group.Keys, group.Enabled ? group.SelectedKey : null)) MirrorLiveStatus(group);
         }
 
         /// <summary>
@@ -339,12 +350,38 @@ namespace BetterMods.Gui
                 if (group != null) pushes.Add(new KeyValuePair<List<string>, string>(group.Keys, group.Enabled ? group.SelectedKey : null));
             }
 
-            ProfileStore.PushGroupsToClientSettings(pushes);
+            if (!ProfileStore.PushGroupsToClientSettings(pushes)) return;
 
             foreach (ModVersionGroup group in groups)
             {
                 if (group != null) MirrorLiveStatus(group);
             }
+        }
+
+        /// <summary>The write problem the status line is showing, so the next change that works clears it.</summary>
+        private static string shownWriteProblem;
+
+        /// <summary>
+        /// Puts what went wrong with the change just made on the update status line, or takes the last
+        /// such line down again. Called after every change made here; the service raises its refresh on
+        /// the next frame, so it is safe from a click handler.
+        /// </summary>
+        public static void ReportWriteProblem()
+        {
+            string problem = ProfileStore.TakeWriteProblem();
+            if (problem != null) ModUpdateService.ReportSummary(problem, isError: true);
+            else if (shownWriteProblem != null && ModUpdateService.InstallSummary == shownWriteProblem) ModUpdateService.ReportSummary(null, isError: false);
+
+            shownWriteProblem = problem;
+        }
+
+        /// <summary>
+        /// After a row's own switch, which rebuilds nothing: BetterMods' decides whether its restart
+        /// notice is up, so that one row rebuilds the screen - deferred, this is a click handler.
+        /// </summary>
+        public static void AfterToggle(GuiScreenMods screen, ModVersionGroup group)
+        {
+            if (SharedModRule.IsShared(group?.ModId)) RebuildDeferred(screen);
         }
 
         /// <summary>The live <c>ModContainer.Status</c> half of the mirror, as vanilla's own toggle sets it.</summary>
@@ -672,11 +709,18 @@ namespace BetterMods.Gui
                 List<ModVersionGroup> groups = changed.Select(row => GroupFor(row.Item.Mod)).Where(group => group != null).ToList();
                 if (groups.Count != changed.Count) return;
 
-                if (!ModGrouping.SetEnabledMany(profileId, groups, enable, selections)) return;
+                if (!ModGrouping.SetEnabledMany(profileId, groups, enable, selections))
+                {
+                    ReportWriteProblem();
+                    return;
+                }
 
                 HashSet<ModCellEntry> touched = new HashSet<ModCellEntry>();
                 foreach (ModListRow<ModCellEntry> row in changed)
                 {
+                    // One choice can fail while the rest are saved; only rows whose choice holds move.
+                    if (GroupFor(row.Item.Mod)?.Enabled != enable) continue;
+
                     row.Item.Enabled = enable;
                     touched.Add(row.Item);
                 }
@@ -691,6 +735,7 @@ namespace BetterMods.Gui
                 }
 
                 MirrorToClientSettingsIfActive(profileId, groups);
+                ReportWriteProblem();
 
                 RefreshToolbar(screen);
                 RebuildDeferred(screen);
@@ -756,11 +801,33 @@ namespace BetterMods.Gui
                 // after both - a tab row the player can read outranks a toolbar.
                 double shift = RowShiftFor(insetBounds.fixedHeight);
                 double tabRowY = insetBounds.fixedY + TabRowGap;
-                double toolbarY = insetBounds.fixedY + shift + ModListToolbar.RowGap;
+
+                // BetterMods' own restart notice gets a full-width row under the tabs whenever there is
+                // one. The tab row's slot is too narrow for it and is shared, so a read-only or shortcut
+                // message would hide it. It comes before the toolbar, and on a list too short for the
+                // full text it falls back to one short line.
+                SelfUpdateNotice selfNotice = SelfUpdate.Notice(inWorld: false);
+                string selfText = null;
+                double selfHeight = 0.0;
+                if (selfNotice != null)
+                {
+                    selfText = selfNotice.Full;
+                    selfHeight = ModUpdateUi.SelfNoticeHeight(selfText, insetBounds.fixedWidth);
+                    if (insetBounds.fixedHeight - shift - selfHeight - 2.0 * SelfNoticeGap < MinListHeight())
+                    {
+                        selfText = selfNotice.Short;
+                        selfHeight = ModUpdateUi.SelfNoticeHeight(selfText, insetBounds.fixedWidth);
+                    }
+                }
+
+                double selfNoticeY = insetBounds.fixedY + shift + SelfNoticeGap;
+                double selfShift = selfText != null ? selfHeight + 2.0 * SelfNoticeGap : 0.0;
+
+                double toolbarY = insetBounds.fixedY + shift + selfShift + ModListToolbar.RowGap;
                 double toolbarBoxX = ToolbarBoxX(composer, insetBounds, clippingBounds, listBounds);
-                bool toolbarFits = insetBounds.fixedHeight - shift - ModListToolbar.RowShift >= MinListHeight()
+                bool toolbarFits = insetBounds.fixedHeight - shift - selfShift - ModListToolbar.RowShift >= MinListHeight()
                                    && ModListToolbar.FitsWidth(insetBounds.fixedX, toolbarBoxX, RuntimeEnv.GUIScale);
-                double totalShift = shift + (toolbarFits ? ModListToolbar.RowShift : 0.0);
+                double totalShift = shift + selfShift + (toolbarFits ? ModListToolbar.RowShift : 0.0);
 
                 insetBounds.fixedY += totalShift;
                 insetBounds.fixedHeight -= totalShift;
@@ -829,6 +896,13 @@ namespace BetterMods.Gui
                         NoticeKey);
                 }
 
+                ElementBounds selfBounds = null;
+                if (selfText != null)
+                {
+                    selfBounds = ElementBounds.Fixed(EnumDialogArea.LeftTop, insetBounds.fixedX, selfNoticeY, insetBounds.fixedWidth, selfHeight);
+                    composer.AddStaticText(selfText, ModUpdateUi.SelfNoticeFont(), selfBounds, SelfNoticeKey);
+                }
+
                 // Before the popups: the rename panel drops over this row, and its elements stand
                 // aside while a popup is open (see ModListToolbar).
                 List<ElementBounds> toolbarBounds = toolbarFits
@@ -837,7 +911,7 @@ namespace BetterMods.Gui
                 toolbarShown = toolbarBounds != null;
 
                 // Before the two popups, which must stay the last elements offered a mouse event.
-                List<ElementBounds> headerBounds = AddUpdateHeader(screen, composer, contentBounds);
+                List<ElementBounds> headerBounds = AddUpdateHeader(screen, composer, contentBounds, selfNotice);
 
                 // The cards' hover tooltip. Outside the list's clip (it is clipped by its own test
                 // instead, like vanilla's singleplayer tooltips) and before the popups, which it never
@@ -863,6 +937,7 @@ namespace BetterMods.Gui
                 ReParent(composer, tabBounds, contentBounds);
                 ReParent(composer, applyBounds, contentBounds);
                 if (noticeBounds != null) ReParent(composer, noticeBounds, contentBounds);
+                if (selfBounds != null) ReParent(composer, selfBounds, contentBounds);
                 if (tooltipBounds != null) ReParent(composer, tooltipBounds, contentBounds);
                 foreach (ElementBounds bounds in headerBounds) ReParent(composer, bounds, contentBounds);
                 if (toolbarBounds != null)
@@ -958,10 +1033,14 @@ namespace BetterMods.Gui
         /// the profile is in that shape, and a cold launch that has never loaded a world never shows
         /// it, because nothing is resident to conflict with.
         /// </para>
+        /// <para>
+        /// Never for BetterMods: only its own notice row speaks for it, and it says nothing while the
+        /// live state is unknown.
+        /// </para>
         /// </summary>
         private static string RestartNotice()
         {
-            return LoadedModVersions.ModIdsNeedingRestart(GroupsByModId.Values).Count > 0
+            return LoadedModVersions.ModIdsNeedingRestart(GroupsByModId.Values).Exists(id => !SharedModRule.IsShared(id))
                 ? LoadedModVersions.ShortNotice
                 : null;
         }
@@ -1082,7 +1161,7 @@ namespace BetterMods.Gui
         /// </para>
         /// <para>Returns the bounds it added, for the caller to re-parent. Never throws.</para>
         /// </summary>
-        private static List<ElementBounds> AddUpdateHeader(GuiScreenMods screen, GuiComposer composer, ElementBounds contentBounds)
+        private static List<ElementBounds> AddUpdateHeader(GuiScreenMods screen, GuiComposer composer, ElementBounds contentBounds, SelfUpdateNotice selfNotice)
         {
             List<ElementBounds> added = new List<ElementBounds>();
 
@@ -1091,7 +1170,7 @@ namespace BetterMods.Gui
                 double guiScale = RuntimeEnv.GUIScale;
                 if (!(guiScale > 0.01)) guiScale = 1.0;
 
-                string status = ModUpdateUi.HeaderStatus(GroupsByModId.Values, out double[] color, out string buttonLabel, out bool installs);
+                string status = ModUpdateUi.HeaderStatus(GroupsByModId.Values, selfNotice, out double[] color, out string buttonLabel, out bool installs);
 
                 double headingRight = CairoFont.WhiteSmallishText().GetTextExtents(Lang.Get("Installed mods")).XAdvance / guiScale + HeaderGap;
                 double statusRight = contentBounds.fixedWidth;
@@ -1227,7 +1306,9 @@ namespace BetterMods.Gui
                     : "is not tagged for any game version, so it has not been marked as tested on " + Vtml(running) + " and may not work.\n\n") +
                 (offer?.Retracted == true ? "The installed release was retracted on the mod DB" +
                                             (string.IsNullOrEmpty(offer.RetractionReason) ? "." : ": " + Vtml(offer.RetractionReason)) + "\n\n" : "") +
-                "Only the profile you are viewing switches to it; every other profile keeps the version it has. " +
+                (SharedModRule.IsShared(group.ModId)
+                    ? "Every profile shares one BetterMods version. If BetterMods is on, they all switch to this one; restart the game before loading a world. "
+                    : "Only the profile you are viewing switches to it; every other profile keeps the version it has. ") +
                 "The installed version stays on disk.\n\nInstall it anyway?";
         }
 
@@ -1485,7 +1566,7 @@ namespace BetterMods.Gui
 
         /// <summary>
         /// Starts installing, for the VIEWED profile: when each file lands, that profile - and no other
-        /// - switches to it. Captured now, at the click, so switching tabs during a download cannot
+        /// - switches to it (BetterMods itself is shared by all of them). Captured now, at the click, so switching tabs during a download cannot
         /// redirect the result to a profile the player was not looking at when they asked.
         /// </summary>
         private static void StartUpdates(GuiScreenMods screen, List<ModVersionGroup> groups)
@@ -1543,7 +1624,8 @@ namespace BetterMods.Gui
             }
         }
 
-        private static bool PopupOpen(GuiScreenMods screen)
+        /// <summary>Whether the version picker or the rename panel is open on the screen.</summary>
+        internal static bool PopupOpen(GuiScreenMods screen)
         {
             GuiComposer composer = screen?.ElementComposer;
             if (composer == null) return false;
@@ -1574,6 +1656,7 @@ namespace BetterMods.Gui
 
                     ModProfile created = ProfileStore.CreateProfile(null, ViewedProfileId);
                     if (created != null) SetViewedProfile(created.Id);
+                    ReportWriteProblem();
                     RebuildDeferred(screen);
                     return;
                 }
@@ -1616,7 +1699,11 @@ namespace BetterMods.Gui
             // that opened this panel and would otherwise stay hanging over the list.
             (composer.GetElement(VersionMenuKey) as GuiElementVersionMenu)?.CloseMenu();
 
-            panel.OpenFor(tabs, index, profile.Id, profile.Name, () => RebuildDeferred(screen));
+            panel.OpenFor(tabs, index, profile.Id, profile.Name, () =>
+            {
+                ReportWriteProblem();
+                RebuildDeferred(screen);
+            });
         }
 
         private static bool OnApplyProfile(GuiScreenMods screen)
@@ -1624,6 +1711,7 @@ namespace BetterMods.Gui
             try
             {
                 ProfileStore.ApplyProfile(ViewedProfileId);
+                ReportWriteProblem();
 
                 // Deferred like every other rebuild, and for the same reason: this is a button
                 // handler, so it runs from inside GuiComposer's element-table walk (vanilla buttons

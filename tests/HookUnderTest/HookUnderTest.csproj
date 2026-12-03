@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The CURRENT startup hook, compiled from linked sources into its own bin\ and obj\. Not a
+       ProjectReference: that would share BetterModsHook\obj with a normal build of the mod. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <AssemblyName>BetterModsHook</AssemblyName>
+    <LangVersion>latest</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="..\..\BetterModsHook\*.cs" LinkBase="Hook" />
+  </ItemGroup>
+
+</Project>

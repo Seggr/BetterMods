@@ -80,6 +80,8 @@ namespace BetterMods.Gui
         /// <summary>
         /// A three-way question: Cancel, <paramref name="extraLabel"/> and <paramref name="confirmLabel"/>,
         /// left to right. A null or empty <paramref name="extraLabel"/> is the two-button form.
+        /// <paramref name="cancelLabel"/> replaces the word on the Cancel button, and with
+        /// <paramref name="onlyCancel"/> that is the only button.
         /// </summary>
         public GuiScreenBetterModsConfirm(
             string title,
@@ -88,12 +90,15 @@ namespace BetterMods.Gui
             string extraLabel,
             Action<BetterModsConfirmChoice> onChoice,
             ScreenManager screenManager,
-            GuiScreen parentScreen)
+            GuiScreen parentScreen,
+            string cancelLabel = null,
+            bool onlyCancel = false)
             : base(screenManager, parentScreen)
         {
             this.onChoice = onChoice;
             string confirmText = string.IsNullOrEmpty(confirmLabel) ? "Confirm" : confirmLabel;
             string extraText = string.IsNullOrEmpty(extraLabel) ? null : extraLabel;
+            string cancelText = string.IsNullOrEmpty(cancelLabel) ? "Cancel" : cancelLabel;
 
             // A modal question; see GuiScreenProfileMismatch for why the sidebar is hidden.
             ShowMainMenu = false;
@@ -110,7 +115,7 @@ namespace BetterMods.Gui
             // Wide enough for the button row (sized the way the buttons size themselves) when the
             // window allows; for that row the preferred width is a floor, not a cap.
             double confirmWidth = ButtonWidth(confirmText);
-            double rowWidth = ButtonWidth("Cancel") + ButtonSpacing + confirmWidth;
+            double rowWidth = ButtonWidth(cancelText) + (onlyCancel ? 0.0 : ButtonSpacing + confirmWidth);
             if (extraText != null) rowWidth += ButtonSpacing + ButtonWidth(extraText);
 
             double dialogWidth = Math.Max(MinDialogWidth, Math.Min(Math.Max(PreferredDialogWidth, rowWidth), maxDialogWidth));
@@ -145,9 +150,13 @@ namespace BetterMods.Gui
                 .BeginClip(clipBounds)
                 .AddRichtext(body, font, bodyBounds, BodyKey)
                 .EndClip()
-                .AddButton("Cancel", OnCancel, buttonBounds, EnumButtonStyle.Normal, CancelButtonKey)
-                .AddButton(confirmText, OnConfirm,
+                .AddButton(cancelText, OnCancel, buttonBounds, EnumButtonStyle.Normal, CancelButtonKey);
+
+            if (!onlyCancel)
+            {
+                composer.AddButton(confirmText, OnConfirm,
                     buttonBounds.FlatCopy().WithAlignment(EnumDialogArea.RightFixed), EnumButtonStyle.Normal, ConfirmButtonKey);
+            }
 
             if (extraText != null)
             {
@@ -214,6 +223,18 @@ namespace BetterMods.Gui
         /// <summary>Escape is Cancel.</summary>
         public override bool OnBackPressed()
         {
+            Answer(BetterModsConfirmChoice.Cancel);
+            return true;
+        }
+
+        /// <summary>
+        /// Answers Cancel for the player, when something else has to take this screen's place, so
+        /// whatever waits for the answer gets one. False when it already has one.
+        /// </summary>
+        public bool Cancel()
+        {
+            if (answered) return false;
+
             Answer(BetterModsConfirmChoice.Cancel);
             return true;
         }

@@ -1,4 +1,6 @@
+using System;
 using BetterMods.Profiles;
+using BetterMods.Updates;
 using HarmonyLib;
 using Vintagestory.Client;
 using Vintagestory.Common;
@@ -6,7 +8,9 @@ using Vintagestory.Common;
 namespace BetterMods.Patches
 {
     /// <summary>
-    /// Gates every singleplayer world start on the profile the savegame is bound to.
+    /// Gates every singleplayer world start: first on the restart BetterMods may need
+    /// (<see cref="RestartGate"/>, before anything is changed), then on the profile the savegame
+    /// is bound to.
     /// <para>
     /// <c>ConnectToSingleplayer</c> is public and is the single funnel for all six start paths, so one
     /// prefix covers the normal start, the corrupt-save repair, the database upgrade, both routes out
@@ -27,7 +31,25 @@ namespace BetterMods.Patches
         [HarmonyPrefix]
         public static bool Prefix(ScreenManager __instance, StartServerArgs serverargs)
         {
-            return SavegameProfileGate.OnConnectToSingleplayer(__instance, serverargs);
+            return RestartAllows(__instance) && SavegameProfileGate.OnConnectToSingleplayer(__instance, serverargs);
+        }
+
+        /// <summary>
+        /// <see cref="RestartGate"/> catches its own failures. This is for when it cannot even be set
+        /// up, which must not cost this patch its start.
+        /// </summary>
+        private static bool RestartAllows(ScreenManager screenManager)
+        {
+            try
+            {
+                return RestartGate.AllowStart(screenManager);
+            }
+            catch (Exception e)
+            {
+                BetterModsModSystem.Logger?.Error("[BetterMods] The restart check is not available, so it does not stop a world from loading.");
+                BetterModsModSystem.Logger?.Error(e);
+                return true;
+            }
         }
     }
 }

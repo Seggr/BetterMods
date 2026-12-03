@@ -13,8 +13,7 @@ namespace BetterMods.Updates
     /// Lazy: one v1 <c>api/mod/&lt;modid&gt;</c> request (the endpoint <see cref="ModPageLinks"/> also
     /// uses) the first time a mod's picker is opened, never at startup and never for a mod the update
     /// check did not find on the DB (<see cref="ModUpdateService.IsKnownToModDb"/> - which already
-    /// leaves out core mods, the bundled ones, anything under the game install and BetterMods
-    /// itself). The answer is cached for the session; a failed request is retried on a later open,
+    /// leaves out core mods, the bundled ones and anything under the game install). The answer is cached for the session; a failed request is retried on a later open,
     /// at most every <see cref="RetryAfter"/>. "Check again" on the mods screen forgets the cache.
     /// </para>
     /// <para>

@@ -1,0 +1,38 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+    <RootNamespace>BetterMods.Hook.Tests</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- For the pure half of the locator, called in-process. Anything that can write (logging,
+         unpacking) is only ever run in the isolated child process: see Sandbox. -->
+    <Compile Include="..\..\BetterModsHook\HookModLocator.cs" Link="Hook\HookModLocator.cs" />
+    <Compile Include="..\..\BetterModsHook\HookZipUnpacker.cs" Link="Hook\HookZipUnpacker.cs" />
+    <Compile Include="..\..\BetterModsHook\HookPaths.cs" Link="Hook\HookPaths.cs" />
+    <Compile Include="..\..\BetterModsHook\HookLog.cs" Link="Hook\HookLog.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Build order only; both are used as files. -->
+    <ProjectReference Include="..\HookUnderTest\HookUnderTest.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="..\HookProbe\HookProbe.csproj" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <AssemblyMetadata Include="TestsDir" Value="$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)..'))" />
+    <AssemblyMetadata Include="BuildOutput" Value="bin/$(Configuration)/$(TargetFramework)" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
+    <PackageReference Include="xunit" Version="2.9.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="3.1.1" />
+  </ItemGroup>
+
+</Project>

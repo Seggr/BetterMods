@@ -160,12 +160,13 @@ namespace BetterMods.Updates
         /// Streams <paramref name="uri"/> into <paramref name="destination"/>, which must not exist yet.
         /// Rejects a non-2xx status, a final (post-redirect) address that is not an allowed https
         /// host, an announced or actual size over the cap, and a body shorter than its announced
-        /// length. The caller owns deleting the file on failure.
+        /// length. The caller owns deleting the file on failure. The whole download may take
+        /// <paramref name="limit"/>, or <see cref="DownloadTimeout"/>.
         /// </summary>
-        public static async Task DownloadAsync(Uri uri, string destination, CancellationToken cancel)
+        public static async Task DownloadAsync(Uri uri, string destination, CancellationToken cancel, TimeSpan? limit = null)
         {
             using CancellationTokenSource timeout = CancellationTokenSource.CreateLinkedTokenSource(cancel);
-            timeout.CancelAfter(DownloadTimeout);
+            timeout.CancelAfter(limit ?? DownloadTimeout);
 
             try
             {

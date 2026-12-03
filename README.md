@@ -2,7 +2,7 @@
 
 # Lets be clear: this is a filthy Hack of a mod
 
-> **This is the `1.22.x` branch: the Vintage Story 1.22 build of BetterMods (1.2.2).** The Vintage Story 1.23
+> **This is the `1.22.x` branch: the Vintage Story 1.22 build of BetterMods (1.2.3).** The Vintage Story 1.23
 > build lives on [`main`](https://github.com/Seggr/BetterMods/tree/main).
 
 This mod introduces features I believe should be stock in the game, and I hope the developers look at this and say "oh yes, he is correct; this is how it should be" and then implement everything it does. They don't even need to say thank you, I'll know ;3
@@ -38,7 +38,7 @@ straight from the mod DB - and update your mods from the mod DB - all inside the
 | Side | **Client only.** Servers neither need nor see it; it works on any server. |
 | Game version | **Vintage Story 1.22.0+** (1.22.x). For 1.23, use the build from the `main` branch. |
 | Open it | Main menu: **Mods** screen. In game: the **Mod Profiles** dialog - bind a key to it under **Settings > Controls** (none by default). |
-| Restart needed? | Only when a profile switches a mod you already used this session to a *different version*. Enabling and disabling mods never needs one. |
+| Restart needed? | Only when a profile switches a mod you already used this session to a *different version*, or BetterMods' own version changes (no world or server loads until you restart). Enabling and disabling other mods never needs one. |
 
 ## Contents
 
@@ -59,6 +59,7 @@ straight from the mod DB - and update your mods from the mod DB - all inside the
     - [Mod cards](#mod-cards)
     - [Several versions of one mod](#several-versions-of-one-mod)
     - [Update checking](#update-checking)
+    - [Updating or rolling back BetterMods](#updating-or-rolling-back-bettermods)
     - [Open mod page and trusted links](#open-mod-page-and-trusted-links)
     - [Fix dependencies](#fix-dependencies)
     - [Core-mod protection](#core-mod-protection)
@@ -274,7 +275,7 @@ whatever was enabled when BetterMods first ran, so nothing changes until you cha
 
 - **Viewed vs active.** The selected tab is the *viewed* profile - the one your clicks edit. The
   *active* profile is the one the game actually loads. The Mods screen always opens on the active one.
-- **Toggling a mod** edits the viewed profile only. On the main menu, if the viewed profile is also
+- **Toggling a mod** edits the viewed profile only (except BetterMods itself, see below). On the main menu, if the viewed profile is also
   the active one, the change goes straight to the game, exactly like vanilla; otherwise nothing
   reaches the game until you apply it.
 - **Apply Profile** makes the viewed profile active: it writes its on/off list into the game's own
@@ -285,6 +286,10 @@ whatever was enabled when BetterMods first ran, so nothing changes until you cha
 - **Mods the game changes itself** (for example one it installs when you join a server) are folded
   into the active profile, so the next Apply Profile does not silently undo them.
 - **Blocked mods stay blocked.** A profile cannot re-enable a mod on the game's official blocklist.
+- **BetterMods is shared by every profile.** Its version and on/off state are the same in all of them.
+  Changing either applies to every profile at once, without **Apply Profile**, and switching profiles
+  never changes them. After its version changes, you must
+  [restart the game](#updating-or-rolling-back-bettermods) before loading another world or server.
 
 Profiles live in `%APPDATA%\VintagestoryData\ModConfig\bettermods.json`, with a `.bak` of the last
 good save. If that file exists but cannot be read (locked by another program, for example),
@@ -313,7 +318,8 @@ The same tabs, cards, version picker and **Apply Profile**, inside a running wor
 *need* the main menu. Bind a key to *Mod Profiles* under **Settings > Controls** (none by default);
 that key opens and closes the dialog.
 
-In game, toggling edits the viewed profile only (even the active one), and **Apply Profile takes
+In game, toggling edits the viewed profile only (even the active one; BetterMods itself is shared by
+every profile), and **Apply Profile takes
 effect the next time you load a world** - mods cannot be unloaded from the world you are in. No
 game restart is needed, except in the version case under
 [Several versions of one mod](#several-versions-of-one-mod).
@@ -357,7 +363,8 @@ and dependency information is added to the row text instead.
 
 All installed versions of a mod share **one card**. Click the drop-down arrow on its version label
 and pick a version: it is switched on in the **viewed profile** and the others are switched off, so
-each profile can use a different version.
+each profile can use a different version. BetterMods is the exception: every profile shares one
+version, whether you pick an installed one or download another.
 
 **Every mod DB version.** For a mod the update check found on the mod DB, the drop-down also lists
 every release the DB has for it - so a mod with only one version installed gets the drop-down too.
@@ -379,7 +386,12 @@ the viewed profile points such a mod at a *different* version, BetterMods says s
 - Mods screen (above the list, on the right): **"Restart needed - version changed"**.
 - In-game dialog: "Restart the game to use the new version of ...".
 
-It appears only in that case - never after a fresh launch, for a mod that is switched off, for
+BetterMods has its own notice, such as "BetterMods updated - restart the game to use it." It can
+appear right after a start with the hook, because BetterMods is already running. You must restart
+before loading another world or server: see
+[Updating or rolling back BetterMods](#updating-or-rolling-back-bettermods).
+
+For other mods, the notice appears only in that case - never after a fresh launch, for a mod that is switched off, for
 content-only mods, or for simply enabling or disabling mods.
 
 ### Update checking
@@ -402,7 +414,7 @@ again when you press **Reload Mods** or the status button. It never checks on a 
   available" with an **Update all** button, "1 update only for game 1.22.6 - confirm on the card",
   "Update check failed" with **Retry**, or **"No newer releases for 1.22.7"**. Many mods are not
   tagged for every game version, so BetterMods never claims you are "up to date".
-- **Not checked:** the game's own core mods, BetterMods itself, mods whose `modinfo.json` failed to
+- **Not checked:** the game's own core mods, mods whose `modinfo.json` failed to
   load, and anything inside the game's install folder.
 
 ![Tooltip of a mod with an update tagged for the exact game version: the green Update available line](docs/moddb/screenshots/08-tooltip-update.png)
@@ -414,6 +426,7 @@ version in the version drop-down, and only on the main menu:
 - The new version is downloaded into your `Mods` folder **next to** the old one. **Old versions are
   never deleted** - they stay installed and in the version drop-down.
 - **Only the viewed profile** switches to the new version. Every other profile keeps its version.
+  BetterMods is the exception: every profile shares its version.
 - Every download is checked:
   - **https only**, and only from the mod DB (`mods.vintagestory.at`) and its download server
     (`moddbcdn.vintagestory.at`) - also after any redirect;
@@ -424,6 +437,53 @@ version in the version drop-down, and only on the main menu:
   - retracted and blocklisted releases are never installed.
 
 If an install fails, the status line says why and the card's tooltip keeps the reason.
+
+### Updating or rolling back BetterMods
+
+Update BetterMods, or pick another version on its card, from the main-menu Mods screen. A version
+that needs a newer game than yours is refused. One made for an older game is not.
+
+**After its version changes, you must restart the game:**
+
+- **Until you restart, no new world or server can be loaded.** Reloading or reconnecting is refused
+  too. A world that is already open stays open, and a chat line says why something was refused. (If a
+  server sends you to another one, you still leave the first.)
+- **At the main menu,** a popup offers **Quit game** or **Back**. Choosing the running version again
+  in **Mods** removes the block.
+- **There is no automatic restart.** Close the game, then start it the way you usually do, using the
+  BetterMods shortcut if you have one.
+- **The block is not a guarantee.** If one of its patches is missing (after a game update, for
+  example), or BetterMods can't read the game state it needs, worlds start normally. Restart anyway.
+
+**While BetterMods is being installed,** world starts may have to wait. If you are already in a
+world, the install may not finish until you return to the main menu. If you quit before then, you
+have to install it again. If you change your BetterMods choice while it waits, your choice is kept.
+
+**If the versions already differ when the game starts,** restarting may not help. The popup gives
+two options: choose the running version in **Mods**; or quit, start the game **without** the
+BetterMods shortcut (or its launch command), load a world once, quit, then use the shortcut again.
+The second may not work in every case.
+
+**One-click install from the mod DB:**
+
+- Close the game completely, then start it with the BetterMods shortcut (startup hook on). Without
+  the hook, no mod code can run until a world loads.
+- **Older releases, including 1.2.1, 1.2.2 and 1.3.2, have neither this block nor BetterMods' own
+  restart notice.** After a one-click install from one of them, don't load a world before you have
+  closed the game.
+- **From 1.2.0, 1.3.0 and possibly some 1.2.1 builds:** their hook cannot unpack a new zip and may
+  start the old version. After updating, do this instead: quit, start the game without the shortcut
+  (or anything else that turns the hook on), load a world, quit, then use the shortcut. No shortcut
+  yet? Click **Add Shortcut** before that last quit.
+
+**Rolling back:** older versions follow their own profile rules. Some treat any disabled BetterMods
+version as BetterMods being off, so their menu may not appear.
+
+**Multiplayer after choosing an older version:** if a newer copy is still installed, joining a
+server can load no BetterMods at all. The game keeps only the newest copy, then finds that it is
+turned off. Restarting doesn't help, and singleplayer isn't affected. The same load order applies to
+other mods. This comes from the game's code and hasn't been tested on a real server. A suggested
+workaround, also untested: with the game closed, move the newer zip out of your `Mods` folder.
 
 ### Open mod page and trusted links
 
@@ -444,7 +504,7 @@ When a mod that is **switched on in the viewed profile** has a dependency that i
 off or too old, its card gets a yellow **Fix dependencies** button and the tooltip lists each
 problem (for example "configlib 1.10.0 or newer: not installed").
 
-Clicking it, for the **viewed profile only**:
+Clicking it, for the **viewed profile only** (except BetterMods, which every profile shares):
 
 1. **Uses what you already have** - switches on the newest installed version that satisfies the
    requirement.
@@ -483,7 +543,7 @@ multiplayer server none of this happens: no binding, no recorded mod list, no ch
 
 Version differences and extra mods never raise the prompt on their own (a newer version usually
 loads fine, and adding mods is normal), but they are listed if it appears anyway. If the active
-profile already matches the world exactly, nothing is asked.
+profile already matches the world exactly, nothing is asked. These checks ignore BetterMods itself.
 
 | Button | What it does |
 |---|---|
@@ -614,7 +674,7 @@ and its download server:
 
 | When | What is sent / fetched |
 |---|---|
-| First time per session you open the Mods screen or the in-game dialog; Reload Mods; the status button | The update check: your game version and the ids and versions of your installed mods (core mods and BetterMods excluded), plus the DB's list of game versions. |
+| First time per session you open the Mods screen or the in-game dialog; Reload Mods; the status button | The update check: your game version and the ids and versions of your installed mods (core mods excluded), plus the DB's list of game versions. |
 | You click **Open mod page** | One lookup of that mod's page address (cached for the session). |
 | You first open a mod's version drop-down (mods found on the mod DB only) | One request for that mod's list of releases (cached for the session). |
 | You click **Update**, **Update all** or **Fix dependencies**, or a not-installed version in the drop-down | Downloads of the releases you chose. |
@@ -666,7 +726,9 @@ to its log, and the game starts normally.
 - **Zip install + hook:** the very first install still needs one world load, because the hook only
   exists once BetterMods has run. After that, the hook unpacks a new or updated BetterMods zip
   itself (into the same cache folder the game would use), so the first launch after an update
-  already has the tabs. Folder installs have no gap.
+  already has the tabs. Some older hooks cannot unpack it - see
+  [Updating or rolling back BetterMods](#updating-or-rolling-back-bettermods). Folder installs of
+  BetterMods have no gap.
 - **In game, Apply Profile waits for the next world load** - mods cannot be unloaded from a running
   world.
 - **Changing the version of a mod already used this session needs a game restart.**
@@ -675,7 +737,7 @@ to its log, and the game starts normally.
 - **New mods start switched on in every profile.** A profile records what is *off*, so a mod you
   drop into the Mods folder by hand is on everywhere until you switch it off, and a profile that had
   an older version of it on moves to the newest. (Updates and dependencies BetterMods installs
-  itself go only to the viewed profile.)
+  itself go only to the viewed profile. BetterMods' own version is shared by every profile.)
 - **ASCII only on cards** - the card font has no fallback, so non-ASCII characters show as `?`.
 - **Windows-only shortcut.** On Linux and macOS (Flatpak included) you add the launch script, and
   any menu entry, yourself - see [Linux and macOS](#linux-and-macos). The shortcut

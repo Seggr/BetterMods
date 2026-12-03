@@ -13,10 +13,20 @@
     <!-- Links ONLY pure, game-free source files: no reference to the mod csproj and no game dlls,
          so the tests run anywhere the SDK does. -->
     <Compile Include="..\..\src\Profiles\ModListView.cs" Link="Profiles\ModListView.cs" />
+    <Compile Include="..\..\src\Profiles\ResidentVersionTable.cs" Link="Profiles\ResidentVersionTable.cs" />
+    <Compile Include="..\..\src\Profiles\SharedModRule.cs" Link="Profiles\SharedModRule.cs" />
+    <Compile Include="..\..\src\Profiles\UnlistedCopies.cs" Link="Profiles\UnlistedCopies.cs" />
+    <Compile Include="..\..\src\SelfDisableRule.cs" Link="SelfDisableRule.cs" />
+    <Compile Include="..\..\src\Updates\ModUpdateRules.cs" Link="Updates\ModUpdateRules.cs" />
+    <Compile Include="..\..\src\Updates\RestartGateRule.cs" Link="Updates\RestartGateRule.cs" />
+    <Compile Include="..\..\src\Updates\SelfInstallRule.cs" Link="Updates\SelfInstallRule.cs" />
+    <Compile Include="..\..\src\Updates\SelfUpdateRules.cs" Link="Updates\SelfUpdateRules.cs" />
   </ItemGroup>
 
   <ItemGroup>
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
+    <!-- For ModUpdateRules; the version Microsoft.NET.Test.Sdk already brings in. -->
+    <PackageReference Include="Newtonsoft.Json" Version="13.0.3" />
     <PackageReference Include="xunit" Version="2.9.3" />
     <PackageReference Include="xunit.runner.visualstudio" Version="3.1.1" />
   </ItemGroup>
