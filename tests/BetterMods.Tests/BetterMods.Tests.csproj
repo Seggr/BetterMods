@@ -13,12 +13,20 @@
     <!-- Links ONLY pure, game-free source files: no reference to the mod csproj and no game dlls,
          so the tests run anywhere the SDK does. -->
     <Compile Include="..\..\src\Profiles\ModListView.cs" Link="Profiles\ModListView.cs" />
+    <Compile Include="..\..\src\Updates\ModUpdateRules.cs" Link="Updates\ModUpdateRules.cs" />
+    <Compile Include="..\..\src\Updates\ModReleaseRules.cs" Link="Updates\ModReleaseRules.cs" />
+    <Compile Include="..\..\src\Updates\ModBrowseRules.cs" Link="Updates\ModBrowseRules.cs" />
+    <Compile Include="..\..\src\Updates\ModLogoRules.cs" Link="Updates\ModLogoRules.cs" />
+    <Compile Include="..\..\src\Gui\ModDbBrowserUi.cs" Link="Gui\ModDbBrowserUi.cs" />
   </ItemGroup>
 
   <ItemGroup>
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
     <PackageReference Include="xunit" Version="2.9.3" />
     <PackageReference Include="xunit.runner.visualstudio" Version="3.1.1" />
+    <!-- The linked rule files parse the mod DB's JSON with Newtonsoft (the game ships it in Lib);
+         the game-free test build gets it from NuGet at the version 1.22 ships. -->
+    <PackageReference Include="Newtonsoft.Json" Version="13.0.3" />
   </ItemGroup>
 
 </Project>
