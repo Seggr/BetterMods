@@ -103,6 +103,13 @@ namespace BetterMods
 
                 EnsureProfileStore();
 
+                // Registers the mod DB browser's inline-image VTML tag into the process-global
+                // VtmlUtil.TagConverters, exactly once. Here (not in a surface) because this is the single
+                // idempotent startup path both callers take, and the dictionary is static and persists;
+                // its own guard and try/catch make it safe to call every session and crash-proof. See
+                // BmImgTag.
+                Gui.BmImgTag.RegisterOnce();
+
                 // Keeps ModConfig\BetterMods\BetterModsHook.dll identical to the hook embedded in this
                 // assembly - from either caller, once per session, never throwing. See
                 // StartupHookInstaller for why that path and how a running hook is replaced.

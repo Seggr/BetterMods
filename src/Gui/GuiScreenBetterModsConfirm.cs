@@ -62,6 +62,14 @@ namespace BetterMods.Gui
         private const double ButtonSpacing = 12.0;
 
         private readonly Action<BetterModsConfirmChoice> onChoice;
+
+        /// <summary>
+        /// Optional handler for a clickable <c>&lt;a href&gt;</c> in the body (iteration 3's profile
+        /// picker lists each profile as a link). Null for an ordinary yes/no question, where the body
+        /// carries no links.
+        /// </summary>
+        private readonly Action<LinkTextComponent> onBodyLink;
+
         private bool answered;
 
         public override bool ShouldDisposePreviousScreen => false;
@@ -92,10 +100,12 @@ namespace BetterMods.Gui
             ScreenManager screenManager,
             GuiScreen parentScreen,
             string cancelLabel = null,
-            bool onlyCancel = false)
+            bool onlyCancel = false,
+            Action<LinkTextComponent> onBodyLink = null)
             : base(screenManager, parentScreen)
         {
             this.onChoice = onChoice;
+            this.onBodyLink = onBodyLink;
             string confirmText = string.IsNullOrEmpty(confirmLabel) ? "Confirm" : confirmLabel;
             string extraText = string.IsNullOrEmpty(extraLabel) ? null : extraLabel;
             string cancelText = string.IsNullOrEmpty(cancelLabel) ? "Cancel" : cancelLabel;
@@ -148,7 +158,7 @@ namespace BetterMods.Gui
                 .AddInset(insetBounds)
                 .AddVerticalScrollbar(OnNewScrollbarValue, ElementStdBounds.VerticalScrollbar(insetBounds), ScrollbarKey)
                 .BeginClip(clipBounds)
-                .AddRichtext(body, font, bodyBounds, BodyKey)
+                .AddRichtext(body, font, bodyBounds, onBodyLink, BodyKey)
                 .EndClip()
                 .AddButton(cancelText, OnCancel, buttonBounds, EnumButtonStyle.Normal, CancelButtonKey);
 

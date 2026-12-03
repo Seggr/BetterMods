@@ -67,6 +67,8 @@ namespace BetterMods.Gui
         public const string SelfNoticeKey = "bettermods-selfnotice";
         public const string UpdateButtonKey = "bettermods-updatebutton";
         public const string UpdateStatusKey = "bettermods-updatestatus";
+        public const string BrowseButtonKey = "bettermods-browseonline";
+        public const string QueuedInstallButtonKey = "bettermods-queuedinstalls";
 
         /// <summary>Clear space between the heading, the update status and the update button, unscaled.</summary>
         private const double HeaderGap = 10.0;
@@ -765,6 +767,14 @@ namespace BetterMods.Gui
                 if (composer == null) return;
                 if (ClippingBoundsRef == null || ListBoundsRef == null) return;
 
+                // Remove vanilla's bottom-left "Browse Online Mods" button (it opened the mod DB website
+                // in an external browser). BetterMods now has its own in-menu browser, reached from the
+                // "Browse mods online" button on the Installed-mods heading line, so the external one is
+                // redundant. Hidden rather than deleted - the element self-renders and self-handles mouse,
+                // so Visible=false fully removes it with no static-texture rebake. Reload Mods / Open Mods
+                // Folder keep their positions; the bottom-left slot is simply left empty.
+                HideVanillaBrowseButton(composer);
+
                 ElementBounds clippingBounds = ClippingBoundsRef(screen);
                 ElementBounds listBounds = ListBoundsRef(screen);
                 GuiElementScrollbar scrollbar = composer.GetScrollbar(ScrollbarKey);
@@ -1147,6 +1157,37 @@ namespace BetterMods.Gui
             newParent.WithChild(bounds);
         }
 
+        /// <summary>
+        /// Hides vanilla's bottom-left "Browse Online Mods" button (<c>GuiScreenMods.InitGui</c> adds it
+        /// with no key, so it is found by its localized label in the composer's interactive-element map).
+        /// The button is a <c>GuiElementTextButton</c>, which renders itself and handles its own mouse in
+        /// <c>RenderInteractiveElements</c>/<c>OnMouseDown*</c>, all guarded by <c>Visible</c> - so
+        /// <c>Visible=false</c> removes it visually and as a click target with no composer rebake needed.
+        /// Never throws; on any failure the vanilla button simply stays.
+        /// </summary>
+        private static void HideVanillaBrowseButton(GuiComposer composer)
+        {
+            try
+            {
+                System.Reflection.FieldInfo field = AccessTools.Field(typeof(GuiComposer), "interactiveElements");
+                if (!(field?.GetValue(composer) is System.Collections.IDictionary dict)) return;
+
+                string label = Lang.Get("Browse Online Mods");
+                foreach (object value in dict.Values)
+                {
+                    if (value is GuiElementTextButton button && string.Equals(button.Text, label, StringComparison.Ordinal))
+                    {
+                        button.Visible = false;
+                        break;
+                    }
+                }
+            }
+            catch (Exception e)
+            {
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not hide the vanilla Browse Online Mods button: " + e.Message);
+            }
+        }
+
         // ---------------------------------------------------------------- mod updates
 
         /// <summary>
@@ -1175,6 +1216,46 @@ namespace BetterMods.Gui
                 double headingRight = CairoFont.WhiteSmallishText().GetTextExtents(Lang.Get("Installed mods")).XAdvance / guiScale + HeaderGap;
                 double statusRight = contentBounds.fixedWidth;
 
+                // BetterMods' own entry to the online browser. Always on this row, rightmost, so the
+                // update button (when there is one) and the status line sit to its left.
+                const string browseLabel = "Browse mods online";
+                double browseWidth = CairoFont.SmallButtonText().GetTextExtents(browseLabel).Width / guiScale + 1.0 + 2.0 * 8.0;
+                ElementBounds browseBounds = ElementBounds.FixedSize(0.0, 26.0)
+                    .WithFixedPadding(8.0, 2.0)
+                    .WithAlignment(EnumDialogArea.RightFixed);
+                browseBounds.fixedY = 0.0;
+
+                GuiScreenMods browseTarget = screen;
+                composer.AddSmallButton(browseLabel, () => OnBrowseOnline(browseTarget), browseBounds, EnumButtonStyle.Normal, BrowseButtonKey);
+                added.Add(browseBounds);
+
+                statusRight -= browseWidth + HeaderGap;
+                // Running offset from the right edge, so each right-aligned button stacks to the left of
+                // the one before it.
+                double rightOffset = browseWidth + HeaderGap;
+
+                // The queued installs the in-game browser could not run (install needs the main menu).
+                // Picked up here, offered as a button that confirms before downloading anything.
+                int queuedCount = PendingInstalls.Count;
+                if (queuedCount > 0)
+                {
+                    string queuedLabel = "Install " + queuedCount + " queued";
+                    double queuedWidth = CairoFont.SmallButtonText().GetTextExtents(queuedLabel).Width / guiScale + 1.0 + 2.0 * 8.0;
+
+                    ElementBounds queuedBounds = ElementBounds.FixedSize(0.0, 26.0)
+                        .WithFixedPadding(8.0, 2.0)
+                        .WithAlignment(EnumDialogArea.RightFixed)
+                        .WithFixedAlignmentOffset(-rightOffset, 0.0);
+                    queuedBounds.fixedY = 0.0;
+
+                    GuiScreenMods queuedTarget = screen;
+                    composer.AddSmallButton(queuedLabel, () => OnInstallQueued(queuedTarget), queuedBounds, EnumButtonStyle.Normal, QueuedInstallButtonKey);
+                    added.Add(queuedBounds);
+
+                    statusRight -= queuedWidth + HeaderGap;
+                    rightOffset += queuedWidth + HeaderGap;
+                }
+
                 if (buttonLabel != null)
                 {
                     // AutoBoxSize grows a button to its text's width / scale + 1; padding on top.
@@ -1182,7 +1263,8 @@ namespace BetterMods.Gui
 
                     ElementBounds buttonBounds = ElementBounds.FixedSize(0.0, 26.0)
                         .WithFixedPadding(8.0, 2.0)
-                        .WithAlignment(EnumDialogArea.RightFixed);
+                        .WithAlignment(EnumDialogArea.RightFixed)
+                        .WithFixedAlignmentOffset(-rightOffset, 0.0);
                     buttonBounds.fixedY = 0.0;
 
                     GuiScreenMods target = screen;
@@ -1190,6 +1272,7 @@ namespace BetterMods.Gui
                     added.Add(buttonBounds);
 
                     statusRight -= buttonWidth + HeaderGap;
+                    rightOffset += buttonWidth + HeaderGap;
                 }
 
                 double statusWidth = statusRight - headingRight;
@@ -1228,6 +1311,97 @@ namespace BetterMods.Gui
             catch (Exception e)
             {
                 BetterModsModSystem.Logger?.Error("[BetterMods] The mod update button failed.");
+                BetterModsModSystem.Logger?.Error(e);
+            }
+
+            return true;
+        }
+
+        /// <summary>
+        /// The header's "Browse mods online" button: opens the main-menu mod DB browser
+        /// (<see cref="GuiScreenModDbBrowser"/>) on the next frame. A button handler, so the screen is
+        /// loaded off the composer walk. The browser returns here with <c>LoadScreen</c> and sets the
+        /// re-entry guard itself, so the tab and scroll survive the round trip.
+        /// </summary>
+        private static bool OnBrowseOnline(GuiScreenMods screen)
+        {
+            ScreenManager.EnqueueMainThreadTask(() =>
+            {
+                try
+                {
+                    if (screen == null || !screen.IsOpened) return;
+
+                    ScreenManager manager = screen.ScreenManager;
+                    manager.LoadScreen(new GuiScreenModDbBrowser(manager, screen));
+                }
+                catch (Exception e)
+                {
+                    BetterModsModSystem.Logger?.Error("[BetterMods] Could not open the online mod browser.");
+                    BetterModsModSystem.Logger?.Error(e);
+                }
+            });
+
+            return true;
+        }
+
+        /// <summary>
+        /// The "Install N queued" header button: the installs the in-game browser could not run because
+        /// a world was open. Lists them in a confirmation; on confirm it clears the queue and hands the
+        /// specs to <see cref="ModUpdateService.StartDependencyInstall"/> - the same installer the
+        /// online browser uses here, which adopts each into the viewed profile. A button handler, so the
+        /// confirmation is pushed on the next frame (<see cref="ShowConfirm"/>).
+        /// </summary>
+        private static bool OnInstallQueued(GuiScreenMods screen)
+        {
+            try
+            {
+                List<PendingInstall> queued = PendingInstalls.Snapshot();
+                if (queued.Count == 0) return true;
+
+                string list = string.Join("\n", queued.Select(p => "- " + Vtml(ModUpdateRules.AsciiLine((p.Name ?? p.ModId) + " " + p.Version, 70))
+                    + (p.Compatible ? "" : " <font opacity=\"0.6\">(not tagged for " + Vtml(ModUpdateRules.AsciiLine(ModUpdateService.GameVersionChecked, 20)) + ")</font>")));
+
+                string body = "Install the mod" + (queued.Count == 1 ? "" : "s") + " you queued from the in-game browser?\n\n" + list +
+                              "\n\nEach is added to the profile you are viewing (switched on); every other profile keeps what it has. Releases not tagged for your game version may not work.";
+
+                string profileId = ViewedProfileId;
+
+                ShowConfirm(screen, "Install queued mods", body, "Install", confirmed =>
+                {
+                    if (!confirmed) return;
+
+                    try
+                    {
+                        List<PendingInstall> specs = PendingInstalls.Snapshot();
+                        if (specs.Count == 0) return;
+
+                        List<DependencyRelease> releases = specs
+                            .Select(p => new DependencyRelease { ModId = p.ModId, Version = p.Version, ExistingKeys = new List<string>() })
+                            .ToList();
+
+                        bool started = ModUpdateService.StartDependencyInstall(releases, profileId, results =>
+                        {
+                            int ok = results?.Count(r => r.InstalledKey != null) ?? 0;
+                            BetterModsModSystem.Logger?.Notification("[BetterMods] Queued install finished: " + ok + " of " + (results?.Count ?? 0) + " installed.");
+                        });
+
+                        // Clear whether or not it started: a started run owns the specs, and a refusal
+                        // (another install running, read-only config) should not leave a stale button that
+                        // keeps re-offering the same thing every open.
+                        PendingInstalls.Clear();
+
+                        if (started) screen?.ElementComposer?.Api?.Gui.PlaySound("menubutton");
+                    }
+                    catch (Exception e)
+                    {
+                        BetterModsModSystem.Logger?.Error("[BetterMods] Could not start the queued installs.");
+                        BetterModsModSystem.Logger?.Error(e);
+                    }
+                });
+            }
+            catch (Exception e)
+            {
+                BetterModsModSystem.Logger?.Error("[BetterMods] The queued-installs button failed.");
                 BetterModsModSystem.Logger?.Error(e);
             }
 

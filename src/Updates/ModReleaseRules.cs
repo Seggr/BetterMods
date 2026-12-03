@@ -196,6 +196,159 @@ namespace BetterMods.Updates
             return false;
         }
 
+        /// <summary>
+        /// <paramref name="releases"/> newest first by <see cref="ModUpdateRules.CompareVersions"/>,
+        /// dropping any with a blank version; versions the comparer cannot read keep their input order
+        /// at the end. A fresh list, the input untouched. Never throws: on any failure the kept input
+        /// order is returned. Used by both browser surfaces for the detail view's install row.
+        /// </summary>
+        public static List<ModRelease> SortReleasesNewestFirst(IReadOnlyList<ModRelease> releases)
+        {
+            List<ModRelease> list = new List<ModRelease>();
+            if (releases == null) return list;
+            foreach (ModRelease r in releases)
+            {
+                if (r != null && !string.IsNullOrWhiteSpace(r.Version)) list.Add(r);
+            }
+
+            try
+            {
+                // Partition by whether the comparer can read the version at all - the same per-item
+                // test NewestComparable uses. Comparable versions sort among themselves (a consistent
+                // total order, so transitive); uncomparable ones are grouped strictly last in input
+                // order. This mirrors ModBrowseRules.CompareDates' explicit sentinel for unreadable
+                // values, instead of a pairwise comparator that falls back to the input index on null.
+                List<int> comparable = new List<int>(list.Count);
+                List<int> uncomparable = new List<int>();
+                for (int i = 0; i < list.Count; i++)
+                {
+                    if (ModUpdateRules.CompareVersions(list[i].Version, list[i].Version).HasValue) comparable.Add(i);
+                    else uncomparable.Add(i);
+                }
+
+                comparable.Sort((a, b) =>
+                {
+                    int? cmp = ModUpdateRules.CompareVersions(list[b].Version, list[a].Version);
+                    if (cmp.HasValue && cmp.Value != 0) return cmp.Value;
+                    return a.CompareTo(b);
+                });
+
+                List<ModRelease> sorted = new List<ModRelease>(list.Count);
+                foreach (int i in comparable) sorted.Add(list[i]);
+                foreach (int i in uncomparable) sorted.Add(list[i]);
+                return sorted;
+            }
+            catch (Exception)
+            {
+                return list;
+            }
+        }
+
+        /// <summary>
+        /// The release a detail view should offer by default: the newest in
+        /// <paramref name="sortedNewestFirst"/> that is tagged for <paramref name="running"/>, else the
+        /// newest overall. Null for an empty list.
+        /// </summary>
+        public static ModRelease PickRecommended(IReadOnlyList<ModRelease> sortedNewestFirst, string running)
+        {
+            if (sortedNewestFirst == null || sortedNewestFirst.Count == 0) return null;
+
+            foreach (ModRelease release in sortedNewestFirst)
+            {
+                if (IsTaggedFor(release, running)) return release;
+            }
+
+            return sortedNewestFirst[0];
+        }
+
+        /// <summary>
+        /// The index into <paramref name="sortedNewestFirst"/> the version picker should default its
+        /// dropdown to: the release whose tagged game version is CLOSEST to <paramref name="running"/>.
+        /// <list type="number">
+        /// <item>The newest release tagged for exactly <paramref name="running"/> (distance 0) - the
+        /// list is newest-first, so the first such wins.</item>
+        /// <item>Otherwise the release whose closest tag is nearest <paramref name="running"/> by
+        /// <see cref="GameVersionDistance"/> (major, then minor, then patch); ties keep the newest
+        /// release (the earlier index in the newest-first list).</item>
+        /// <item>Otherwise (no release carries a readable game-version tag, or <paramref name="running"/>
+        /// is unreadable) index 0, the newest overall.</item>
+        /// </list>
+        /// Returns 0 for a null/empty list. Never throws. Pure and unit-testable: the distance is a
+        /// numeric compare of version triplets, not the game's SemVer.
+        /// </summary>
+        public static int PickDefaultReleaseIndex(IReadOnlyList<ModRelease> sortedNewestFirst, string running)
+        {
+            if (sortedNewestFirst == null || sortedNewestFirst.Count == 0) return 0;
+
+            // Exact-tag match is the closest possible; the newest such release wins (list is newest-first).
+            for (int i = 0; i < sortedNewestFirst.Count; i++)
+            {
+                if (IsTaggedFor(sortedNewestFirst[i], running)) return i;
+            }
+
+            long bestDistance = long.MaxValue;
+            int bestIndex = -1;
+            for (int i = 0; i < sortedNewestFirst.Count; i++)
+            {
+                long distance = ClosestTagDistance(sortedNewestFirst[i], running);
+                if (distance < bestDistance)
+                {
+                    bestDistance = distance;
+                    bestIndex = i;
+                }
+            }
+
+            return bestIndex >= 0 ? bestIndex : 0;
+        }
+
+        /// <summary>The smallest <see cref="GameVersionDistance"/> from any of a release's tags to <paramref name="running"/>, or <see cref="long.MaxValue"/> when none are readable.</summary>
+        private static long ClosestTagDistance(ModRelease release, string running)
+        {
+            if (release?.Tags == null) return long.MaxValue;
+
+            long best = long.MaxValue;
+            foreach (string tag in release.Tags)
+            {
+                long distance = GameVersionDistance(tag, running);
+                if (distance < best) best = distance;
+            }
+
+            return best;
+        }
+
+        /// <summary>
+        /// A numeric distance between two game versions by their first three dotted numbers (pre-release
+        /// suffix ignored): <c>|major diff|</c> dominates, then <c>|minor diff|</c>, then <c>|patch
+        /// diff|</c>. <see cref="long.MaxValue"/> when either side cannot be read as such a triplet.
+        /// Never throws.
+        /// </summary>
+        private static long GameVersionDistance(string version, string running)
+        {
+            if (!TryParseTriplet(version, out long vMajor, out long vMinor, out long vPatch)) return long.MaxValue;
+            if (!TryParseTriplet(running, out long rMajor, out long rMinor, out long rPatch)) return long.MaxValue;
+
+            return Math.Abs(vMajor - rMajor) * 1_000_000L
+                 + Math.Abs(vMinor - rMinor) * 1_000L
+                 + Math.Abs(vPatch - rPatch);
+        }
+
+        /// <summary>Parses the first three dotted numbers of a version (ignoring any <c>-pre/-rc</c> suffix), missing parts counting as 0. False when it has no leading number.</summary>
+        private static bool TryParseTriplet(string version, out long major, out long minor, out long patch)
+        {
+            major = minor = patch = 0L;
+            if (string.IsNullOrWhiteSpace(version)) return false;
+
+            string core = version.Trim();
+            int cut = core.IndexOf('-');
+            if (cut >= 0) core = core.Substring(0, cut);
+
+            string[] parts = core.Split('.');
+            if (parts.Length == 0 || !long.TryParse(parts[0], System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out major)) return false;
+            if (parts.Length > 1) long.TryParse(parts[1], System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out minor);
+            if (parts.Length > 2) long.TryParse(parts[2], System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out patch);
+            return true;
+        }
+
         /// <summary>The newest of a release's tags (by <see cref="ModUpdateRules.CompareVersions"/>), or the last listed one when none compare; null when it has none.</summary>
         public static string NewestTag(ModRelease release)
         {

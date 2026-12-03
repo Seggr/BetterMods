@@ -19,7 +19,7 @@
     <OutputPath>bin/$(Configuration)/Mods/bettermods</OutputPath>
     <!-- VINTAGE_STORY is normally an environment variable pointing at the game install.
          When it is not set, fall back to this install path. -->
-    <VINTAGE_STORY Condition="'$(VINTAGE_STORY)' == ''">A:\Vintagestory</VINTAGE_STORY>
+    <VINTAGE_STORY Condition="'$(VINTAGE_STORY)' == ''">A:\Vintagestory-1.22.7</VINTAGE_STORY>
   </PropertyGroup>
 
   <ItemGroup>
@@ -88,7 +88,7 @@
   </Target>
 
   <!-- This branch is the Vintage Story 1.22 build. Compiling it against any other game version
-       (e.g. the 1.23 install the VINTAGE_STORY fallback above points at on the dev machine) would
+       (e.g. a 1.23 install VINTAGE_STORY happens to point at on the dev machine) would
        produce a mod that compiles but patches the wrong engine, so refuse anything but 1.22.x.
        VintagestoryLib's FILE version, not an assembly version: VintagestoryAPI's file version lags
        the game's (1.22.0 on 1.22.4+, 1.21.0 on 1.22.0), and 1.22.0's assemblies are both stamped

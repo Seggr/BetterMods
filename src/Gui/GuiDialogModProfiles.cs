@@ -412,6 +412,7 @@ namespace BetterMods.Gui
                         .EndIf()
                         .AddDynamicText(notice, noticeFont, noticeBounds, NoticeKey)
                         .AddSmallButton("Apply Profile", OnApplyProfile, buttonBounds.FlatCopy().WithAlignment(EnumDialogArea.LeftFixed))
+                        .AddSmallButton("Browse mods online", OnBrowseOnline, buttonBounds.FlatCopy().WithAlignment(EnumDialogArea.CenterFixed))
                         .AddSmallButton("Close", OnCloseButton, buttonBounds.FlatCopy().WithAlignment(EnumDialogArea.RightFixed))
                         // Added last and after EndClip: the picker draws over the rows, must not be
                         // scissored by the list, and must be the last element offered a mouse event.
@@ -1290,6 +1291,30 @@ namespace BetterMods.Gui
             showShortcutResult = true;
             capi.Gui.PlaySound("menubutton");
             RecomposeDeferred();
+        }
+
+        /// <summary>
+        /// Opens the in-game mod DB browser (<see cref="GuiDialogModDbBrowser"/>) over this dialog. A
+        /// button handler, so the dialog is opened off the composer walk, like the mod-page question.
+        /// This dialog stays open underneath (the browser draws above it); browsing in a world is
+        /// read-plus-queue, with installs picked up at the main menu.
+        /// </summary>
+        private bool OnBrowseOnline()
+        {
+            capi.Event.EnqueueMainThreadTask(() =>
+            {
+                try
+                {
+                    new GuiDialogModDbBrowser(capi).TryOpen();
+                }
+                catch (Exception e)
+                {
+                    BetterModsModSystem.Logger?.Error("[BetterMods] Could not open the in-game mod DB browser.");
+                    BetterModsModSystem.Logger?.Error(e);
+                }
+            }, "bettermods-open-moddbbrowser");
+
+            return true;
         }
 
         private bool OnCloseButton()

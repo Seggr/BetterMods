@@ -743,6 +743,26 @@ namespace BetterMods.Updates
             return count;
         }
 
+        /// <summary>
+        /// The mod ids among <paramref name="groups"/> that have a tier-1 update to offer right now -
+        /// the set the browser's "Has update only" filter joins against. Empty before a check has run.
+        /// Never throws.
+        /// </summary>
+        public static HashSet<string> ModsWithUpdates(IEnumerable<ModVersionGroup> groups)
+        {
+            HashSet<string> set = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            if (groups == null) return set;
+
+            foreach (ModVersionGroup group in groups)
+            {
+                if (string.IsNullOrEmpty(group?.ModId)) continue;
+                UpdateOffer offer = OfferFor(group);
+                if (offer?.TargetVersion != null && !offer.IsOlderGameVersionOffer) set.Add(group.ModId);
+            }
+
+            return set;
+        }
+
         /// <summary>How many of <paramref name="groups"/> only have a tier-2 offer (a release for an older game version).</summary>
         public static int CountOlderGameVersionOffers(IEnumerable<ModVersionGroup> groups)
         {
