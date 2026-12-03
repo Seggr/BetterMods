@@ -130,11 +130,11 @@ The GitHub Release is built by `.github/workflows/release.yml`; the mod DB uploa
 has no upload API).
 
 1. Bump `"version"` in `modinfo.json` (and `dependencies.game` if the target game version changed).
-2. Commit it on `main` (the 1.23 build) or `1.22.x` (the 1.22 build).
+2. Commit it on `main` (the 1.22 build) or `1.23.x` (the 1.23 build).
 3. Tag that commit `vX.Y.Z`, matching the new version exactly: `git tag vX.Y.Z`.
-4. Push that branch, then the tag: `git push origin main` (or `1.22.x`), `git push origin vX.Y.Z`.
+4. Push that branch, then the tag: `git push origin main` (or `1.23.x`), `git push origin vX.Y.Z`.
 5. Wait for the **Release** workflow to finish. It refuses a tag that does not match `modinfo.json`
-   or is not on `main` or `1.22.x`, and it marks the release as a pre-release when the game version has a
+   or is not on `main` or `1.23.x`, and it marks the release as a pre-release when the game version has a
    suffix such as `-pre.1`.
 6. Download `bettermods_X.Y.Z.zip` from the new GitHub Release.
 7. On the mod page's add-release form, upload the zip, tick the game version from `modinfo.json`'s

@@ -107,7 +107,7 @@
     <BetterModsGetFileVersion File="$(VINTAGE_STORY)/VintagestoryLib.dll">
       <Output TaskParameter="Version" PropertyName="_VintagestoryLibVersion" />
     </BetterModsGetFileVersion>
-    <Error Condition="!$(_VintagestoryLibVersion.StartsWith('1.22.'))" Text="VINTAGE_STORY='$(VINTAGE_STORY)' is Vintage Story $(_VintagestoryLibVersion); the 1.22.x branch only builds against 1.22.x. Point VINTAGE_STORY at a 1.22 install (or switch to main for 1.23)." />
+    <Error Condition="!$(_VintagestoryLibVersion.StartsWith('1.22.'))" Text="VINTAGE_STORY='$(VINTAGE_STORY)' is Vintage Story $(_VintagestoryLibVersion); the main branch only builds against 1.22.x. Point VINTAGE_STORY at a 1.22 install (or switch to the 1.23.x branch for 1.23)." />
   </Target>
 
   <ItemGroup>
