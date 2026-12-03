@@ -97,6 +97,13 @@ namespace BetterMods.Profiles
         /// </summary>
         private static string gatedSavegameId;
 
+        /// <summary>
+        /// What to tell the player once the world being started is up, when the profile switch they
+        /// asked for failed; otherwise null. It belongs to one start, not to a savegame id: a legacy
+        /// save's id changes on every read. Cleared by the next start and by the next world that loads.
+        /// </summary>
+        private static string failedSwitchNotice;
+
         /// <summary>How long after the world is up the cold-launch notice waits, in milliseconds.</summary>
         private const int NoticeDelayMs = 1500;
 
@@ -128,6 +135,7 @@ namespace BetterMods.Profiles
             // Always consumed, so a decision that somehow never got used cannot leak into a later start.
             PendingDecision decision = pending;
             pending = null;
+            failedSwitchNotice = null;
 
             try
             {
@@ -360,12 +368,30 @@ namespace BetterMods.Profiles
         private static void Proceed(
             string applyProfileId, SavegameFileInfo info, string saveFilePath, StartServerArgs serverargs, bool repairMode)
         {
-            if (!string.IsNullOrWhiteSpace(applyProfileId))
+            bool switching = !string.IsNullOrWhiteSpace(applyProfileId);
+
+            // Drops any older problem, so the one taken below is about this switch.
+            if (switching) ProfileStore.TakeWriteProblem();
+
+            bool applied = !switching || ProfileStore.ApplyProfile(applyProfileId);
+            string problem = switching ? ProfileStore.TakeWriteProblem() : null;
+
+            if (!applied)
             {
-                ProfileStore.ApplyProfile(applyProfileId);
+                // The world starts with the mods that are set now, so it must not be recorded as
+                // using a profile - least of all the one the player just switched away from. Noted
+                // before the sync below, which throws when the live setting cannot be read.
+                failedSwitchNotice =
+                    "Could not switch mod profiles for this world, so it loaded with the mods that were already set. " + problem + ".";
+
+                BetterModsModSystem.Logger?.Error(
+                    "[BetterMods] Could not switch profile for this world (" + problem +
+                    "); it starts with the current mods, and its profile binding and recorded mods are left alone.");
             }
 
             SyncServerArgs(serverargs);
+
+            if (!applied) return;
 
             try
             {
@@ -487,6 +513,9 @@ namespace BetterMods.Profiles
             {
                 if (api == null) return;
 
+                string switchFailure = failedSwitchNotice;
+                failedSwitchNotice = null;
+
                 // Singleplayer only. On a multiplayer server SavegameIdentifier is the SERVER's
                 // savegame id (sent in its identification packet), the menu-side gate never runs, and
                 // the chat advice below would be wrong. capi.IsSinglePlayer is ClientMain.IsSingleplayer,
@@ -495,6 +524,15 @@ namespace BetterMods.Profiles
                 if (!api.IsSinglePlayer)
                 {
                     gatedSavegameId = null;
+                    return;
+                }
+
+                // Says only why the switch failed. Nothing is recorded, the mod list included: the next
+                // start would find the active profile an exact match for it and bind the world to that.
+                if (switchFailure != null)
+                {
+                    gatedSavegameId = null;
+                    api.Event.LevelFinalize += () => QueueNotice(api, new List<string> { switchFailure });
                     return;
                 }
 
@@ -601,14 +639,28 @@ namespace BetterMods.Profiles
 
                 lines.Add("Return to the main menu and start it again to be offered the switch.");
 
-                // Deferred on purpose: the short delay keeps the line from being buried under the
-                // join-time chat spam. The callback is torn down with the world, so it cannot outlive it.
-                api.Event.RegisterCallback(_ => ShowNotice(api, lines), NoticeDelayMs);
+                QueueNotice(api, lines);
             }
             catch (Exception e)
             {
                 BetterModsModSystem.Logger?.Error("[BetterMods] Could not work out what to say about this world's mods.");
                 BetterModsModSystem.Logger?.Error(e);
+            }
+        }
+
+        /// <summary>
+        /// Deferred on purpose: the short delay keeps the line from being buried under the join-time
+        /// chat spam. The callback is torn down with the world, so it cannot outlive it.
+        /// </summary>
+        private static void QueueNotice(ICoreClientAPI api, List<string> lines)
+        {
+            try
+            {
+                api.Event.RegisterCallback(_ => ShowNotice(api, lines), NoticeDelayMs);
+            }
+            catch (Exception e)
+            {
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not queue the profile notice: " + e.Message);
             }
         }
 
@@ -649,10 +701,16 @@ namespace BetterMods.Profiles
             return cleaned;
         }
 
-        /// <summary>Order-insensitive comparison of two mod lists, where null is not the empty list.</summary>
+        /// <summary>
+        /// Order-insensitive comparison of two mod lists, where null is not the empty list. BetterMods
+        /// is ignored, so updating it never rewrites the mirror inside a savegame.
+        /// </summary>
         private static bool SameList(List<string> a, List<string> b)
         {
             if (a == null || b == null) return a == null && b == null;
+
+            a = a.FindAll(entry => !SharedModRule.IsSharedEntry(entry));
+            b = b.FindAll(entry => !SharedModRule.IsSharedEntry(entry));
             if (a.Count != b.Count) return false;
 
             HashSet<string> set = new HashSet<string>(a, StringComparer.OrdinalIgnoreCase);

@@ -87,15 +87,22 @@ namespace BetterMods.Profiles
                     }
                 }
 
-                HashSet<string> disabled = new HashSet<string>(ProfileStore.GetDisabledMods(profileId), StringComparer.OrdinalIgnoreCase);
+                List<string> entries = ProfileStore.GetDisabledMods(profileId);
+                HashSet<string> disabled = new HashSet<string>(entries, StringComparer.OrdinalIgnoreCase);
 
                 foreach (ModVersionGroup group in groups)
                 {
                     bool ordered = SortNewestFirst(group);
-                    Resolve(group, profileId, disabled, ordered, normalisations);
+                    Resolve(group, profileId, disabled, entries, ordered, normalisations);
                 }
 
-                if (normalisations.Count > 0) ProfileStore.SetVersionSelections(profileId, normalisations);
+                if (normalisations.Count > 0 && ProfileStore.FindProfile(profileId) != null)
+                {
+                    ProfileStore.SetVersionSelections(profileId, normalisations);
+
+                    // Logged; not the outcome of anything the player did, so no status line shows it.
+                    ProfileStore.TakeWriteProblem();
+                }
             }
             catch (Exception e)
             {
@@ -108,25 +115,29 @@ namespace BetterMods.Profiles
 
         /// <summary>
         /// Switches the whole mod on or off in <paramref name="profileId"/>: on leaves exactly the
-        /// selected version enabled and disables its siblings, off disables all of them.
+        /// selected version enabled and disables its siblings, off disables all of them. False, with
+        /// the group untouched, when the change does not hold; the caller must not show it then
+        /// (<see cref="ProfileStore.TakeWriteProblem"/> says why).
         /// </summary>
-        public static void SetEnabled(string profileId, ModVersionGroup group, bool enabled)
+        public static bool SetEnabled(string profileId, ModVersionGroup group, bool enabled)
         {
-            if (group == null) return;
+            if (group == null) return false;
 
             try
             {
+                if (!ProfileStore.SetVersionSelection(profileId, group.Keys, enabled ? group.SelectedKey : null)) return false;
+
                 // Remembered in both directions, so switching a mod off and on again comes back on
                 // the version the player had chosen rather than snapping to the newest.
-                SetPending(profileId, group.ModId, group.SelectedKey);
-
-                ProfileStore.SetVersionSelection(profileId, group.Keys, enabled ? group.SelectedKey : null);
+                Choose(profileId, group.ModId, group.SelectedKey);
                 group.Enabled = enabled;
+                return true;
             }
             catch (Exception e)
             {
                 BetterModsModSystem.Logger?.Error("[BetterMods] Could not switch '" + group.ModId + "' in profile '" + profileId + "'.");
                 BetterModsModSystem.Logger?.Error(e);
+                return false;
             }
         }
 
@@ -135,8 +146,9 @@ namespace BetterMods.Profiles
         /// enable/disable-all. <paramref name="selections"/> is what <c>ModListView.BulkSelections</c>
         /// produced for exactly these <paramref name="groups"/>: each group's keys with its
         /// <see cref="ModVersionGroup.SelectedKey"/> on, or null for off - the same write a single
-        /// click makes. Each group's choice is remembered as <see cref="SetEnabled"/> does, and its
-        /// <see cref="ModVersionGroup.Enabled"/> follows. Returns false when nothing was written.
+        /// click makes. Each group whose choice holds is remembered as <see cref="SetEnabled"/> does,
+        /// and its <see cref="ModVersionGroup.Enabled"/> follows; the others are untouched, so callers
+        /// must show each group's own state. Returns false when no choice holds.
         /// </summary>
         public static bool SetEnabledMany(
             string profileId, IReadOnlyList<ModVersionGroup> groups, bool enabled,
@@ -146,19 +158,20 @@ namespace BetterMods.Profiles
 
             try
             {
-                foreach (ModVersionGroup group in groups)
+                List<bool> applied = ProfileStore.SetVersionSelections(profileId, selections);
+                bool any = false;
+
+                for (int i = 0; i < groups.Count && i < applied.Count; i++)
                 {
-                    if (group != null) SetPending(profileId, group.ModId, group.SelectedKey);
+                    ModVersionGroup group = groups[i];
+                    if (group == null || !applied[i]) continue;
+
+                    Choose(profileId, group.ModId, group.SelectedKey);
+                    group.Enabled = enabled;
+                    any = true;
                 }
 
-                ProfileStore.SetVersionSelections(profileId, selections);
-
-                foreach (ModVersionGroup group in groups)
-                {
-                    if (group != null) group.Enabled = enabled;
-                }
-
-                return true;
+                return any;
             }
             catch (Exception e)
             {
@@ -171,23 +184,26 @@ namespace BetterMods.Profiles
         /// <summary>
         /// Points the profile at another installed version of the same mod. Only writes the profile
         /// when the mod is switched on - when it is off every version is disabled and there is
-        /// nothing to write, so the choice is only remembered.
+        /// nothing to write, so the choice is only remembered. False, with the group untouched, when
+        /// the choice does not hold - see <see cref="SetEnabled"/>.
         /// </summary>
-        public static void SelectVersion(string profileId, ModVersionGroup group, int index)
+        public static bool SelectVersion(string profileId, ModVersionGroup group, int index)
         {
-            if (group == null || index < 0 || index >= group.Versions.Count) return;
+            if (group == null || index < 0 || index >= group.Versions.Count) return false;
 
             try
             {
-                group.SelectedIndex = index;
-                SetPending(profileId, group.ModId, group.SelectedKey);
+                if (group.Enabled && !ProfileStore.SetVersionSelection(profileId, group.Keys, group.Keys[index])) return false;
 
-                if (group.Enabled) ProfileStore.SetVersionSelection(profileId, group.Keys, group.SelectedKey);
+                group.SelectedIndex = index;
+                Choose(profileId, group.ModId, group.SelectedKey);
+                return true;
             }
             catch (Exception e)
             {
                 BetterModsModSystem.Logger?.Error("[BetterMods] Could not select a version of '" + group.ModId + "'.");
                 BetterModsModSystem.Logger?.Error(e);
+                return false;
             }
         }
 
@@ -298,19 +314,22 @@ namespace BetterMods.Profiles
             ModVersionGroup group,
             string profileId,
             HashSet<string> disabled,
+            List<string> entries,
             bool ordered,
             List<KeyValuePair<List<string>, string>> normalisations)
         {
             // A bare mod id in the disabled set means every installed copy is off, including copies
             // the caller could not enumerate - see ProfileStore.SetVersionSelection.
-            bool allOff = !string.IsNullOrEmpty(group.ModId) && disabled.Contains(group.ModId);
+            // BetterMods' row shows what the game would load, so it is matched exactly, as the game does.
+            bool shared = SharedModRule.IsShared(group.ModId);
+            bool allOff = !shared && !string.IsNullOrEmpty(group.ModId) && disabled.Contains(group.ModId);
 
             List<int> enabled = new List<int>();
             if (!allOff)
             {
                 for (int i = 0; i < group.Keys.Count; i++)
                 {
-                    if (disabled.Contains(group.Keys[i])) continue;
+                    if (shared ? SharedModRule.IsDisabled(entries, group.Keys[i]) : disabled.Contains(group.Keys[i])) continue;
 
                     // A blocked mod is never really enabled - vanilla refuses to switch it on at all.
                     if (group.Versions[i].Error == ModError.Blocked) continue;
@@ -324,7 +343,10 @@ namespace BetterMods.Profiles
                 group.Enabled = true;
                 group.SelectedIndex = enabled[0];
 
-                if (enabled.Count > 1 && ordered)
+                // Never for BetterMods: its state is the live setting, which merely showing a list
+                // must not write. The game loads the newest enabled copy by itself, so one added from
+                // outside (a vanilla one-click install) needs nothing here.
+                if (enabled.Count > 1 && ordered && !shared)
                 {
                     normalisations.Add(new KeyValuePair<List<string>, string>(new List<string>(group.Keys), group.SelectedKey));
                 }
@@ -364,7 +386,19 @@ namespace BetterMods.Profiles
             return -1;
         }
 
-        private static string PendingKey(string profileId, string modId) => (profileId ?? "") + "|" + (modId ?? "");
+        /// <summary>BetterMods has one remembered version for all profiles, like the rest of its state.</summary>
+        private static string PendingKey(string profileId, string modId) =>
+            (SharedModRule.IsShared(modId) ? "" : profileId ?? "") + "|" + (modId ?? "");
+
+        /// <summary>
+        /// <see cref="SetPending"/> for a choice, not an install, so a BetterMods version still waiting
+        /// to be installed does not undo it.
+        /// </summary>
+        private static void Choose(string profileId, string modId, string versionKey)
+        {
+            SetPending(profileId, modId, versionKey);
+            if (SharedModRule.IsShared(modId)) Updates.SelfUpdate.NoteChoice();
+        }
 
         private static void SetPending(string profileId, string modId, string versionKey)
         {

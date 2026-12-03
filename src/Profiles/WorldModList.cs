@@ -113,6 +113,10 @@ namespace BetterMods.Profiles
         /// version difference, not a missing mod. That distinction is the whole reason the comparison
         /// is not a set subtraction.
         /// </para>
+        /// <para>
+        /// BetterMods is ignored on both sides: no profile chooses it, so updating it or switching it
+        /// on or off never makes a world differ. Recorded lists still name it, for older versions.
+        /// </para>
         /// </summary>
         public static ModListComparison Compare(IEnumerable<string> worldList, IEnumerable<string> enabledKeys)
         {
@@ -197,6 +201,8 @@ namespace BetterMods.Profiles
 
             foreach (string entry in keys)
             {
+                if (SharedModRule.IsSharedEntry(entry)) continue;
+
                 Split(entry, out string modId, out string version);
                 if (string.IsNullOrEmpty(modId)) continue;
                 if (!byId.ContainsKey(modId)) byId[modId] = version;

@@ -75,6 +75,9 @@ namespace BetterMods.Updates
 
         /// <summary>ASCII reason, or null on success.</summary>
         public string Error;
+
+        /// <summary>Installed, but not selected: see <see cref="SelfInstallStep.InstallOnly"/>. Only for BetterMods.</summary>
+        public bool KeptChoice;
     }
 
     /// <summary>
@@ -110,7 +113,9 @@ namespace BetterMods.Updates
     /// <c>modinfo.json</c> against what was asked for, and moves it into place without ever
     /// overwriting anything. The old version is never touched. Each installed file is folded into the
     /// profiles (<see cref="ProfileStore.AdoptInstalledVersions"/>) on the very next frame, so only
-    /// the profile that was on screen switches to it.
+    /// the profile that was on screen switches to it. BetterMods installs its own updates the same
+    /// way, except that its version is shared by every profile (<see cref="SharedModRule"/>), its
+    /// archive must accept the running game version, and it needs a restart (<see cref="SelfUpdate"/>).
     /// </para>
     /// <para>All state is main-thread only, except what the background tasks write into their own jobs.</para>
     /// </summary>
@@ -164,7 +169,21 @@ namespace BetterMods.Updates
 
             // Written by the background task, read on the main thread after it posts.
             public string InstalledKey;
+            public string InstalledPath;
             public string Error;
+
+            // Main thread. The file is installed either way.
+            public bool Selected;
+            public string SelectionProblem;
+
+            /// <summary>BetterMods only: installed without selecting it (<see cref="SelfInstallStep.InstallOnly"/>).</summary>
+            public bool KeptChoice;
+
+            /// <summary>BetterMods only, from the start of the run: the live disabled mods, or null when unreadable.</summary>
+            public List<string> LiveAtStart;
+
+            /// <summary>BetterMods only: <see cref="SelfUpdate.Choices"/> at the start of the run.</summary>
+            public int ChoicesAtStart;
         }
 
         /// <summary>
@@ -195,6 +214,42 @@ namespace BetterMods.Updates
 
         public static bool IsInstalling => Installing.Count > 0;
 
+        /// <summary>BetterMods' own download. It is well under a megabyte, and worlds are refused meanwhile.</summary>
+        private static readonly TimeSpan SelfDownloadLimit = TimeSpan.FromMinutes(3);
+
+        /// <summary>
+        /// When <see cref="IsInstallingSelf"/> gives up, whatever is stuck. Longer than everything that
+        /// has a limit of its own: the blocklist wait, 20 s per query of up to 50 mods, and
+        /// <see cref="SelfDownloadLimit"/>.
+        /// </summary>
+        private const long SelfInstallLimitMs = 10 * 60 * 1000;
+
+        /// <summary>How often a downloaded BetterMods looks whether it can be installed. Reads no files.</summary>
+        private const int SelfInstallRetryMs = 2000;
+
+        /// <summary>The running install's BetterMods job, or null.</summary>
+        private static InstallJob selfJob;
+        private static long selfJobStarted;
+
+        /// <summary>
+        /// A BetterMods version is being installed. Only a job for BetterMods can bring one in:
+        /// <see cref="VerifyArchive"/> refuses an archive with another mod id. It ends when that job has
+        /// its result, when the run finishes, and in any case after <see cref="SelfInstallLimitMs"/>.
+        /// <para>
+        /// This only decides what the player is told. What keeps a new copy out of a world load is
+        /// <see cref="InstallSelfAsync"/>, so nothing goes wrong when it ends early. Main thread only.
+        /// </para>
+        /// </summary>
+        public static bool IsInstallingSelf
+        {
+            get
+            {
+                InstallJob job = selfJob;
+                return job != null && job.InstalledKey == null && job.Error == null
+                       && Environment.TickCount64 - selfJobStarted < SelfInstallLimitMs;
+            }
+        }
+
         public static int InstallTotal { get; private set; }
 
         public static int InstallFinished => Volatile.Read(ref installFinished);
@@ -203,6 +258,12 @@ namespace BetterMods.Updates
         public static string InstallSummary { get; private set; }
 
         public static bool InstallSummaryIsError { get; private set; }
+
+        /// <summary>
+        /// <see cref="InstallSummary"/> is about a run that installed a BetterMods version. Only says
+        /// what was installed; whether a restart is needed is <see cref="SelfUpdate.Notice"/>'s answer.
+        /// </summary>
+        public static bool InstallSummaryIncludesSelf { get; private set; }
 
         /// <summary>What the running install is, for the status line: "Updating mods" or "Installing dependencies".</summary>
         public static string InstallLabel { get; private set; } = "Updating mods";
@@ -256,6 +317,7 @@ namespace BetterMods.Updates
         public static void Recheck()
         {
             InstallSummary = null;
+            InstallSummaryIncludesSelf = false;
 
             // "Check again" means fresh answers: the version pickers' release lists too.
             ModReleaseCatalog.Clear();
@@ -325,8 +387,8 @@ namespace BetterMods.Updates
         /// <summary>
         /// Every installed mod worth asking about, one per mod id with its newest comparable version.
         /// Leaves out core mods and the bundled <c>game</c>/<c>creative</c>/<c>survival</c> (vanilla
-        /// never offers those either), BetterMods itself, containers whose <c>modinfo.json</c> failed,
-        /// and anything that lives under the game install, which is never ours to change.
+        /// never offers those either), containers whose <c>modinfo.json</c> failed, and anything that
+        /// lives under the game install, which is never ours to change.
         /// </summary>
         private static List<InstalledModSnapshot> Snapshot(out bool reliable)
         {
@@ -345,7 +407,6 @@ namespace BetterMods.Updates
 
                 string modId = InstalledModScanner.ModIdOf(mod);
                 if (string.IsNullOrEmpty(modId) || ModUpdateRules.IsBundledModId(modId)) continue;
-                if (string.Equals(modId, BetterModsModSystem.ModId, StringComparison.OrdinalIgnoreCase)) continue;
                 if (IsUnder(mod.SourcePath, install)) continue;
 
                 if (!versionsById.TryGetValue(modId, out List<string> versions))
@@ -654,8 +715,8 @@ namespace BetterMods.Updates
         /// <summary>
         /// True when the last completed check found <paramref name="modId"/> on the mod DB - the
         /// condition for offering its mod page. False before any check has answered, for mods the
-        /// check never asks about (core mods, the bundled ones, anything under the game install,
-        /// BetterMods itself), and for an id the DB answered "not found" for.
+        /// check never asks about (core mods, the bundled ones, anything under the game install), and
+        /// for an id the DB answered "not found" for.
         /// </summary>
         public static bool IsKnownToModDb(string modId)
         {
@@ -725,6 +786,7 @@ namespace BetterMods.Updates
         {
             InstallSummary = string.IsNullOrWhiteSpace(text) ? null : ModUpdateRules.AsciiLine(text, 300);
             InstallSummaryIsError = isError;
+            InstallSummaryIncludesSelf = false;
             RaiseChangedNextFrame();
         }
 
@@ -758,8 +820,9 @@ namespace BetterMods.Updates
 
         /// <summary>
         /// Installs the offered update for every group in <paramref name="groups"/> that has one, and
-        /// makes <paramref name="viewedProfileId"/> - and only it - use the new versions. Returns how
-        /// many installs were started; 0 when another install is still running or nothing is offered.
+        /// makes <paramref name="viewedProfileId"/> - and only it - use the new versions, except
+        /// BetterMods' own, which every profile shares. Returns how many installs were started; 0 when
+        /// another install is still running or nothing is offered.
         /// <para>
         /// Tier-2 offers (a release tagged only for an older game version) are skipped unless
         /// <paramref name="includeOlderGameVersion"/> - which only the per-mod confirmation passes.
@@ -780,6 +843,7 @@ namespace BetterMods.Updates
                 {
                     InstallSummary = "Not installing updates - profile config unreadable";
                     InstallSummaryIsError = true;
+                    InstallSummaryIncludesSelf = false;
                     RaiseChangedNextFrame();
                     return 0;
                 }
@@ -863,6 +927,7 @@ namespace BetterMods.Updates
                         ModId = j.ModId,
                         Version = j.TargetVersion,
                         InstalledKey = j.InstalledKey,
+                        KeptChoice = j.KeptChoice,
                         Error = j.InstalledKey == null ? j.Error ?? "unexpected error" : null
                     }).ToList();
 
@@ -889,7 +954,8 @@ namespace BetterMods.Updates
         /// name, allowed hosts, archive identity, never overwriting, the old versions kept) and folds
         /// it into the profiles exactly as an update is: <paramref name="viewedProfileId"/> - and only
         /// it - switches to the new version (a profile that has the mod off only remembers it), every
-        /// other profile is pinned to what it had.
+        /// other profile is pinned to what it had. A BetterMods version, newer or older, is shared by
+        /// every profile instead.
         /// <para>
         /// The outcome goes to the status line ("Installed x y" / "Could not install x y: why"), not
         /// to the card's "last update attempt failed" line - this was not an update. False when
@@ -965,10 +1031,25 @@ namespace BetterMods.Updates
         /// <summary>The shared start of an install run. Caller has checked <see cref="IsInstalling"/> and built the jobs.</summary>
         private static void StartJobs(List<InstallJob> jobs, string viewedProfileId, string label, Action<List<InstallJob>> onFinished)
         {
+            // First, as it can throw, and nothing would end a run already marked as running.
+            string modDbUrl = ClientSettings.ModDbUrl;
+            string modsFolder = GamePaths.DataPathMods;
+
+            // BetterMods never waits behind other downloads.
+            jobs = jobs.OrderByDescending(job => SharedModRule.IsShared(job.ModId)).ToList();
+
             foreach (InstallJob job in jobs)
             {
                 Installing.Add(job.ModId);
                 InstallTargets[job.ModId] = job.TargetVersion;
+            }
+
+            selfJob = jobs.FirstOrDefault(job => SharedModRule.IsShared(job.ModId));
+            selfJobStarted = Environment.TickCount64;
+            if (selfJob != null)
+            {
+                selfJob.LiveAtStart = ProfileStore.TryGetLiveDisabledMods(out List<string> live) ? live : null;
+                selfJob.ChoicesAtStart = SelfUpdate.Choices;
             }
 
             InstallTotal = jobs.Count;
@@ -976,16 +1057,34 @@ namespace BetterMods.Updates
             Volatile.Write(ref installFinished, 0);
             InstallSummary = null;
             InstallSummaryIsError = false;
+            InstallSummaryIncludesSelf = false;
 
-            string modDbUrl = ClientSettings.ModDbUrl;
-            string modsFolder = GamePaths.DataPathMods;
             // 1.22 has no ClientSettings.MaxParallelModDownloads; 3 is that setting's default on 1.23.
             int parallel = DefaultParallelDownloads;
 
-            Task.Run(() => RunInstallAsync(jobs, modDbUrl, modsFolder, parallel, viewedProfileId))
-                .ContinueWith(task => Post(() => FinishInstall(jobs, task, onFinished)), TaskScheduler.Default);
+            try
+            {
+                Task.Run(() => RunInstallAsync(jobs, modDbUrl, modsFolder, parallel, viewedProfileId))
+                    .ContinueWith(task => Post(() => FinishInstall(jobs, task, onFinished)), TaskScheduler.Default);
+            }
+            catch (Exception)
+            {
+                EndRun(jobs);
+                throw;
+            }
 
             RaiseChangedNextFrame();
+        }
+
+        /// <summary>Nothing is being installed any more.</summary>
+        private static void EndRun(List<InstallJob> jobs)
+        {
+            selfJob = null;
+            foreach (InstallJob job in jobs)
+            {
+                Installing.Remove(job.ModId);
+                InstallTargets.Remove(job.ModId);
+            }
         }
 
         private static async Task RunInstallAsync(List<InstallJob> jobs, string modDbUrl, string modsFolder, int parallel, string viewedProfileId)
@@ -1043,10 +1142,21 @@ namespace BetterMods.Updates
                 await gate.WaitAsync().ConfigureAwait(false);
                 running.Add(Task.Run(async () =>
                 {
+                    // Given back once: before waiting for a world to end, or else at the end. Only
+                    // ever called from this job, one step after the other.
+                    bool hasSlot = true;
+                    void ReleaseSlot()
+                    {
+                        if (!hasSlot) return;
+
+                        hasSlot = false;
+                        gate.Release();
+                    }
+
                     try
                     {
                         files.TryGetValue(job.ModId, out ModDbEntry entry);
-                        await InstallOneAsync(job, entry, modDbUrl, modsFolder).ConfigureAwait(false);
+                        await InstallOneAsync(job, entry, modDbUrl, modsFolder, viewedProfileId, ReleaseSlot).ConfigureAwait(false);
                     }
                     catch (Exception e)
                     {
@@ -1056,14 +1166,14 @@ namespace BetterMods.Updates
                     }
                     finally
                     {
-                        gate.Release();
+                        ReleaseSlot();
                         MarkFinished();
                     }
 
                     // The file is in place: fold it into the profiles on the very next frame, not at
                     // the end of the whole run - until this lands, the new version is ON in every
-                    // profile that does not disable the mod outright.
-                    if (job.InstalledKey != null)
+                    // profile that does not disable the mod outright. BetterMods is already in them.
+                    if (job.InstalledKey != null && !SharedModRule.IsShared(job.ModId))
                     {
                         string viewed = viewedProfileId;
                         Post(() => Adopt(job, viewed));
@@ -1092,9 +1202,11 @@ namespace BetterMods.Updates
         /// <summary>
         /// One mod: validate what the DB told us, download, verify, move into place. Sets
         /// <see cref="InstallJob.InstalledKey"/> on success and <see cref="InstallJob.Error"/> on
-        /// failure; the temp file never outlives this method.
+        /// failure; the temp file never outlives this method. Calls <paramref name="releaseSlot"/> when
+        /// all that is left is <see cref="InstallSelfAsync"/>, which may have to wait for a world to end.
         /// </summary>
-        private static async Task InstallOneAsync(InstallJob job, ModDbEntry entry, string modDbUrl, string modsFolder)
+        private static async Task InstallOneAsync(
+            InstallJob job, ModDbEntry entry, string modDbUrl, string modsFolder, string viewedProfileId, Action releaseSlot)
         {
             if (entry == null)
             {
@@ -1149,7 +1261,8 @@ namespace BetterMods.Updates
 
             try
             {
-                await ModDbClient.DownloadAsync(uri, temp, CancellationToken.None).ConfigureAwait(false);
+                bool self = SharedModRule.IsShared(job.ModId);
+                await ModDbClient.DownloadAsync(uri, temp, CancellationToken.None, self ? SelfDownloadLimit : null).ConfigureAwait(false);
 
                 string installedKey = VerifyArchive(temp, job.ModId, job.TargetVersion, out reason);
                 if (installedKey == null)
@@ -1158,8 +1271,16 @@ namespace BetterMods.Updates
                     return;
                 }
 
+                if (self)
+                {
+                    releaseSlot();
+                    await InstallSelfAsync(job, installedKey, temp, destination, viewedProfileId).ConfigureAwait(false);
+                    return;
+                }
+
                 // overwrite: false throws if the name was taken while we downloaded.
                 File.Move(temp, destination, overwrite: false);
+                job.InstalledPath = destination;
                 job.InstalledKey = installedKey;
             }
             catch (ModDbException e)
@@ -1180,6 +1301,92 @@ namespace BetterMods.Updates
             }
         }
 
+        /// <summary>
+        /// Moves a downloaded BetterMods into place and, unless that would undo a newer choice, selects
+        /// it. That is one step on the main thread, taken only when it is known that there is no world
+        /// (<see cref="RestartGate.WorldActive"/>); <see cref="SelfInstallRule"/> decides. A world
+        /// starts on the main thread too, so a start sees the old state or the new one, and one that
+        /// was let through reads its mods before anything changes. A failure to move the file is the
+        /// returned task's, and the caller still owns the temp file.
+        /// </summary>
+        private static Task InstallSelfAsync(InstallJob job, string installedKey, string temp, string destination, string viewedProfileId)
+        {
+            TaskCompletionSource done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            long? unreadableSince = null;
+
+            void Move()
+            {
+                // overwrite: false throws if the name was taken while we downloaded or waited.
+                File.Move(temp, destination, overwrite: false);
+                SelfUpdate.NoteChange();
+                job.InstalledPath = destination;
+                job.InstalledKey = installedKey;
+            }
+
+            void InstallOrWait()
+            {
+                try
+                {
+                    bool? worldActive = RestartGate.WorldActive();
+                    List<string> live = ProfileStore.TryGetLiveDisabledMods(out List<string> read) ? read : null;
+
+                    long now = Environment.TickCount64;
+                    if (!SelfInstallRule.IsUnreadable(worldActive, live)) unreadableSince = null;
+                    else unreadableSince ??= now;
+
+                    switch (SelfInstallRule.Next(
+                                worldActive, job.LiveAtStart, live, SelfUpdate.Choices != job.ChoicesAtStart, now - (unreadableSince ?? now)))
+                    {
+                        case SelfInstallStep.Wait:
+                            ScreenManager.EnqueueCallBack(InstallOrWait, SelfInstallRetryMs, "bettermods-self-install");
+                            return;
+
+                        case SelfInstallStep.InstallAndSelect:
+                            Move();
+                            break;
+
+                        case SelfInstallStep.InstallOnly:
+                            if (ProfileStore.InstallSharedUnselected(installedKey, Move))
+                            {
+                                job.KeptChoice = true;
+                                break;
+                            }
+
+                            job.Error = "the game settings could not be changed and saved, so it was not installed - try again";
+                            done.TrySetResult();
+                            return;
+
+                        default:
+                            job.Error = "BetterMods could not tell whether a world is open or which version is selected, so it was not installed - try again";
+                            done.TrySetResult();
+                            return;
+                    }
+                }
+                catch (Exception e)
+                {
+                    done.TrySetException(e);
+                    return;
+                }
+
+                try
+                {
+                    if (job.KeptChoice) KeepChoice(job);
+                    else Adopt(job, viewedProfileId);
+                }
+                catch (Exception e)
+                {
+                    // The file is installed, and the job says that it is not selected.
+                    BetterModsModSystem.Logger?.Error("[BetterMods] Finishing the BetterMods install failed.");
+                    BetterModsModSystem.Logger?.Error(e);
+                }
+
+                done.TrySetResult();
+            }
+
+            ScreenManager.EnqueueMainThreadTask(InstallOrWait);
+            return done.Task;
+        }
+
         private const string TempPrefix = ".bettermods-";
         private const string TempSuffix = ".part";
 
@@ -1188,6 +1395,11 @@ namespace BetterMods.Updates
         /// <c>ModContainer.LoadModInfo</c> does for a zip mod (root entry, <c>JsonConvert</c> into
         /// <see cref="ModInfo"/>). The mod id and version must be the ones requested. Returns the
         /// <c>modid@version</c> key the game will address it by, or null with a reason.
+        /// <para>
+        /// A BetterMods archive must also accept the running game version. Refused here, before
+        /// anything is moved or selected, because the game would load neither version: it keeps the
+        /// newest copy of a mod id and only then checks that copy's dependencies.
+        /// </para>
         /// </summary>
         private static string VerifyArchive(string path, string modId, string version, out string reason)
         {
@@ -1223,6 +1435,21 @@ namespace BetterMods.Updates
                     return null;
                 }
 
+                if (SharedModRule.IsShared(info.ModID))
+                {
+                    List<KeyValuePair<string, string>> dependencies = (info.Dependencies ?? new List<ModDependency>())
+                        .Where(d => d != null)
+                        .Select(d => new KeyValuePair<string, string>(d.ModID, d.Version))
+                        .ToList();
+
+                    string problem = SelfUpdateRules.GameRequirementProblem(dependencies, GameVersionChecked, DependencyRules.Satisfies);
+                    if (problem != null)
+                    {
+                        reason = ModUpdateRules.AsciiLine(problem, 120);
+                        return null;
+                    }
+                }
+
                 return info.ModID + "@" + info.Version;
             }
             catch (InvalidDataException)
@@ -1243,23 +1470,66 @@ namespace BetterMods.Updates
         }
 
         /// <summary>
-        /// Main thread, the frame after a file landed: the profile transaction for that one mod. Runs
+        /// Main thread, the frame after a file landed (for BetterMods, in the same step as the file;
+        /// see <see cref="InstallSelfAsync"/>): the profile transaction for that one mod. Runs
         /// whatever the player is doing, screen open or not, because the file is already installed and
         /// the profiles must not be left treating it as on everywhere.
         /// </summary>
         private static void Adopt(InstallJob job, string viewedProfileId)
         {
-            ProfileStore.AdoptInstalledVersions(viewedProfileId,
-                new[] { new KeyValuePair<List<string>, string>(job.ExistingKeys, job.InstalledKey) },
-                enableInViewed: job.EnableInViewed);
+            bool shared = SharedModRule.IsShared(job.ModId);
+
+            // Installed is a fact about the file; whether it is selected is the live setting's to say.
+            // It is in no mod list until that is reloaded - at the end of this run, or when the mods
+            // screen next opens if this is a world.
+            if (shared) ProfileStore.NoteInstalledShared(job.InstalledKey, job.InstalledPath);
+
+            // Stands unless the adoption below says otherwise, so a throw claims nothing either.
+            job.SelectionProblem = job.InstalledKey + (shared
+                ? " is installed but could not be selected - check the version on its card"
+                : " is installed, but the game settings were not updated - press Apply Profile");
+
+            try
+            {
+                job.Selected = ProfileStore.AdoptInstalledVersions(viewedProfileId,
+                    new[] { new KeyValuePair<List<string>, string>(job.ExistingKeys, job.InstalledKey) },
+                    enableInViewed: job.EnableInViewed, installedPath: job.InstalledPath);
+            }
+            finally
+            {
+                string problem = ProfileStore.TakeWriteProblem();
+                if (job.Selected) job.SelectionProblem = problem;
+
+                // The restart notice may be due now, before the run is over.
+                if (shared) RaiseChangedNextFrame();
+            }
 
             // A profile that has the mod OFF still "switches": its row now shows the new version and
             // switching it on enables that one.
-            ModGrouping.RememberSelection(viewedProfileId, job.ModId, job.InstalledKey);
+            if (job.Selected || !shared) ModGrouping.RememberSelection(viewedProfileId, job.ModId, job.InstalledKey);
+        }
+
+        /// <summary>
+        /// What <see cref="Adopt"/> is for a BetterMods version that must not be selected: it is listed
+        /// and can be picked, and nothing else changes, not even the version remembered while BetterMods
+        /// is off.
+        /// </summary>
+        private static void KeepChoice(InstallJob job)
+        {
+            // First, so a throw below cannot lose it.
+            job.SelectionProblem = job.InstalledKey + " is installed but was not selected, to keep your current BetterMods choice" +
+                                   " - pick it on the BetterMods card to use it";
+
+            ProfileStore.NoteInstalledShared(job.InstalledKey, job.InstalledPath);
+            RaiseChangedNextFrame();
+            ProfileStore.SaveSharedMirror();
         }
 
         private static void FinishInstall(List<InstallJob> jobs, Task task, Action<List<InstallJob>> onFinished)
         {
+            // First, so nothing below can leave the run looking unfinished.
+            EndRun(jobs);
+
             if (task.IsFaulted)
             {
                 BetterModsModSystem.Logger?.Error("[BetterMods] Installing mods failed.");
@@ -1270,12 +1540,10 @@ namespace BetterMods.Updates
             List<InstallJob> failed = new List<InstallJob>();
             foreach (InstallJob job in jobs)
             {
-                Installing.Remove(job.ModId);
-                InstallTargets.Remove(job.ModId);
-
                 if (job.InstalledKey != null)
                 {
                     installed++;
+                    if (SharedModRule.IsShared(job.ModId) && job.Selected) InstallSummaryIncludesSelf = true;
                     continue;
                 }
 
@@ -1343,7 +1611,18 @@ namespace BetterMods.Updates
                 }
             }
 
+            // Leads the summary: an elided line keeps its start, and this is the part to act on.
+            string selectionProblem = jobs.Select(j => j.SelectionProblem).FirstOrDefault(p => p != null);
+            if (selectionProblem != null)
+            {
+                InstallSummary = ModUpdateRules.AsciiLine(selectionProblem + (InstallSummary != null ? ". " + InstallSummary : ""), 300);
+                InstallSummaryIsError = true;
+            }
+
             RaiseChanged();
+
+            // Whichever menu screen is open now. Not before: the run has to be over.
+            RestartGate.CheckSoon();
         }
 
         /// <summary>True once (and then false) when an install finished while the menu list could not be reloaded.</summary>

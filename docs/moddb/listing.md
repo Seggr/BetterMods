@@ -34,7 +34,7 @@ Suggested **tags** (use whichever of these the DB's tag list offers): `Utility`,
 
 **Changelogs** belong to each release in the **Files** tab (one per uploaded zip), not in the
 description. On every release, set the game version tags to the versions it actually supports:
-1.3.x is `1.23.0-pre.1` and later 1.23 builds; the 1.2.2 file is the one for 1.22 (`1.22.0` through `1.22.7`).
+1.3.x is `1.23.0-pre.1` and later 1.23 builds; the 1.2.3 file is the one for 1.22 (`1.22.0` through `1.22.7`).
 
 ## Screenshots
 
@@ -69,7 +69,10 @@ order, so the gallery opens on the hero shot. That is 11 of the 12 slots.
 the listing cards). It is uploaded as a screenshot and counts toward the 12.
 
 **BetterMods has no `modicon.png` yet**, so its own card (shots 01, 07 and the logo) shows the game's
-generic tree-and-gear icon - the same one other icon-less mods get. Making a proper `modicon.png`
+generic tree-and-gear icon - the same one other icon-less mods get. Shots 01, 07 and the logo also
+predate BetterMods updating itself: its card can now show an update button and the version drop-down.
+No current shot shows its shared-state tooltip note, its restart notice, the **Restart the game** and
+**Please wait** popups, or the new error messages. Making a proper `modicon.png`
 (and retaking those three shots afterwards) is recommended; it would also make the logo far more
 recognisable.
 
@@ -84,6 +87,9 @@ so pick the one that matters most; a figure costs about 600 bytes, see the size 
 | In-game dialog | **In game**, the Mod Profiles dialog over a world (bind its key under Settings > Controls first - it has none by default): tabs, cards with switches, the notice line, Apply Profile / Close. | "The in-game Mod Profiles dialog" |
 | Fix dependencies | A card with the yellow **Fix dependencies** button, hovered so the tooltip lists the dependency problems. | "Fix dependencies" |
 | World-start prompt | Starting a singleplayer world with the wrong profile: headline, list of missing mods, and **Cancel / Play with ... / Switch to ...**. | "Worlds remember their profile and mods" |
+| BetterMods restart notice | The Mods screen after updating BetterMods, before restarting: the notice row under the tabs ("BetterMods updated - restart the game to use it. Don't load a world first."). | "Update checking and installing" |
+| Restart popup | The main menu after BetterMods' version changed: the **Restart the game** popup with **Quit game** and **Back**. | "Update checking and installing" |
+| BetterMods' shared state | BetterMods' own card, hovered so the tooltip shows that every profile shares its version and on/off switch. | "Profiles" |
 | Open mod page question | The first-click question: **Cancel / Always trust mods.vintagestory.at / Open**. | "Open mod page and trusted links" |
 | Mod list toolbar (1.3.2 / 1.2.2) | The toolbar between the tabs and the list with a filter typed in (e.g. `lib`): the filter box, the sort button, "K shown, N of M on" and the master checkbox part-ticked. | "Profiles" (the Toolbar bullet) |
 
@@ -109,8 +115,10 @@ Notes for later edits:
 - The editor strips `<script>`, `<style>` blocks, `<link>`, forms, `on*` attributes and most embeds.
   Keep styling inline, as the file does.
 - **Do not add HTML comments** - the site turns them into visible text.
-- The file is **63,995 bytes** at 1.2.2 (LF line endings, most of it inline styling); the hard limit
-  is 65,535 bytes, so only about **1.5 KB** is left. Anything new needs an equal trim elsewhere -
+- The file is **64,207 bytes with LF** and **64,638 bytes with CRLF** line endings (most of it inline
+  styling). The hard limit is 65,535 bytes, so **1328** (LF) / **897** (CRLF) bytes are left. Check BOTH
+  counts after every edit, and keep at least 300 bytes free with CRLF. Image alt texts are short
+  because the captions hold the full description; keep them short. Anything new needs an equal trim elsewhere -
   measure the byte count (not characters) after every edit.
 - If the editor rewrites something on save, edit `description.html` here to match so the next paste
   does not undo it.
@@ -132,6 +140,29 @@ has no upload API).
 7. On the mod page's add-release form, upload the zip, tick the game version from `modinfo.json`'s
    `dependencies.game`, paste the GitHub Release notes as the changelog, and save. The DB reads the
    version from the zip and refuses one it already has.
+
+**Before uploading a build that can update BetterMods itself,** check in the real game, on each game
+version it is for. **None of this has been confirmed in the game yet:**
+
+- updating and rolling back from the Mods screen, the restart notice, and the popup's **Quit game** and
+  **Back**, including choosing the running version again;
+- no new singleplayer world, server, join link, reload or reconnect until a restart, while an open
+  world stays open - and a server redirect, especially on 1.23, where a mistake could crash the game;
+- starting a world during an install, an install that waits for an open world, quitting before it
+  finishes, and changing the choice while it waits;
+- a version mismatch at startup, with both ways out;
+- one-click install followed by a hooked start, also from 1.2.1, 1.2.2 and 1.3.2, and the recovery
+  steps for older hooks;
+- joining a server after a rollback with the newer copy still installed, and the workaround of moving
+  its zip out of `Mods`;
+- a failed profile switch at world start, and the new error messages.
+
+The description covers the required restart and its limits, waiting installs, startup mismatches,
+one-click installs, older-hook recovery, rollback, BetterMods' shared version and on/off state, and
+world checks that ignore BetterMods. It has one line on multiplayer after a rollback; the README has the details. It leaves out error-message details, such as a failed
+profile switch at world start: one chat message, and no changes to the world's profile or recorded
+mods. Mixed results from switching all shown mods are fixes, so they go in the changelog, not the
+description. The new tests do not affect the page.
 
 The release notes are only a change summary, built by `.github/scripts/release-notes.sh` from the
 commit subjects since the previous tag: `feat:` commits under **New**, `fix:` under **Fixed**, other

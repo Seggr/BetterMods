@@ -35,6 +35,7 @@ namespace BetterMods.Gui
         private const string ListKey = "bettermods-modlist";
         private const string ScrollbarKey = "bettermods-scrollbar";
         private const string NoticeKey = "bettermods-notice";
+        private const string SelfNoticeKey = "bettermods-selfnotice";
 
         // The tab strip, the version picker and the rename panel are the same three elements the
         // main-menu screen composes, so both surfaces address them by the one set of keys - and the
@@ -54,7 +55,7 @@ namespace BetterMods.Gui
         /// <summary>Which strip the tab element remembers its scroll position under.</summary>
         private const string TabScrollKey = "ingame";
 
-        private const string DefaultNotice = "Toggles edit the selected profile. Apply Profile takes effect the next time you load a world.";
+        private const string DefaultNotice = "Toggles edit this profile; BetterMods is shared by all. Apply Profile affects the next world.";
 
         private readonly List<ModContainer> installedMods = new List<ModContainer>();
 
@@ -73,6 +74,9 @@ namespace BetterMods.Gui
         /// <summary>What the last "Fix dependencies" did, for the notice line; null when there is nothing to say.</summary>
         private string fixSummary;
         private bool fixSummaryIsError;
+
+        /// <summary>The write problem <see cref="fixSummary"/> is showing, so the next change that works clears it.</summary>
+        private string shownWriteProblem;
 
         /// <summary>The player pressed Add Shortcut since this dialog opened: its outcome owns the notice line.</summary>
         private bool showShortcutResult;
@@ -186,6 +190,7 @@ namespace BetterMods.Gui
             // Opening always lands on the active profile, matching the main-menu screen.
             viewedProfileId = ProfileStore.ActiveProfile?.Id;
             fixSummary = null;
+            shownWriteProblem = null;
             showShortcutResult = false;
 
             // Every open starts with the whole list, in name order.
@@ -306,18 +311,30 @@ namespace BetterMods.Gui
                 if (!toolbarFits) ResetListView();
                 double toolbarShift = toolbarFits ? ModListToolbar.RowShift : 0.0;
 
-                // The list gives the toolbar its height, so the dialog as a whole stays the size it was.
+                // Built before the layout and the composer chain rather than inline in AddCellList,
+                // because both notices below are derived from the groups this call publishes.
+                List<ModCellEntry> cells = BuildCells();
+
+                // BetterMods' own restart notice has a line of its own, so no other message - and no
+                // SetNewText from Apply Profile - can replace it.
+                string selfText = SelfUpdate.Notice(inWorld: true)?.Full;
+                double selfHeight = selfText != null ? ModUpdateUi.SelfNoticeHeight(selfText, listWidth) : 0.0;
+                double extraRows = toolbarShift + (selfText != null ? selfHeight + 4.0 : 0.0);
+
+                // The list gives these rows their height, so the dialog as a whole stays the size it was.
                 double listHeight = Math.Clamp(
-                    (double)capi.Render.FrameHeight / guiScale - 260.0 - toolbarShift,
-                    200.0 - toolbarShift,
-                    520.0 - toolbarShift);
+                    (double)capi.Render.FrameHeight / guiScale - 260.0 - extraRows,
+                    200.0 - extraRows,
+                    520.0 - extraRows);
 
                 ElementBounds tabBounds = ElementBounds.Fixed(0.0, 30.0, listWidth, TabRowHeight);
                 double toolbarY = tabBounds.fixedY + tabBounds.fixedHeight + 4.0 + ModListToolbar.RowGap;
                 ElementBounds insetBounds = CreateListBounds(listWidth, listHeight, out clipBounds, out listBounds)
                     .FixedUnder(tabBounds, 4.0 + toolbarShift);
 
-                ElementBounds noticeBounds = ElementBounds.Fixed(0.0, 0.0, listWidth, 22.0).FixedUnder(insetBounds, 8.0);
+                ElementBounds selfBounds = ElementBounds.Fixed(0.0, 0.0, listWidth, selfHeight).FixedUnder(insetBounds, 8.0);
+                ElementBounds noticeBounds = ElementBounds.Fixed(0.0, 0.0, listWidth, 22.0);
+                noticeBounds = selfText != null ? noticeBounds.FixedUnder(selfBounds, 4.0) : noticeBounds.FixedUnder(insetBounds, 8.0);
                 ElementBounds buttonBounds = ElementBounds.FixedSize(60.0, 30.0).WithFixedPadding(10.0, 2.0).FixedUnder(noticeBounds, 6.0);
 
                 ElementBounds bgBounds = ElementBounds.Fill.WithFixedPadding(GuiStyle.ElementToDialogPadding);
@@ -325,10 +342,6 @@ namespace BetterMods.Gui
 
                 GuiElementProfileTabs tabs = new GuiElementProfileTabs(capi, tabBounds, names, activeIndex, OnTabAction, TabScrollKey);
                 GuiElementVersionMenu versionMenu = new GuiElementVersionMenu(capi, CairoFont.WhiteSmallText());
-
-                // Built before the composer chain rather than inline in AddCellList, because the
-                // notice below is derived from the groups this call publishes.
-                List<ModCellEntry> cells = BuildCells();
 
                 // Built here rather than inline so nothing is constructed when the card is off.
                 GuiElementModCardTooltip tooltip = ModCellLayout.CardLayoutAvailable ? CreateTooltip() : null;
@@ -342,7 +355,7 @@ namespace BetterMods.Gui
                 // at the main-menu screen, the only place updates are installed from. Add Shortcut's
                 // outcome is a direct answer to a click, like the fix summary; the startup hint is the
                 // least important thing there is to say, so it only ever replaces the default line
-                // (BuildCells, just above, refreshed the shortcut state it reads).
+                // (BuildCells, above, refreshed the shortcut state it reads).
                 bool readOnly = ProfileStore.PersistenceSuspended;
                 string shortcut = !showShortcutResult ? null
                     : StartupOffer.LastError != null ? "Add Shortcut failed: " + StartupOffer.LastError
@@ -393,6 +406,9 @@ namespace BetterMods.Gui
                             // The cards' hover tooltip; clipped by its own test against clipBounds,
                             // like vanilla's singleplayer tooltips. See GuiElementModCardTooltip.
                             .AddInteractiveElement(tooltip, GuiElementModCardTooltip.ElementKey)
+                        .EndIf()
+                        .AddIf(selfText != null)
+                            .AddStaticText(selfText ?? "", ModUpdateUi.SelfNoticeFont(), selfBounds, SelfNoticeKey)
                         .EndIf()
                         .AddDynamicText(notice, noticeFont, noticeBounds, NoticeKey)
                         .AddSmallButton("Apply Profile", OnApplyProfile, buttonBounds.FlatCopy().WithAlignment(EnumDialogArea.LeftFixed))
@@ -937,10 +953,15 @@ namespace BetterMods.Gui
                 List<ModVersionGroup> groups = changed.Select(row => GroupFor(row.Item.cell.Mod)).Where(group => group != null).ToList();
                 if (groups.Count != changed.Count) return;
 
-                if (!ModGrouping.SetEnabledMany(profileId, groups, enable, selections)) return;
+                bool applied = ModGrouping.SetEnabledMany(profileId, groups, enable, selections);
+                ShowWriteProblem();
+                if (!applied) return;
 
                 foreach (ModListRow<GuiElementModCell> row in changed)
                 {
+                    // One choice can fail while the rest are saved; only rows whose choice holds move.
+                    if (GroupFor(row.Item.cell.Mod)?.Enabled != enable) continue;
+
                     row.Item.On = enable;
                     row.Item.cell.Enabled = enable;
                 }
@@ -1008,21 +1029,46 @@ namespace BetterMods.Gui
                     return;
                 }
 
+                // Only the profile file changes. ClientSettings and the live ModContainer.Status are
+                // deliberately untouched - nothing is being enabled or disabled right now. BetterMods
+                // itself is shared by every profile, and ProfileStore writes ClientSettings for it now.
+                // The row only moves once the change holds.
+                bool applied = ModGrouping.SetEnabled(ViewedProfileId, group, !cell.On);
+                ShowWriteProblem();
+                if (!applied) return;
+
                 cell.On = !cell.On;
                 cell.cell.Enabled = cell.On;
 
-                // Only the profile file changes. ClientSettings and the live ModContainer.Status are
-                // deliberately untouched - nothing is being enabled or disabled right now.
-                ModGrouping.SetEnabled(ViewedProfileId, group, cell.On);
-
-                // Nothing is rebuilt for a single switch, so the count and the master box follow here.
+                // Nothing is rebuilt for a single switch, so the count and the master box follow here -
+                // except for BetterMods, whose switch decides whether its restart notice is up.
                 RefreshToolbar();
+                if (SharedModRule.IsShared(group.ModId)) RecomposeDeferred();
             }
             catch (Exception e)
             {
                 BetterModsModSystem.Logger?.Error("[BetterMods] Toggling a mod failed.");
                 BetterModsModSystem.Logger?.Error(e);
             }
+        }
+
+        /// <summary>
+        /// Puts what went wrong with the change just made on the notice line, or takes the last such
+        /// line down again. Called after every change made here. The recompose is deferred.
+        /// </summary>
+        private void ShowWriteProblem()
+        {
+            string problem = ProfileStore.TakeWriteProblem();
+            if (problem == null && (shownWriteProblem == null || fixSummary != shownWriteProblem))
+            {
+                shownWriteProblem = null;
+                return;
+            }
+
+            fixSummary = problem;
+            fixSummaryIsError = problem != null;
+            shownWriteProblem = problem;
+            RecomposeDeferred();
         }
 
         /// <summary>
@@ -1054,6 +1100,7 @@ namespace BetterMods.Gui
                         if (!confirmed) return;
 
                         ModGrouping.SetEnabled(profileId, group, false);
+                        ShowWriteProblem();
                         RecomposeDeferred();
                     }).TryOpen();
                 }
@@ -1069,10 +1116,15 @@ namespace BetterMods.Gui
         /// The "you have to restart" line for the rows currently composed, or null. Derived from the
         /// groups <see cref="BuildCells"/> published, so it is recomputed on every rebuild - which is
         /// what puts it on screen the instant a version is picked, since picking one recomposes.
+        /// Never for BetterMods: only its own notice line speaks for it, and it says nothing while the
+        /// live state is unknown.
         /// </summary>
         private string RestartNotice()
         {
-            return LoadedModVersions.Describe(LoadedModVersions.ModIdsNeedingRestart(groupsByModId.Values));
+            List<string> modIds = LoadedModVersions.ModIdsNeedingRestart(groupsByModId.Values);
+            modIds.RemoveAll(SharedModRule.IsShared);
+
+            return LoadedModVersions.Describe(modIds);
         }
 
         /// <summary>
@@ -1101,6 +1153,7 @@ namespace BetterMods.Gui
                 {
                     case VersionRowKind.Installed:
                         ModGrouping.SelectVersion(profileId, group, row.InstalledIndex);
+                        ShowWriteProblem();
                         RecomposeDeferred();
                         return VersionMenuPick.Close;
 
@@ -1137,6 +1190,7 @@ namespace BetterMods.Gui
 
                     ModProfile created = ProfileStore.CreateProfile(null, ViewedProfileId);
                     if (created != null) viewedProfileId = created.Id;
+                    ShowWriteProblem();
                     RecomposeDeferred();
                     return;
                 }
@@ -1180,7 +1234,11 @@ namespace BetterMods.Gui
             // that opened this panel and would otherwise stay hanging over the list.
             (composer.GetElement(VersionMenuKey) as GuiElementVersionMenu)?.CloseMenu();
 
-            panel.OpenFor(tabs, index, profile.Id, profile.Name, RecomposeDeferred);
+            panel.OpenFor(tabs, index, profile.Id, profile.Name, () =>
+            {
+                ShowWriteProblem();
+                RecomposeDeferred();
+            });
         }
 
         private bool OnApplyProfile()
@@ -1188,7 +1246,16 @@ namespace BetterMods.Gui
             try
             {
                 ModProfile profile = ProfileStore.FindProfile(ViewedProfileId);
-                ProfileStore.ApplyProfile(ViewedProfileId);
+                bool applied = ProfileStore.ApplyProfile(ViewedProfileId);
+                string problem = ProfileStore.TakeWriteProblem();
+
+                // Nothing was applied, or not all of it reached the disk. That outranks the rest.
+                if (!applied || problem != null)
+                {
+                    SingleComposer?.GetDynamicText(NoticeKey)?.SetNewText(
+                        (applied ? "Applied. " : "") + (problem ?? "The profile could not be applied (see the log)"));
+                    return true;
+                }
 
                 // A suspended store still applies - ClientSettings is a different file - but the
                 // profile the player is editing is not being kept, and that is the more useful thing
