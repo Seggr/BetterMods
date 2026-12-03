@@ -1,9 +1,10 @@
 name: Release
 
 # Pushing a tag vX.Y.Z builds the mod and publishes bettermods_X.Y.Z.zip as a GitHub Release.
-# The tag must match modinfo.json's version and point at a commit on main (the Vintage Story 1.23
-# build) or on 1.22.x (the Vintage Story 1.22 build). The game version the release is for comes from
-# that commit's modinfo.json.
+# The tag must match modinfo.json's version and point at a commit on main (the Vintage Story 1.22
+# line, 1.2.x) or on 1.23.x (the Vintage Story 1.23 line, 1.3.x). The game version the release is for
+# comes from that commit's modinfo.json, and a release that is not the highest version tag is not
+# marked Latest, so a fix on the older line never displaces the newer line's release.
 # The release notes are a change summary (.github/scripts/release-notes.sh). Uploading to the
 # Vintage Story mod DB stays manual (it has no upload API): see docs/moddb/listing.md.
 
@@ -44,7 +45,7 @@ jobs:
           fi
           # A release branch that does not exist on the remote is skipped, not an error.
           on_branch=""
-          for branch in main 1.22.x; do
+          for branch in main 1.23.x; do
             if git fetch --no-tags origin "+refs/heads/$branch:refs/remotes/origin/$branch" 2>/dev/null \
               && git merge-base --is-ancestor "$GITHUB_SHA" "origin/$branch"; then
               on_branch="$branch"
@@ -52,7 +53,7 @@ jobs:
             fi
           done
           if [ -z "$on_branch" ]; then
-            echo "::error::Tag $GITHUB_REF_NAME points at $GITHUB_SHA, which is not on main or 1.22.x"
+            echo "::error::Tag $GITHUB_REF_NAME points at $GITHUB_SHA, which is not on main or 1.23.x"
             exit 1
           fi
           echo "Tag $GITHUB_REF_NAME = modinfo.json $version, on $on_branch; game dependency $game"
@@ -111,6 +112,13 @@ jobs:
           # A release built for a pre-release or release-candidate game version is a pre-release.
           if [[ "$GAME_VERSION" == *-* ]]; then
             flags+=(--prerelease)
+          fi
+          # Only the highest version tag (across both release lines) becomes the Latest release;
+          # versionsort.suffix sorts x.y.z-rc.N below x.y.z.
+          highest="$(git -c versionsort.suffix=- tag -l 'v[0-9]*' --sort=-v:refname | head -n 1)"
+          if [ "$highest" != "$GITHUB_REF_NAME" ]; then
+            echo "$GITHUB_REF_NAME is not the highest version tag ($highest): not marking it Latest"
+            flags+=(--latest=false)
           fi
           gh release create "$GITHUB_REF_NAME" "$zip" \
             --verify-tag \
