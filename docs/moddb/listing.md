@@ -116,8 +116,8 @@ Notes for later edits:
 - The editor strips `<script>`, `<style>` blocks, `<link>`, forms, `on*` attributes and most embeds.
   Keep styling inline, as the file does.
 - **Do not add HTML comments** - the site turns them into visible text.
-- The file is **64,174 bytes with LF** and **64,605 bytes with CRLF** line endings (most of it inline
-  styling). The hard limit is 65,535 bytes, so **1361** (LF) / **930** (CRLF) bytes are left. Check BOTH
+- The file is **64,172 bytes with LF** and **64,603 bytes with CRLF** line endings (most of it inline
+  styling). The hard limit is 65,535 bytes, so **1363** (LF) / **932** (CRLF) bytes are left. Check BOTH
   counts after every edit, and keep at least 300 bytes free with CRLF. Image alt texts are short
   because the captions hold the full description; keep them short. Anything new needs an equal trim elsewhere -
   measure the byte count (not characters) after every edit.
