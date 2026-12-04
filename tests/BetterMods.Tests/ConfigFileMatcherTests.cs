@@ -371,5 +371,339 @@ namespace BetterMods.Tests
             List<ConfigFileGroup> groups = ConfigFileMatcher.Group(Files("a.json"), new[] { Mod("a", "A") }, null);
             Assert.DoesNotContain(groups, g => g.IsOther);
         }
+
+        // ---------------------------------------------------------------- claimed files (ConfigLib's "file")
+
+        private static ModConfigSource Claim(string modId, string name, params string[] claimedFiles)
+        {
+            return new ModConfigSource { ModId = modId, Name = name, ClaimedFiles = claimedFiles };
+        }
+
+        [Fact]
+        public void Group_ClaimedFile_GoesToItsMod_Undeclared()
+        {
+            List<string> warnings = new List<string>();
+            List<ConfigFileGroup> groups = ConfigFileMatcher.Group(
+                Files("ps-v2-settings.json", "unrelated.json"),
+                new[] { Claim("primitivesurvival", "Primitive Survival", "PS-v2-Settings.json") },
+                warnings);
+
+            Assert.Empty(warnings);
+            Assert.Equal(new[]
+            {
+                "Primitive Survival[primitivesurvival]: ps-v2-settings.json",
+                "Other configs[-]: unrelated.json"
+            }, Shape(groups));
+
+            ConfigFileEntry claimed = groups[0].Files.Single();
+            Assert.Null(claimed.Declaration);
+            Assert.Equal(Dir + "ps-v2-settings.json", claimed.FullPath);
+        }
+
+        [Fact]
+        public void Group_ClaimedFile_BeatsTheNameHeuristic()
+        {
+            List<ConfigFileGroup> groups = ConfigFileMatcher.Group(
+                Files("beta.json"), new[] { Mod("beta", "Beta"), Claim("alpha", "Alpha", "beta.json") }, null);
+            Assert.Equal(new[] { "Alpha[alpha]: beta.json" }, Shape(groups));
+        }
+
+        [Fact]
+        public void Group_AnotherModsDeclaration_BeatsAClaim_WithAWarning()
+        {
+            // The claimer comes first in mod order and still loses: claims rank below every declaration.
+            List<string> warnings = new List<string>();
+            ModConfigSource declarer = Mod("declarer", "Declarer", "shared.json");
+            List<ConfigFileGroup> groups = ConfigFileMatcher.Group(
+                Files("shared.json"), new[] { Claim("claimer", "Claimer", "Shared.json"), declarer }, warnings);
+
+            Assert.Equal(new[] { "Declarer[declarer]: shared.json*" }, Shape(groups));
+            Assert.Same(declarer.Declaration.Configs[0], groups[0].Files[0].Declaration);
+            Assert.Single(warnings);
+            Assert.StartsWith("claimer ", warnings[0]);
+            Assert.Contains("declarer", warnings[0]);
+            Assert.Contains("ConfigLib", warnings[0]);
+            Assert.Contains("ignored", warnings[0]);
+        }
+
+        [Fact]
+        public void Group_SameModDeclaresAndClaims_DeclarationWins_NoWarning()
+        {
+            List<string> warnings = new List<string>();
+            ModConfigSource mod = new ModConfigSource
+            {
+                ModId = "mymod",
+                Name = "My Mod",
+                Declaration = new ConfigDeclarationFile { Configs = new List<ConfigDeclaration> { new ConfigDeclaration { File = "cfg.json" } } },
+                ClaimedFiles = new[] { "CFG.json" }
+            };
+
+            List<ConfigFileGroup> groups = ConfigFileMatcher.Group(Files("cfg.json"), new[] { mod }, warnings);
+
+            Assert.Empty(warnings);
+            Assert.Equal(new[] { "My Mod[mymod]: cfg.json*" }, Shape(groups));
+            Assert.Same(mod.Declaration.Configs[0], groups[0].Files[0].Declaration);
+        }
+
+        [Fact]
+        public void Group_TwoModsClaimTheSameFile_FirstWinsWithAWarning()
+        {
+            List<string> warnings = new List<string>();
+            List<ConfigFileGroup> groups = ConfigFileMatcher.Group(
+                Files("shared.json"),
+                new[] { Claim("first", "First", "shared.json"), Claim("second", "Second", "SHARED.json") },
+                warnings);
+
+            Assert.Equal(new[] { "First[first]: shared.json" }, Shape(groups));
+            Assert.Null(groups[0].Files[0].Declaration);
+            Assert.Single(warnings);
+            Assert.StartsWith("second ", warnings[0]);
+            Assert.Contains("first", warnings[0]);
+            Assert.Contains("ignored", warnings[0]);
+        }
+
+        [Fact]
+        public void Group_SameModClaimingAFileTwice_DoesNotWarn()
+        {
+            List<string> warnings = new List<string>();
+            List<ConfigFileGroup> groups = ConfigFileMatcher.Group(
+                Files("x.json"), new[] { Claim("m", "M", "x.json", "X.json") }, warnings);
+
+            Assert.Empty(warnings);
+            Assert.Equal(new[] { "M[m]: x.json" }, Shape(groups));
+        }
+
+        [Fact]
+        public void Group_ClaimedButMissingFile_ProducesNothing_AndBlankClaimsAreSkipped()
+        {
+            List<string> warnings = new List<string>();
+            Assert.Empty(ConfigFileMatcher.Group(Files(), new[] { Claim("ghostmod", "Ghost", "ghost.json") }, warnings));
+            Assert.Empty(ConfigFileMatcher.Group(Files(), new[] { Claim("m", "M", null, "") }, warnings));
+            Assert.Empty(ConfigFileMatcher.Group(Files(), new[] { new ModConfigSource { ModId = "m", ClaimedFiles = new string[0] } }, warnings));
+            Assert.Empty(warnings);
+
+            List<ConfigFileGroup> groups = ConfigFileMatcher.Group(Files("unrelated.json"), new[] { Claim("m", "M", null, "") }, null);
+            Assert.Equal(new[] { "Other configs[-]: unrelated.json" }, Shape(groups));
+        }
+
+        // ---------------------------------------------------------------- MatchByName: the suffix stage
+
+        [Fact]
+        public void MatchByName_IdPlusConfig()
+        {
+            Assert.Equal("vsroofing", ConfigFileMatcher.MatchByName("VSRoofingConfig.json", new[] { "vsroofing" }));
+            Assert.Equal("vsroofing", ConfigFileMatcher.MatchByName("VSRoofingConfig.json", new[] { "game", "vsroofing", "survival" }));
+        }
+
+        [Theory]
+        [InlineData("primitivesurvival")]
+        [InlineData("primitive_survival")]
+        [InlineData("PrimitiveSurvival")]
+        public void MatchByName_IdPlusDigits_AlsoSeparatorFree(string modId)
+        {
+            Assert.Equal(modId, ConfigFileMatcher.MatchByName("primitivesurvival5.json", new[] { "other", modId }));
+        }
+
+        [Theory]
+        [InlineData("mymod-config.json")]
+        [InlineData("mymod_settings.json")]
+        [InlineData("mymodcfg.json")]
+        [InlineData("mymod12.json")]
+        [InlineData("MyModSettings.JSON")]
+        [InlineData("mymod-CFG.json")]
+        [InlineData("mymod_7.json")]
+        public void MatchByName_IdPlusConfigSuffix(string file)
+        {
+            Assert.Equal("mymod", ConfigFileMatcher.MatchByName(file, new[] { "mymod" }));
+        }
+
+        [Theory]
+        [InlineData("mymodconfigs.json")]
+        [InlineData("mymod5config.json")]
+        [InlineData("mymod12a.json")]
+        [InlineData("mymodoptions.json")]
+        [InlineData("xmymodcfg.json")]
+        public void MatchByName_NotAConfigSuffix_NoMatch(string file)
+        {
+            Assert.Null(ConfigFileMatcher.MatchByName(file, new[] { "mymod" }));
+        }
+
+        [Theory]
+        [InlineData("mymodconfigs.json")]
+        [InlineData("mymod5config.json")]
+        [InlineData("mymod-.json")]
+        [InlineData("mymod.json")]
+        public void MatchBySuffix_NoMatch(string file)
+        {
+            Assert.Null(ConfigFileMatcher.MatchBySuffix(file, new[] { "mymod" }));
+        }
+
+        [Fact]
+        public void MatchByName_TrailingSeparatorOnly_IsTheSeparatorFreeStage_NotTheSuffixStage()
+        {
+            // "mymod-" is no config suffix (MatchBySuffix_NoMatch), but MatchByName's earlier
+            // separator-free stage already squashes it to "mymod".
+            Assert.Equal("mymod", ConfigFileMatcher.MatchByName("mymod-.json", new[] { "mymod" }));
+        }
+
+        [Theory]
+        [InlineData("mod", "mod1")]
+        [InlineData("mod1", "mod")]
+        public void MatchByName_SuffixStage_LongestIdWins(string first, string second)
+        {
+            Assert.Equal("mod1", ConfigFileMatcher.MatchByName("mod12.json", new[] { first, second }));
+            Assert.Equal("mod1", ConfigFileMatcher.MatchBySuffix("mod12.json", new[] { first, second }));
+        }
+
+        [Fact]
+        public void MatchByName_SuffixStage_TieInSeparatorFreeLength_IsNull()
+        {
+            Assert.Null(ConfigFileMatcher.MatchByName("abcconfig.json", new[] { "a-bc", "abc" }));
+            Assert.Null(ConfigFileMatcher.MatchBySuffix("abcconfig.json", new[] { "a-bc", "abc" }));
+            Assert.Null(ConfigFileMatcher.MatchBySuffix("abcconfig.json", new[] { "abc", "a-bc" }));
+        }
+
+        [Fact]
+        public void MatchBySuffix_DuplicateIdsAreNotAmbiguous_AndKeepTheIdsCasing()
+        {
+            Assert.Equal("MyMod", ConfigFileMatcher.MatchBySuffix("mymodconfig.json", new[] { "MyMod", "mymod" }));
+        }
+
+        [Fact]
+        public void MatchBySuffix_NullsAndEmpties()
+        {
+            Assert.Null(ConfigFileMatcher.MatchBySuffix("mymodcfg.json", null));
+            Assert.Null(ConfigFileMatcher.MatchBySuffix(null, new[] { "mymod" }));
+            Assert.Null(ConfigFileMatcher.MatchBySuffix("", new[] { "mymod" }));
+            Assert.Null(ConfigFileMatcher.MatchBySuffix(".json", new[] { "mymod" }));
+            Assert.Null(ConfigFileMatcher.MatchBySuffix("cfg.json", new[] { null, "", "-_" }));
+            Assert.Equal("mymod", ConfigFileMatcher.MatchBySuffix("mymodcfg.json", new[] { null, "", "-", "mymod" }));
+        }
+
+        [Fact]
+        public void MatchByName_EarlierStagesComeFirst()
+        {
+            // Prefix stage: betteruix. At the suffix stage betteruix and better-uix would tie (both
+            // 9 characters separator-free) and match nothing.
+            string[] ids = { "better-uix", "betteruix" };
+            Assert.Equal("betteruix", ConfigFileMatcher.MatchByName("betteruix-config.json", ids));
+            Assert.Null(ConfigFileMatcher.MatchBySuffix("betteruix-config.json", ids));
+
+            // Exact beats suffix: "mymodcfg" is an id of its own.
+            Assert.Equal("mymodcfg", ConfigFileMatcher.MatchByName("mymodcfg.json", new[] { "mymod", "mymodcfg" }));
+
+            // Separator-free beats suffix.
+            Assert.Equal("my-mod-cfg", ConfigFileMatcher.MatchByName("mymodcfg.json", new[] { "mymod", "my-mod-cfg" }));
+        }
+
+        [Fact]
+        public void MatchByName_AmbiguousEarlierStage_DoesNotFallThroughToSuffix()
+        {
+            // "a.b5" ties a-b5 / a_b5 at the separator-free stage; the suffix stage would give "ab".
+            Assert.Equal("ab", ConfigFileMatcher.MatchBySuffix("a.b5.json", new[] { "a-b5", "a_b5", "ab" }));
+            Assert.Null(ConfigFileMatcher.MatchByName("a.b5.json", new[] { "a-b5", "a_b5", "ab" }));
+        }
+
+        [Fact]
+        public void Group_SuffixMatchedFiles_JoinTheModsGroup()
+        {
+            List<string> warnings = new List<string>();
+            List<ConfigFileGroup> groups = ConfigFileMatcher.Group(
+                Files("VSRoofingConfig.json", "primitivesurvival5.json", "mymodconfigs.json"),
+                new[] { Mod("vsroofing", "VS Roofing"), Mod("primitive_survival", "Primitive Survival"), Mod("mymod", "My Mod") },
+                warnings);
+
+            Assert.Empty(warnings);
+            Assert.Equal(new[]
+            {
+                "Primitive Survival[primitive_survival]: primitivesurvival5.json",
+                "VS Roofing[vsroofing]: VSRoofingConfig.json",
+                "Other configs[-]: mymodconfigs.json"
+            }, Shape(groups));
+        }
+
+        // ---------------------------------------------------------------- IsIdWithConfigSuffix
+
+        [Theory]
+        [InlineData("mymod-config", "mymod")]
+        [InlineData("MyMod_Settings", "mymod")]
+        [InlineData("mymodCFG", "mymod")]
+        [InlineData("mymod12", "mymod")]
+        [InlineData("mymod-7", "mymod")]
+        [InlineData("mymod_0", "mymod")]
+        [InlineData("my-modconfig", "my-mod")]
+        public void IsIdWithConfigSuffix_True(string text, string id)
+        {
+            Assert.True(ConfigFileMatcher.IsIdWithConfigSuffix(text, id));
+        }
+
+        [Theory]
+        [InlineData("mymod", "mymod")]
+        [InlineData("mymod-", "mymod")]
+        [InlineData("mymod_", "mymod")]
+        [InlineData("mymod--config", "mymod")]
+        [InlineData("mymod-_cfg", "mymod")]
+        [InlineData("mymod.config", "mymod")]
+        [InlineData("mymod config", "mymod")]
+        [InlineData("mymodconfigs", "mymod")]
+        [InlineData("mymod5config", "mymod")]
+        [InlineData("mymod12a", "mymod")]
+        [InlineData("mymod-1-2", "mymod")]
+        [InlineData("mymod٥", "mymod")]   // a non-ASCII digit
+        [InlineData("xmymodcfg", "mymod")]
+        [InlineData("mymocfg", "mymod")]
+        [InlineData(null, "mymod")]
+        [InlineData("", "mymod")]
+        [InlineData("mymodcfg", null)]
+        [InlineData("mymodcfg", "")]
+        public void IsIdWithConfigSuffix_False(string text, string id)
+        {
+            Assert.False(ConfigFileMatcher.IsIdWithConfigSuffix(text, id));
+        }
+
+        // ---------------------------------------------------------------- DescribeUnmatched
+
+        [Fact]
+        public void DescribeUnmatched_NullOrNoOtherGroup_IsNull()
+        {
+            Assert.Null(ConfigFileMatcher.DescribeUnmatched(null));
+            Assert.Null(ConfigFileMatcher.DescribeUnmatched(new List<ConfigFileGroup>()));
+            Assert.Null(ConfigFileMatcher.DescribeUnmatched(ConfigFileMatcher.Group(Files("a.json"), new[] { Mod("a", "A") }, null)));
+        }
+
+        [Fact]
+        public void DescribeUnmatched_OneFile()
+        {
+            List<ConfigFileGroup> groups = ConfigFileMatcher.Group(Files("a.json", "stray.json"), new[] { Mod("a", "A") }, null);
+            Assert.Equal("1 config file matched no mod: stray.json", ConfigFileMatcher.DescribeUnmatched(groups));
+        }
+
+        [Fact]
+        public void DescribeUnmatched_SeveralFiles_InGroupOrder()
+        {
+            List<ConfigFileGroup> groups = ConfigFileMatcher.Group(
+                Files("zz.json", "a.json", "Mid.json", "bb.json"), new[] { Mod("a", "A") }, null);
+            Assert.Equal("3 config files matched no mod: bb.json, Mid.json, zz.json", ConfigFileMatcher.DescribeUnmatched(groups));
+        }
+
+        [Fact]
+        public void DescribeUnmatched_ToleratesNullsAndBlankNames()
+        {
+            List<ConfigFileGroup> groups = new List<ConfigFileGroup>
+            {
+                null,
+                new ConfigFileGroup { ModId = "a", Title = "A", Files = new List<ConfigFileEntry> { new ConfigFileEntry { FileName = "a.json" } } },
+                new ConfigFileGroup { ModId = null, Title = ConfigFileMatcher.OtherGroupTitle, Files = null },
+                new ConfigFileGroup
+                {
+                    ModId = null,
+                    Title = ConfigFileMatcher.OtherGroupTitle,
+                    Files = new List<ConfigFileEntry> { null, new ConfigFileEntry { FileName = "" }, new ConfigFileEntry { FileName = "x.json" } }
+                }
+            };
+
+            Assert.Equal("1 config file matched no mod: x.json", ConfigFileMatcher.DescribeUnmatched(groups));
+            Assert.Null(ConfigFileMatcher.DescribeUnmatched(groups.Take(3)));
+        }
     }
 }

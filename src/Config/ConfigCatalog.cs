@@ -65,6 +65,7 @@ namespace BetterMods.Config
                 List<ModConfigSource> sources = Sources(installedMods, warnings);
                 List<ConfigFileGroup> groups = ConfigFileMatcher.Group(files, sources, warnings);
                 LogAll(warnings);
+                LogDebug(ConfigFileMatcher.DescribeUnmatched(groups));
                 return new ConfigCatalog(directory, groups);
             }
             catch (Exception e)
@@ -113,11 +114,13 @@ namespace BetterMods.Config
             foreach (string modId in order)
             {
                 ModContainer mod = chosen[modId];
+                ConfigDeclarationFile declaration = ReadDeclaration(mod, modId, warnings, out string configLibFile);
                 result.Add(new ModConfigSource
                 {
                     ModId = modId,
                     Name = mod.Info?.Name,
-                    Declaration = ReadDeclaration(mod, modId, warnings)
+                    Declaration = declaration,
+                    ClaimedFiles = configLibFile == null ? null : new[] { configLibFile }
                 });
             }
 
@@ -126,10 +129,14 @@ namespace BetterMods.Config
 
         /// <summary>
         /// The parsed declaration a zip or folder mod ships, or null (none, unreadable, malformed -
-        /// the last two with a warning). <c>.dll</c> and <c>.cs</c> mods have no mod root to ship one in.
+        /// the last two with a warning), and in the same pass the file its ConfigLib
+        /// <c>configlib-patches.json</c> names (<paramref name="configLibFile"/>, null for none).
+        /// <c>.dll</c> and <c>.cs</c> mods have no mod root to ship either in.
         /// </summary>
-        public static ConfigDeclarationFile ReadDeclaration(ModContainer mod, string modId, ICollection<string> warnings)
+        public static ConfigDeclarationFile ReadDeclaration(ModContainer mod, string modId, ICollection<string> warnings, out string configLibFile)
         {
+            configLibFile = null;
+
             try
             {
                 if (mod == null || string.IsNullOrEmpty(mod.SourcePath)) return null;
@@ -142,8 +149,14 @@ namespace BetterMods.Config
                     default: return null;
                 }
 
-                string text = ModDeclarationReader.ReadText(mod.SourcePath, isZip, modId, out string foundAt, warnings);
-                return text == null ? null : ConfigDeclarationParser.Parse(text, foundAt, warnings);
+                ModDeclarationTexts texts = ModDeclarationReader.ReadAll(mod.SourcePath, isZip, modId, warnings);
+
+                if (texts.ConfigLibText != null)
+                {
+                    configLibFile = ModDeclarationReader.ParseConfigLibFileName(texts.ConfigLibText, texts.ConfigLibFoundAt, warnings);
+                }
+
+                return texts.DeclarationText == null ? null : ConfigDeclarationParser.Parse(texts.DeclarationText, texts.DeclarationFoundAt, warnings);
             }
             catch (Exception e)
             {
@@ -230,6 +243,13 @@ namespace BetterMods.Config
         {
             if (line == null) return;
             BetterModsModSystem.Logger?.Warning(("[BetterMods] Config editor: " + line).Replace("{", "{{").Replace("}", "}}"));
+        }
+
+        /// <summary>Like <see cref="Log"/>, at debug level (diagnostics, not a problem). Null is nothing.</summary>
+        private static void LogDebug(string line)
+        {
+            if (line == null) return;
+            BetterModsModSystem.Logger?.Debug(("[BetterMods] Config editor: " + line).Replace("{", "{{").Replace("}", "}}"));
         }
     }
 }

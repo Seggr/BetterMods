@@ -15,6 +15,13 @@ namespace BetterMods.Config
 
         /// <summary>Null when the mod ships no (readable) declaration.</summary>
         public ConfigDeclarationFile Declaration { get; init; }
+
+        /// <summary>
+        /// <c>ModConfig</c> file names the mod owns without describing them - today the
+        /// <c>"file"</c> of its ConfigLib <c>configlib-patches.json</c>. Owned like a declared file,
+        /// but edited as undeclared (no <see cref="ConfigDeclaration"/>). Null or empty for none.
+        /// </summary>
+        public IReadOnlyList<string> ClaimedFiles { get; init; }
     }
 
     /// <summary>One config file in <c>ModConfig</c>, with the declaration that describes it (if any).</summary>
@@ -46,13 +53,18 @@ namespace BetterMods.Config
     /// <para>
     /// A declaration's <c>"file"</c> is authoritative: the declaring mod owns that file, whatever it
     /// is called (if two mods declare the same file, the first in the given mod order keeps it, with
-    /// a warning). Every other file goes through a name heuristic: its name without <c>.json</c>,
+    /// a warning). A <see cref="ModConfigSource.ClaimedFiles"/> name (ConfigLib's <c>"file"</c>) is
+    /// owned the same way, below every declaration, and edited as undeclared. Every other file goes
+    /// through a name heuristic: its name without <c>.json</c>,
     /// compared case-insensitively with each mod id, and failing that compared again with
     /// separators (<c>- _ . space</c>) removed from both, and failing that by prefix: the name
     /// starts with a mod id followed by <c>-</c> or <c>_</c> and more text
-    /// (<c>betteruix-vanilla.json</c>), the longest such id winning. More than one mod matching at
-    /// the same stage (for the prefix stage: more than one of the longest length) is ambiguous and
-    /// matches none, without falling through to a later stage. Unmatched files go to "Other configs".
+    /// (<c>betteruix-vanilla.json</c>), the longest such id winning, and failing that by suffix
+    /// (<see cref="MatchBySuffix"/>): the mod id followed by digits or by <c>config</c>,
+    /// <c>settings</c> or <c>cfg</c> (<c>VSRoofingConfig.json</c>, <c>primitivesurvival5.json</c>).
+    /// More than one mod matching at the same stage (for the prefix and suffix stages: more than one
+    /// of the longest length) is ambiguous and matches none, without falling through to a later
+    /// stage. Unmatched files go to "Other configs".
     /// </para>
     /// <para>
     /// Groups come sorted by title, "Other configs" last; files within a group by name. A declared
@@ -93,6 +105,30 @@ namespace BetterMods.Config
                     }
 
                     declared[declaration.File] = (mod, declaration);
+                }
+            }
+
+            // Claimed files (ConfigLib's "file") rank below every bettermods-config.json declaration:
+            // they are added only after all declarations, so a declaration always keeps its file.
+            foreach (ModConfigSource mod in modList)
+            {
+                if (mod.ClaimedFiles == null) continue;
+
+                foreach (string file in mod.ClaimedFiles)
+                {
+                    if (string.IsNullOrEmpty(file)) continue;
+
+                    if (declared.TryGetValue(file, out var owner))
+                    {
+                        if (!string.Equals(owner.Mod.ModId, mod.ModId, StringComparison.OrdinalIgnoreCase))
+                        {
+                            warnings?.Add(mod.ModId + " names " + file + " in its ConfigLib patches, which " + owner.Mod.ModId + " already claims; ignored");
+                        }
+
+                        continue;
+                    }
+
+                    declared[file] = (mod, null);
                 }
             }
 
@@ -154,8 +190,9 @@ namespace BetterMods.Config
         /// <summary>
         /// The mod id a config file name points at by the heuristic, or null for no match or an
         /// ambiguous one. Exact (case-insensitive) beats separator-free, which beats
-        /// <see cref="MatchByPrefix"/>. A later stage is tried only when the earlier ones match
-        /// nothing at all: an ambiguous stage stops the search with null.
+        /// <see cref="MatchByPrefix"/>, which beats <see cref="MatchBySuffix"/>. A later stage is
+        /// tried only when the earlier ones match nothing at all: an ambiguous stage stops the search
+        /// with null.
         /// </summary>
         public static string MatchByName(string fileName, IEnumerable<string> modIds)
         {
@@ -177,7 +214,11 @@ namespace BetterMods.Config
             if (loose.Count == 1) return loose[0];
             if (loose.Count > 1) return null;
 
-            return MatchByPrefix(fileName, ids);
+            string prefix = PrefixMatch(stem, ids, out bool prefixTied);
+            if (prefixTied) return null;
+            if (prefix != null) return prefix;
+
+            return MatchBySuffix(fileName, ids);
         }
 
         /// <summary>
@@ -195,9 +236,110 @@ namespace BetterMods.Config
             string stem = Stem(fileName);
             if (stem.Length == 0) return null;
 
+            string best = PrefixMatch(stem, DistinctIds(modIds), out bool tied);
+            return tied ? null : best;
+        }
+
+        /// <summary>
+        /// The last, weakest stage: the mod id a config file name is that id plus a config-ish
+        /// suffix, or null. The name without <c>.json</c> must be (case-insensitively) the mod id,
+        /// optionally one <c>-</c> or <c>_</c>, then either one or more digits or one of
+        /// <c>config</c>, <c>settings</c>, <c>cfg</c> - and nothing after it
+        /// (<see cref="IsIdWithConfigSuffix"/>). Like the earlier stages the id is also tried
+        /// separator-free against the separator-free name (<c>primitive_survival</c> fits
+        /// <c>primitivesurvival5.json</c>). When several ids fit, the longest separator-free id wins;
+        /// a tie in that length is ambiguous and matches none. This stage alone -
+        /// <see cref="MatchByName"/> tries it last.
+        /// </summary>
+        public static string MatchBySuffix(string fileName, IEnumerable<string> modIds)
+        {
+            if (modIds == null) return null;
+
+            string stem = Stem(fileName);
+            if (stem.Length == 0) return null;
+
+            string squashedStem = StripSeparators(stem);
+
             string best = null;
+            int bestLength = 0;
             bool tied = false;
             foreach (string id in DistinctIds(modIds))
+            {
+                string squashedId = StripSeparators(id);
+                if (squashedId.Length == 0) continue;
+                if (!IsIdWithConfigSuffix(stem, id) && !IsIdWithConfigSuffix(squashedStem, squashedId)) continue;
+
+                if (best == null || squashedId.Length > bestLength)
+                {
+                    best = id;
+                    bestLength = squashedId.Length;
+                    tied = false;
+                }
+                else if (squashedId.Length == bestLength)
+                {
+                    tied = true;
+                }
+            }
+
+            return tied ? null : best;
+        }
+
+        /// <summary>
+        /// True when <paramref name="text"/> is <paramref name="id"/> (case-insensitive), then
+        /// optionally one <c>-</c> or <c>_</c>, then a non-empty run of ASCII digits or exactly
+        /// <c>config</c>, <c>settings</c> or <c>cfg</c> (case-insensitive), and nothing else.
+        /// </summary>
+        public static bool IsIdWithConfigSuffix(string text, string id)
+        {
+            if (string.IsNullOrEmpty(text) || string.IsNullOrEmpty(id)) return false;
+            if (!text.StartsWith(id, StringComparison.OrdinalIgnoreCase)) return false;
+
+            string rest = text.Substring(id.Length);
+            if (rest.Length > 0 && (rest[0] == '-' || rest[0] == '_')) rest = rest.Substring(1);
+            if (rest.Length == 0) return false;
+
+            if (rest.All(c => c >= '0' && c <= '9')) return true;
+
+            foreach (string word in ConfigSuffixWords)
+            {
+                if (string.Equals(rest, word, StringComparison.OrdinalIgnoreCase)) return true;
+            }
+
+            return false;
+        }
+
+        /// <summary>The words <see cref="MatchBySuffix"/> accepts after a mod id.</summary>
+        public static readonly IReadOnlyList<string> ConfigSuffixWords = new[] { "config", "settings", "cfg" };
+
+        /// <summary>
+        /// One line naming the files in the "Other configs" group(s) - the ones no mod owns - for a
+        /// debug log, or null when every file matched a mod.
+        /// </summary>
+        public static string DescribeUnmatched(IEnumerable<ConfigFileGroup> groups)
+        {
+            if (groups == null) return null;
+
+            List<string> names = groups
+                .Where(g => g != null && g.IsOther && g.Files != null)
+                .SelectMany(g => g.Files)
+                .Select(f => f?.FileName)
+                .Where(n => !string.IsNullOrEmpty(n))
+                .ToList();
+
+            if (names.Count == 0) return null;
+
+            return names.Count + (names.Count == 1 ? " config file" : " config files") + " matched no mod: " + string.Join(", ", names);
+        }
+
+        /// <summary>
+        /// The prefix stage over a stem: the longest id followed by <c>-</c> or <c>_</c> and more
+        /// text, with <paramref name="tied"/> set when another id of that length fits too.
+        /// </summary>
+        private static string PrefixMatch(string stem, IEnumerable<string> ids, out bool tied)
+        {
+            string best = null;
+            tied = false;
+            foreach (string id in ids)
             {
                 // id, separator, then at least one more character
                 if (stem.Length < id.Length + 2) continue;
@@ -216,7 +358,7 @@ namespace BetterMods.Config
                 }
             }
 
-            return tied ? null : best;
+            return best;
         }
 
         /// <summary>The text without <c>-</c>, <c>_</c>, <c>.</c> and spaces.</summary>
