@@ -1,7 +1,7 @@
 <p style="font-size: 1.15em; line-height: 1.6; margin: 0 0 14px 0;"><strong>Mod profiles for Vintage Story's mod manager + custom "Playstyles".</strong> Keep named sets of enabled and disabled mods, switch between them with one click, pick which version of a mod each profile uses - installed or straight from the mod DB - and browse, install and update mods from the mod DB - all inside the game's own Mods screen.</p>
 <div style="display: flex; flex-wrap: wrap; gap: 10px; margin: 14px 0 18px 0;">
 <div style="flex: 1 1 180px; padding: 10px 14px; border: 1px solid #d7cfbf; border-radius: 10px; background: #faf7f0;"><strong>Client-side only</strong><br /><span style="font-size: 0.9em; color: #7a6f5f;">Works on any server</span></div>
-<div style="flex: 1 1 180px; padding: 10px 14px; border: 1px solid #d7cfbf; border-radius: 10px; background: #faf7f0;"><strong>Vintage Story 1.22 &middot; BetterMods 1.2.x</strong><br /><span style="font-size: 0.9em; color: #7a6f5f;">On the 1.23 prerelease? Use the 1.3.x builds</span></div>
+<div style="flex: 1 1 180px; padding: 10px 14px; border: 1px solid #d7cfbf; border-radius: 10px; background: #faf7f0;"><strong>Vintage Story 1.23.0-pre.1+ &middot; BetterMods 1.3.x</strong><br /><span style="font-size: 0.9em; color: #7a6f5f;">On 1.22? Use the 1.2.x builds</span></div>
 <div style="flex: 1 1 180px; padding: 10px 14px; border: 1px solid #d7cfbf; border-radius: 10px; background: #faf7f0;"><strong>Main menu: Mods</strong><br /><span style="font-size: 0.9em; color: #7a6f5f;">Profile tabs above the list</span></div>
 <div style="flex: 1 1 180px; padding: 10px 14px; border: 1px solid #d7cfbf; border-radius: 10px; background: #faf7f0;"><strong>In game: Mod Profiles</strong><br /><span style="font-size: 0.9em; color: #7a6f5f;">bind a key in Settings &gt; Controls</span></div>
 </div>
@@ -211,7 +211,7 @@ fi</pre></li>
 <ul>
 <li style="margin: 4px 0;"><strong>White</strong> versions are installed; the <strong>tick</strong> marks the one the viewed profile uses.</li>
 <li style="margin: 4px 0;"><strong>Greyed out with a download symbol</strong>: not installed. Click it to download that release and switch the viewed profile to it, the same way <strong>Update to ...</strong> does. Nothing is deleted - the version you had stays installed and in the list, so switching back is one click.</li>
-<li style="margin: 4px 0;"><strong>(1.22.6)</strong> after a version: that release is tagged for a different game version than yours. It still installs, but asks you first.</li>
+<li style="margin: 4px 0;"><strong>(1.22)</strong> after a version: that release is tagged for a different game version than yours. It still installs, but asks you first.</li>
 <li style="margin: 4px 0;"><strong>Show all N versions</strong>: long lists show your installed versions and the newest 10; click it for the rest.</li>
 <li style="margin: 4px 0;">Mods with one installed version get the drop-down too.</li>
 </ul>
@@ -228,9 +228,9 @@ fi</pre></li>
 </div>
 <ul>
 <li style="margin: 6px 0;"><strong>When:</strong> once per session in the background, the first time you open the Mods screen or the in-game dialog; again on <strong>Reload Mods</strong> or the status button. Never on a timer.</li>
-<li style="margin: 6px 0;"><strong>Exact game version only:</strong> an update is offered only for a newer release tagged for the exact version you run (e.g. 1.22.7). Never stable onto pre-release.</li>
-<li style="margin: 6px 0;"><strong>Older game version:</strong> with nothing for your version, BetterMods also looks at the newest stable version before it (e.g. 1.22.6). Those show a yellow <strong>Update to x.y.z (1.22.6)</strong>, <strong>ask you first</strong>, and are <strong>not included in Update all</strong>.</li>
-<li style="margin: 6px 0;"><strong>Honest wording:</strong> many mods are not tagged for every game version, so the status says "No newer releases for 1.22.7", never "up to date".</li>
+<li style="margin: 6px 0;"><strong>Exact game version only:</strong> an update is offered only for a newer release tagged for the exact version you run (e.g. 1.23.0-pre.1). Never stable onto pre-release.</li>
+<li style="margin: 6px 0;"><strong>Older game version:</strong> with nothing for your version, BetterMods also looks at the newest stable version before it (e.g. 1.22.7). Those show a yellow <strong>Update to x.y.z (1.22)</strong>, <strong>ask you first</strong>, and are <strong>not included in Update all</strong>.</li>
+<li style="margin: 6px 0;"><strong>Honest wording:</strong> few mods are tagged for a preview build yet, so the status says "No newer releases for 1.23.0-pre.1", never "up to date".</li>
 <li style="margin: 6px 0;">Not checked: core mods, mods whose modinfo failed to load, and anything inside the game folder.</li>
 </ul>
 <div style="margin: 4px 0 14px; padding: 8px; border: 1px solid #d7cfbf; border-radius: 10px; text-align: center;"><img style="max-width: 100%; border-radius: 6px;" src="https://raw.githubusercontent.com/Seggr/BetterMods/main/docs/moddb/screenshots/08-tooltip-update.png" alt="Update tooltip" />
