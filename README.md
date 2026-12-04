@@ -2,8 +2,9 @@
 
 # Lets be clear: this is a filthy Hack of a mod
 
-> **This is the `main` branch: the Vintage Story 1.22 build of BetterMods (1.2.4).** The Vintage Story 1.23
-> build lives on [`1.23.x`](https://github.com/Seggr/BetterMods/tree/1.23.x).
+> **This is the `main` branch: the build for the stable Vintage Story, 1.22 (BetterMods 1.2.x).** Other game
+> versions each have a `<major>.<minor>.x` branch - for the 1.23 prerelease, see
+> [`1.23.x`](https://github.com/Seggr/BetterMods/tree/1.23.x) (BetterMods 1.3.x).
 
 This mod introduces features I believe should be stock in the game, and I hope the developers look at this and say "oh yes, he is correct; this is how it should be" and then implement everything it does. They don't even need to say thank you, I'll know ;3
 

@@ -14,7 +14,7 @@ Shown on listing cards and link previews, not on the page itself. Pick one:
 | 3 | `Save sets of enabled mods as profiles; switch in one click from the menu or in game. Client-side.` | 97 |
 | 4 | `Switch mod profiles in one click, filter and toggle mods in bulk, and update them from the mod DB.` | 98 |
 
-Recommendation: **4** once the mod list toolbar ships (1.3.2 for 1.23, 1.2.2 for 1.22) - it is **1** plus the toolbar (filter, switch all) - or
+Recommendation: **4** (the mod list toolbar shipped in 1.2.2 and 1.3.2) - it is **1** plus the toolbar (filter, switch all) - or
 **3** if the listing should lead with what it does for the player.
 
 ## Fields
@@ -34,7 +34,8 @@ Suggested **tags** (use whichever of these the DB's tag list offers): `Utility`,
 
 **Changelogs** belong to each release in the **Files** tab (one per uploaded zip), not in the
 description. On every release, set the game version tags to the versions it actually supports:
-1.3.x is `1.23.0-pre.1` and later 1.23 builds; the 1.2.3 file is the one for 1.22 (`1.22.0` through `1.22.7`).
+each file is for the game version its branch builds against. The 1.2.x files (from `main`) are for 1.22 (`1.22.0`
+through `1.22.7`); the 1.3.x files (from the `1.23.x` branch) are for `1.23.0-pre.1` and later 1.23 builds.
 
 ## Screenshots
 
@@ -115,8 +116,8 @@ Notes for later edits:
 - The editor strips `<script>`, `<style>` blocks, `<link>`, forms, `on*` attributes and most embeds.
   Keep styling inline, as the file does.
 - **Do not add HTML comments** - the site turns them into visible text.
-- The file is **64,207 bytes with LF** and **64,638 bytes with CRLF** line endings (most of it inline
-  styling). The hard limit is 65,535 bytes, so **1328** (LF) / **897** (CRLF) bytes are left. Check BOTH
+- The file is **64,174 bytes with LF** and **64,605 bytes with CRLF** line endings (most of it inline
+  styling). The hard limit is 65,535 bytes, so **1361** (LF) / **930** (CRLF) bytes are left. Check BOTH
   counts after every edit, and keep at least 300 bytes free with CRLF. Image alt texts are short
   because the captions hold the full description; keep them short. Anything new needs an equal trim elsewhere -
   measure the byte count (not characters) after every edit.
@@ -130,12 +131,14 @@ The GitHub Release is built by `.github/workflows/release.yml`; the mod DB uploa
 has no upload API).
 
 1. Bump `"version"` in `modinfo.json` (and `dependencies.game` if the target game version changed).
-2. Commit it on `main` (the 1.22 build) or `1.23.x` (the 1.23 build).
+2. Commit it on `main` (the build for the stable game version) or on the matching `<major>.<minor>.x`
+   branch (the build for another game version, e.g. `1.23.x`).
 3. Tag that commit `vX.Y.Z`, matching the new version exactly: `git tag vX.Y.Z`.
-4. Push that branch, then the tag: `git push origin main` (or `1.23.x`), `git push origin vX.Y.Z`.
+4. Push that branch, then the tag: `git push origin main` (or the version branch, e.g. `1.23.x`),
+   `git push origin vX.Y.Z`.
 5. Wait for the **Release** workflow to finish. It refuses a tag that does not match `modinfo.json`
-   or is not on `main` or `1.23.x`, and it marks the release as a pre-release when the game version has a
-   suffix such as `-pre.1`.
+   or is not on `main` or a `<major>.<minor>.x` branch, and it marks the release as a pre-release when the
+   game version has a suffix such as `-pre.1`.
 6. Download `bettermods_X.Y.Z.zip` from the new GitHub Release.
 7. On the mod page's add-release form, upload the zip, tick the game version from `modinfo.json`'s
    `dependencies.game`, paste the GitHub Release notes as the changelog, and save. The DB reads the
