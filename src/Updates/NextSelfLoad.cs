@@ -105,6 +105,9 @@ namespace BetterMods.Updates
         private static bool WouldLoad(ModInfo info)
         {
             if (ModUpdateService.IsReleaseBlocked(info.ModID, info.Version)) return false;
+            // Always true on 1.22 (no side filter at load); a game version that turns off a copy
+            // whose side excludes the client makes this a real test.
+            if (!InstalledModScanner.LoadsClientSide(info)) return false;
 
             // BetterMods declares only a "game" dependency. If that ever changes, this has to check the
             // new ones too: the game would not load a copy whose other dependencies are not met.
