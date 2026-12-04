@@ -14,9 +14,11 @@ Shown on listing cards and link previews, not on the page itself. Pick one:
 | 3 | `Save sets of enabled mods as profiles; switch in one click from the menu or in game. Client-side.` | 97 |
 | 4 | `Switch mod profiles in one click, filter and toggle mods in bulk, and update them from the mod DB.` | 98 |
 | 5 | `Switch and share mod profiles in one click; importing one downloads its exact mod versions.` | 91 |
+| 6 | `Switch mod profiles in one click, browse and install mods from the mod DB, and update them.` | 91 |
 
 Recommendation: **4** (the mod list toolbar shipped in 1.2.2 and 1.3.2) - it is **1** plus the toolbar (filter, switch all) - or
-**3** if the listing should lead with what it does for the player. **5** leads with profile sharing (Export / Import profile).
+**3** if the listing should lead with what it does for the player. **5** leads with profile sharing (Export / Import profile),
+**6** with the in-game mod DB browser (Browse mods online, shipped in 1.2.4).
 
 ## Fields
 
@@ -50,22 +52,30 @@ fill the gallery at the top of the page, and the logo has to be one of the uploa
 **Keep these files at these paths on `main`** - renaming or deleting one breaks its image on the
 mod page.
 
-| File | In `description.html` | Caption / what it shows |
+All 13 shots are figures in `description.html`; the "Where" column names the section each sits in.
+
+| File | Where in `description.html` | Caption / what it shows |
 |---|---|---|
 | `logo-480x320.png` | - (select as **logo**) | Profile tabs (Testing / Playing / +) above four mod cards, two with update buttons. Downscaled from the hero screenshot to exactly 480x320. |
-| `01-mods-screen.png` | figure 1 | Main-menu Mods screen: profile tabs above the mod list, mod cards with update buttons, the update status with Update all, and Apply Profile. |
-| `02-rename-panel.png` | figure 2 | Right-clicking a tab opens the rename panel under it: name field, Delete, Enter saves, Esc cancels. |
-| `03-version-dropdown.png` | figure 3 | Two installed versions of one mod: the version drop-down open under the version label, the one in use ticked. |
-| `04-update-and-retracted.png` | figure 4 | Yellow update markers with Update to buttons: updates for an older game version show (1.22), an exact-version update does not, and a retracted release shows (Retracted). Two crops of one screenshot stacked (the two cards between them left out). |
-| `05-tooltip.png` | figure 5 | Card tooltip: name, mod id, version and side on one line; authors; description; then dependencies, an update for an older game version and the retraction reason. |
-| `06-world-list-tooltip.png` | figure 6 | Singleplayer world list: hovering a world shows, at the bottom of its tooltip, the BetterMods profile it is bound to and the mods it last loaded with. |
-| `07-add-shortcut.png` | figure 7 | BetterMods' own card with the Add Shortcut button, greyed out once the shortcut exists. |
-| `08-tooltip-update.png` | figure 8 | Tooltip of a mod with an update tagged for the exact game version: the green Update available line. |
-| `09-saved-playstyles.png` | figure 9 | Create New World with Save and Delete playstyle, and a saved custom playstyle. |
-| `10-version-dropdown-moddb.png` | figure 10 | Version drop-down of a mod on the mod DB: the version in use ticked, another installed version in white, every other release greyed out with a download symbol and its game version, then Show all. |
+| `01-mods-screen.png` | top, under the badges (hero) | Main-menu Mods screen: profile tabs above the mod list, mod cards with update buttons, the update status with Update all, and Apply Profile. |
+| `02-rename-panel.png` | Profiles, first | Right-clicking a tab opens the rename panel under it: name field, Delete, Enter saves, Esc cancels. |
+| `03-version-dropdown.png` | Mod cards, versions and the restart notice | Two installed versions of one mod: the version drop-down open under the version label, the one in use ticked. |
+| `04-update-and-retracted.png` | Update checking and installing, first | Yellow update markers with Update to buttons: updates for an older game version show (1.22), an exact-version update does not, and a retracted release shows (Retracted). Two crops of one screenshot stacked (the two cards between them left out). |
+| `05-tooltip.png` | Mod cards, versions and the restart notice, first | Card tooltip: name, mod id, version and side on one line; authors; description; then dependencies, an update for an older game version and the retraction reason. |
+| `06-world-list-tooltip.png` | Worlds remember their profile and mods | Singleplayer world list: hovering a world shows, at the bottom of its tooltip, the BetterMods profile it is bound to and the mods it last loaded with. |
+| `07-add-shortcut.png` | Load at startup | BetterMods' own card with the Add Shortcut button, greyed out once the shortcut exists. |
+| `08-tooltip-update.png` | Update checking and installing | Tooltip of a mod with an update tagged for the exact game version: the green Update available line. |
+| `09-saved-playstyles.png` | Saved playstyles | Create New World with Save and Delete playstyle, and a saved custom playstyle. |
+| `10-version-dropdown-moddb.png` | Mod cards, versions and the restart notice | Version drop-down of a mod on the mod DB: the version in use ticked, another installed version in white, every other release greyed out with a download symbol and its game version, then Show all. |
+| `11-mod-list-toolbar.png` | Profiles, before the Toolbar bullet | The toolbar between the tabs and the list: Filter mods box, Sort: Name, the "16 of 21 on" count and the master checkbox, part-ticked because some mods are off. (Taken on a 1.23 build: the status line reads "No newer releases for 1.23.0-pre.1".) |
+| `11-moddb-browser-list.png` | Browse mods online, under the intro | Browse mods online: search box, sort and the side, type, tags, show and game version filters, then each mod's logo, name, author, summary and downloads, a page at a time. |
+| `12-moddb-browser-detail.png` | Browse mods online, before "Click a mod" | A mod's page in the browser: author, downloads, follows and Engage In Mod Drama, the Contents list beside the description and its pictures, the version drop-down with Install, and Open mod page. |
 
-**Upload order:** `logo-480x320.png` first (then select it as the logo), then `01` to `10` in file
-order, so the gallery opens on the hero shot. That is 11 of the 12 slots.
+**Upload order** - 14 files, 12 slots, so two shots stay page-only: `logo-480x320.png` first (then
+select it as the logo), then `01`, `03`, `04`, `05`, `06`, `07`, `09`, `10`, `11-mod-list-toolbar.png`,
+`11-moddb-browser-list.png` and `12-moddb-browser-detail.png`, so the gallery opens on the hero shot.
+That fills all 12. Leave out `02-rename-panel.png` and `08-tooltip-update.png` - small details that
+still show as figures on the page.
 
 **Logo.** The DB wants **480x480** or **480x320**; `logo-480x320.png` is the 480x320 one (it matches
 the listing cards). It is uploaded as a screenshot and counts toward the 12.
@@ -74,15 +84,18 @@ the listing cards). It is uploaded as a screenshot and counts toward the 12.
 generic tree-and-gear icon - the same one other icon-less mods get. Shots 01, 07 and the logo also
 predate BetterMods updating itself: its card can now show an update button and the version drop-down.
 No current shot shows its shared-state tooltip note, its restart notice, the **Restart the game** and
-**Please wait** popups, or the new error messages. Making a proper `modicon.png`
+**Please wait** popups, or the new error messages. Shot 01 also predates **Browse mods online**: its
+"Installed mods" line now ends in that button, and vanilla's bottom-left Browse Online Mods button is
+gone (Export / Import profile sit there). Making a proper `modicon.png`
 (and retaking those three shots afterwards) is recommended; it would also make the logo far more
 recognisable.
 
 ### Optional - add later
 
-Not captured yet. When one exists, commit it as `11-...png` to `docs/moddb/screenshots/`,
-push it, and add a figure for it in the section named (only one slot is left,
-so pick the one that matters most; a figure costs about 600 bytes, see the size note below):
+Not captured yet. When one exists, commit it as `13-...png` to `docs/moddb/screenshots/`,
+push it, and add a figure for it in the section named (copy an existing figure; one costs about
+550 bytes, see the size note below). The gallery is full, so a new shot only goes there in place of
+another:
 
 | Shot | What to capture | Section in `description.html` |
 |---|---|---|
@@ -93,7 +106,6 @@ so pick the one that matters most; a figure costs about 600 bytes, see the size 
 | Restart popup | The main menu after BetterMods' version changed: the **Restart the game** popup with **Quit game** and **Back**. | "Update checking and installing" |
 | BetterMods' shared state | BetterMods' own card, hovered so the tooltip shows that every profile shares its version and on/off switch. | "Profiles" |
 | Open mod page question | The first-click question: **Cancel / Always trust mods.vintagestory.at / Open**. | "Open mod page and trusted links" |
-| Mod list toolbar (1.3.2 / 1.2.2) | The toolbar between the tabs and the list with a filter typed in (e.g. `lib`): the filter box, the sort button, "K shown, N of M on" and the master checkbox part-ticked. | "Profiles" (the Toolbar bullet) |
 | Export / Import profile | The Import profile plan: "Create the profile ...?" with the Download from the Mod DB list, Already installed, and Off in the new profile. Or the Export / Import buttons bottom left of the Mods screen. | "Profiles" (the Export / Import bullet) |
 
 Take them at a GUI scale where text is easy to read, then crop to the feature with a little room
@@ -118,11 +130,17 @@ Notes for later edits:
 - The editor strips `<script>`, `<style>` blocks, `<link>`, forms, `on*` attributes and most embeds.
   Keep styling inline, as the file does.
 - **Do not add HTML comments** - the site turns them into visible text.
-- The file is **64,651 bytes with LF** and **65,084 bytes with CRLF** line endings (most of it inline
-  styling). The hard limit is 65,535 bytes, so **884** (LF) / **451** (CRLF) bytes are left. Check BOTH
+- The file is **64,292 bytes with LF** and **64,708 bytes with CRLF** line endings (most of it inline
+  styling). The hard limit is 65,535 bytes, so **1,243** (LF) / **827** (CRLF) bytes are left. Check BOTH
   counts after every edit, and keep at least 300 bytes free with CRLF. Image alt texts are short
   because the captions hold the full description; keep them short. Anything new needs an equal trim elsewhere -
   measure the byte count (not characters) after every edit.
+- Keep the lean markup that made room for the figures. A figure's box centres the picture
+  (`text-align: center`) and the image is inline with only `max-width` and `border-radius`; the
+  caption needs no margin or alignment of its own. Inline `<code>` of 20 characters or fewer leaves
+  out `overflow-wrap: anywhere;` (it only matters for a span too long for one line); keep it on longer
+  ones. Write styles as `name: value;` with the spaces - the editor re-serialises them that way, so
+  squeezing the spaces out saves nothing once saved.
 - If the editor rewrites something on save, edit `description.html` here to match so the next paste
   does not undo it.
 - Images are loaded from `raw.githubusercontent.com` on `main`; keep the files there.
@@ -173,6 +191,15 @@ world checks that ignore BetterMods. It has one line on multiplayer after a roll
 profile switch at world start: one chat message, and no changes to the world's profile or recorded
 mods. Mixed results from switching all shown mods are fixes, so they go in the changelog, not the
 description. The new tests do not affect the page.
+
+**Browse mods online** (1.2.4) has one Features line and its own spoiler (list, detail, install, the
+in-game queue), with a figure each for the list and a mod's page; the README has the details (every sort and filter, the profile picker, the queue
+button). Network use now names every request, browser lists, logos and pictures included, and says
+pictures also load from GitHub (`github.com` attachments, `*.githubusercontent.com`). To make room,
+the in-game dialog's menu-vs-game table became two bullets and repeated "BetterMods shares one
+version" lines were cut. The browser's in-game comment code is not wired to any screen in 1.2.5, so
+the page does not mention it; it also leaves out the browser's "Not installed" filter choice, which
+in 1.2.5 shows every mod.
 
 The release notes are only a change summary, built by `.github/scripts/release-notes.sh` from the
 commit subjects since the previous tag: `feat:` commits under **New**, `fix:` under **Fixed**, other

@@ -30,7 +30,7 @@ vanilla until a world loads. Nothing on your system is changed globally. See
 
 Mod **profiles** for Vintage Story's mod manager + custom "Playstyles". Keep named sets of enabled and disabled mods,
 switch between them with one click, pick which version of a mod each profile uses - installed or
-straight from the mod DB - and update your mods from the mod DB - all inside the game's own Mods screen.
+straight from the mod DB - and browse, install and update mods from the mod DB - all inside the game's own Mods screen.
 
 ![Main-menu Mods screen: profile tabs above the mod list, mod cards with update buttons, the update status with Update all, and Apply Profile](docs/moddb/screenshots/01-mods-screen.png)
 
@@ -62,6 +62,7 @@ straight from the mod DB - and update your mods from the mod DB - all inside the
     - [Several versions of one mod](#several-versions-of-one-mod)
     - [Update checking](#update-checking)
     - [Updating or rolling back BetterMods](#updating-or-rolling-back-bettermods)
+    - [Browse mods online](#browse-mods-online)
     - [Open mod page and trusted links](#open-mod-page-and-trusted-links)
     - [Fix dependencies](#fix-dependencies)
     - [Core-mod protection](#core-mod-protection)
@@ -314,6 +315,8 @@ alike, sits one toolbar row:
   - It never touches BetterMods itself, the game's core mods or blocked mods.
   - Enabling uses the version each card already has selected, so it never needs a restart.
 
+![The toolbar between the tabs and the list: Filter mods box, Sort: Name, the "16 of 21 on" count and the master checkbox, part-ticked because some mods are off](docs/moddb/screenshots/11-mod-list-toolbar.png)
+
 ### Sharing profiles: Export and Import
 
 Send a friend your exact mod list, and they get the same mods at the same versions in one go.
@@ -368,6 +371,8 @@ game restart is needed, except in the version case under
 | Export profile (file + clipboard) | yes | yes |
 | Import profile | yes | no - it downloads; use the main menu |
 | Open mod page | yes | yes |
+| Browse mods online | yes | yes |
+| Install from the mod browser | yes | queued for the main menu |
 | Add Shortcut | yes | yes |
 | Prompt when starting a world with the wrong profile | yes | - |
 
@@ -517,6 +522,41 @@ server can load no BetterMods at all. The game keeps only the newest copy, then 
 turned off. Restarting doesn't help, and singleplayer isn't affected. The same load order applies to
 other mods. This comes from the game's code and hasn't been tested on a real server. A suggested
 workaround, also untested: with the game closed, move the newer zip out of your `Mods` folder.
+
+### Browse mods online
+
+The mod DB inside the game. BetterMods replaces vanilla's **Browse Online Mods** button (which
+opened the website in your browser) with **Browse mods online**, on the "Installed mods" heading
+line of the Mods screen. The in-game dialog has the same button.
+
+![Browse mods online: search box, sort and the side, type, tags, show and game version filters, then each mod's logo, name, author, summary and downloads, a page at a time](docs/moddb/screenshots/11-moddb-browser-list.png)
+
+- **The list** shows every mod on the mod DB with its logo, name, author, summary and download
+  count; **[installed]** marks the ones you have.
+  - **Search** matches names, authors, summaries, mod ids and tags (every word must match).
+  - **Sort:** Trending (the default, as on the website), Downloads, Follows, Updated, Comments or
+    Name.
+  - **Filters:** side, type, tags (any of those picked), **Installed only** or **Has update only**,
+    and **Compatible only** - mods with a release for your game version. **Clear filters** resets
+    them all.
+  - The list is loaded once per session; **Refresh** loads it again.
+- **Click a mod** for its page: author, downloads and follows, and the description with its
+  pictures, plus a **Contents** list of its headings to jump to. Click the author's name (here or in
+  the list) to list only their mods. **Open mod page** or **Engage In Mod Drama** opens the mod's
+  page in your browser - that is where its comments are - with the same trust question as the
+  cards. Other links keep the game's normal confirmation.
+
+  ![A mod's page in the browser: author, downloads, follows and Engage In Mod Drama, the Contents list beside the description and its pictures, the version drop-down with Install, and Open mod page](docs/moddb/screenshots/12-moddb-browser-detail.png)
+- **Install:** choose a version from the drop-down. The newest release for your game version (or the
+  closest one) is preselected; the others show the game version they are for, or "untested", and
+  installing one of those asks first. With more than one profile, BetterMods asks which profile
+  switches the mod on (**Add to current** picks the one you are viewing); every other profile keeps
+  what it has. Downloads get the same checks as updates.
+- **In game,** nothing can be installed while a world is open, so **Install** queues the mod. Back on
+  the main menu, the Mods screen shows **Install N queued**: it lists them, asks, and installs them
+  into the viewed profile. The queue lasts until you quit the game.
+- Pictures load only from the mod DB and from GitHub; a picture hosted anywhere else shows as a link
+  instead (see [Network use](#network-use)).
 
 ### Open mod page and trusted links
 
@@ -702,17 +742,21 @@ and it works on any server.
 
 ## Network use
 
-BetterMods contacts only the mod DB configured in the game (by default `https://mods.vintagestory.at`)
-and its download server:
+BetterMods contacts the mod DB configured in the game (by default `https://mods.vintagestory.at`)
+and its download server (`moddbcdn.vintagestory.at`) - and, only for pictures in
+[Browse mods online](#browse-mods-online), GitHub:
 
 | When | What is sent / fetched |
 |---|---|
 | First time per session you open the Mods screen or the in-game dialog; Reload Mods; the status button | The update check: your game version and the ids and versions of your installed mods (core mods excluded), plus the DB's list of game versions. |
 | You click **Open mod page** | One lookup of that mod's page address (cached for the session). |
 | You first open a mod's version drop-down (mods found on the mod DB only) | One request for that mod's list of releases (cached for the session). |
-| You click **Update**, **Update all** or **Fix dependencies**, or a not-installed version in the drop-down | Downloads of the releases you chose. |
+| You open **Browse mods online** | The mod DB's list of mods (once per session, again on **Refresh**). With **Compatible only**, the DB's list of game versions and the list narrowed to yours. |
+| The browser shows a mod, or you open one | Its logo (from the mod DB's download server); for an opened mod, its details and description, and the pictures in it. Pictures load only from the mod DB and from GitHub (`*.githubusercontent.com`, and `github.com` attachment links; no `.svg` from GitHub). A picture anywhere else is shown as a link instead. |
+| You click **Update**, **Update all**, **Fix dependencies**, a not-installed version in the drop-down, **Install** in the browser, or **Import profile** | Downloads of the releases you chose. If Import profile cannot install a mod at its exact version, one lookup per such mod for its newest release. |
 
-Nothing else: no telemetry, no other sites. Opening a mod page hands the address to your browser.
+Nothing else: no telemetry, no other sites. Opening a mod page or a link hands the address to your
+browser.
 
 ## Safety and fallbacks
 
@@ -766,7 +810,8 @@ to its log, and the game starts normally.
 - **In game, Apply Profile waits for the next world load** - mods cannot be unloaded from a running
   world.
 - **Changing the version of a mod already used this session needs a game restart.**
-- **Downloads only from the main menu** - the in-game dialog reports updates but cannot install them.
+- **Downloads only from the main menu** - the in-game dialog reports updates but cannot install them,
+  and the in-game mod browser queues its installs for the main menu.
 - **Mods added while the game is running** appear only after **Reload Mods**, as in vanilla.
 - **New mods start switched on in every profile.** A profile records what is *off*, so a mod you
   drop into the Mods folder by hand is on everywhere until you switch it off, and a profile that had
