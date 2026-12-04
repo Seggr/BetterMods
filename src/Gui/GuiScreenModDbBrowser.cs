@@ -306,8 +306,8 @@ namespace BetterMods.Gui
                 pendingScrollbars.Clear();
 
                 double guiScale = GuiScale();
-                double windowWidth = manager.GamePlatform.WindowSize.Width;
-                double windowHeight = manager.GamePlatform.WindowSize.Height;
+                double windowWidth = manager.GamePlatform.FramebufferSize.Width;
+                double windowHeight = manager.GamePlatform.FramebufferSize.Height;
 
                 double availPx = MenuLayout.AvailableWidthPx(this, windowWidth);
                 double maxWidth = Math.Max(320.0, availPx / guiScale - 2.0 * GuiStyle.ElementToDialogPadding);
