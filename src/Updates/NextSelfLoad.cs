@@ -17,22 +17,25 @@ namespace BetterMods.Updates
     /// list misses a file added since it was built. It only says which copy; whether that needs a
     /// restart is for <see cref="LoadedModVersions.NeedsRestart(string, bool, string)"/>.
     /// <para>
-    /// The game's rules, the same on 1.22.0 and 1.22.7 (<c>SystemModHandler.SinglePlayerStart</c> and
-    /// <c>ModLoader</c>): every folder and <c>.zip</c> directly in a mod path, by file name
-    /// (<c>CollectMods</c>); <c>DisableMods</c>' exact match; of what is left, the newest
+    /// The game's rules, read from the 1.23.0 decompile (<c>SystemModHandler.cs:158-207</c> and
+    /// <c>ModLoader</c>): every <c>.zip</c>, and every folder with a file named exactly
+    /// <c>modinfo.json</c>, directly in a mod path, except names starting with a dot, by file name
+    /// (<c>CollectMods</c>, <c>ModLoader.cs:305-328</c>; <c>ModContainer.GetSourceType</c>,
+    /// <c>:79-90</c>); <c>DisableMods</c>' exact match; of what is left, the newest
     /// (<c>CheckDuplicateModIDMods</c>, by <c>ModInfo</c>'s own order). Only then is that one copy
-    /// tested for its <c>game</c> dependency and the blocklist, and if it fails, no copy loads.
+    /// tested for its <c>game</c> dependency, the blocklist and its side (<c>ModLoader.cs:148-207</c>),
+    /// and if it fails, no copy loads.
     /// </para>
     /// <para>
     /// Not covered: loose <c>.dll</c> and <c>.cs</c> files, dependencies other than <c>game</c>, and a
     /// server's own mod folder and mod rules.
     /// </para>
     /// <para>
-    /// <b>For a server the order is different</b> (1.22.7 <c>SystemModHandler.cs:58-59,132</c>): the
+    /// <b>For a server the order is different</b> (1.23 <c>SystemModHandler.cs:58-59,150</c>): the
     /// duplicates are sorted out BEFORE <c>ClientSettings.DisabledMods</c> is applied, and only the
     /// newest copy of all goes on to <c>LoadMods</c>. So if that copy is disabled, as after a
     /// rollback, no copy loads. A server only reports mods with a server side
-    /// (<c>ServerMain.cs:4764-4765</c>), so it never changes this for BetterMods.
+    /// (1.23 <c>ServerMain.cs:4916</c>), so it never changes this for BetterMods.
     /// </para>
     /// <para>Main thread only. Files that have not changed are not opened again.</para>
     /// </summary>
@@ -147,8 +150,8 @@ namespace BetterMods.Updates
             foreach (FileSystemInfo item in ModEntries())
             {
                 bool folder = item is DirectoryInfo;
-                FileInfo source = folder ? new FileInfo(Path.Combine(item.FullName, ModInfoFile)) : (FileInfo)item;
-                if (!source.Exists) continue;
+                FileInfo source = folder ? ModInfoIn((DirectoryInfo)item) : (FileInfo)item;
+                if (source == null || !source.Exists) continue;
 
                 cache.TryGetValue(item.FullName, out Entry entry);
                 if (entry == null || !entry.IsCurrent(source))
@@ -168,6 +171,15 @@ namespace BetterMods.Updates
             return copies;
         }
 
+        /// <summary>
+        /// Null when the folder is not a mod. The name has to match exactly, as in the game, even where
+        /// the file system ignores case.
+        /// </summary>
+        private static FileInfo ModInfoIn(DirectoryInfo folder)
+        {
+            return folder.EnumerateFiles(ModInfoFile).FirstOrDefault(file => string.Equals(file.Name, ModInfoFile, StringComparison.Ordinal));
+        }
+
         /// <summary><c>ModLoader</c>'s constructor and <c>CollectMods</c>. A folder that cannot be listed is the caller's problem.</summary>
         private static IEnumerable<FileSystemInfo> ModEntries()
         {
@@ -180,6 +192,7 @@ namespace BetterMods.Updates
                 .Select(group => group.First())
                 .Where(dir => dir.Exists)
                 .SelectMany(dir => dir.GetFileSystemInfos())
+                .Where(item => !item.Name.StartsWith('.'))
                 .Where(item => item is DirectoryInfo || string.Equals(Path.GetExtension(item.Name), ".zip", StringComparison.OrdinalIgnoreCase))
                 .OrderBy(item => item.Name, StringComparer.OrdinalIgnoreCase);
         }
