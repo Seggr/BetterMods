@@ -27,7 +27,7 @@
 </ol>
 <h2 style="margin: 28px 0 10px 0; padding-bottom: 4px; border-bottom: 1px solid #e4dccb; color: #3a342c;">Features</h2>
 <ul style="line-height: 1.6; padding-left: 22px; margin: 8px 0;">
-<li style="margin: 6px 0;"><strong>Profiles as tabs</strong> - one per profile; <strong>+</strong> copies the one you are viewing, right-click to rename or delete. <strong>Apply Profile</strong> writes the game's own settings.</li>
+<li style="margin: 6px 0;"><strong>Profiles as tabs</strong> - one per profile, kept per game version; <strong>+</strong> copies the one you are viewing, right-click to rename or delete. <strong>Apply Profile</strong> writes the game's own settings.</li>
 <li style="margin: 6px 0;"><strong>One card per mod</strong> - several installed versions share a card with a version drop-down; each profile can use a different version (BetterMods shares one).</li>
 <li style="margin: 6px 0;"><strong>Filter, sort, switch all</strong> - a toolbar above the list filters by name or mod id, sorts, and turns every shown mod on or off in one click.</li>
 <li style="margin: 6px 0;"><strong>Share profiles</strong> - export to a file or the clipboard; importing downloads the exact mod versions.</li>
@@ -157,15 +157,16 @@ fi</pre></li>
 <div style="font-size: 0.85em; color: #7a6f5f; margin-top: 6px; text-align: center;">Right-clicking a tab opens the rename panel under it: name field, Delete, Enter saves, Esc cancels</div>
 </div>
 <ul>
-<li style="margin: 6px 0;"><strong>Tabs:</strong> left-click to view and edit a profile. <strong>+</strong> creates "Profile N" as a copy of the one you are viewing. Right-click to rename (Enter saves, Esc cancels) or delete (second click confirms). The last profile cannot be deleted.</li>
+<li style="margin: 6px 0;"><strong>Tabs:</strong> left-click to view and edit a profile. <strong>+</strong> creates "Profile N" as a copy of the one you are viewing. Right-click to rename (Enter saves, Esc cancels) or delete (second click confirms). The last profile for your game version cannot be deleted.</li>
 <li style="margin: 6px 0;"><strong>Viewed vs active:</strong> the selected tab is the one your clicks edit; the active profile is the one the game loads. The Mods screen always opens on the active one.</li>
 <li style="margin: 6px 0;"><strong>Toggling a mod</strong> edits the viewed profile only, except BetterMods. On the main menu, if that is also the active profile, the change goes straight to the game like vanilla; otherwise it waits for <strong>Apply Profile</strong>.</li>
 <li style="margin: 6px 0;"><strong>Apply Profile</strong> makes the viewed profile active: it writes the game's own settings, so the game boots with that set every launch, with or without BetterMods. Deleting the active profile applies the first remaining one.</li>
-<li style="margin: 6px 0;"><strong>Toolbar</strong> (between the tabs and the list, menu and in game): a <strong>filter</strong> box (name or mod id), a <strong>sort</strong> button (Name / Enabled first / Updates first - display only, never saved), the count ("N of M on", with "K shown" while filtering) and a <strong>master checkbox</strong>. One click switches every shown mod in the viewed profile on or off, no confirmation - filter "lib" and untick it to turn off just those. It never touches BetterMods, core mods or blocked mods, and enabling keeps each card's selected version, so no restart.</li>
+<li style="margin: 6px 0;"><strong>Toolbar</strong> (between the tabs and the list, menu and in game): a <strong>filter</strong> box (name or mod id), a <strong>sort</strong> button (display only, never saved), an "N of M on" count and a <strong>master checkbox</strong>. One click switches every shown mod in the viewed profile on or off, no confirmation - filter "lib" and untick it to turn off just those. It never touches BetterMods, core mods or blocked mods, and enabling keeps each card's selected version, so no restart.</li>
 <li style="margin: 6px 0;"><strong>Export / Import profile</strong> (bottom left): Export saves the viewed profile's enabled mods and versions to ProfileExports and the clipboard (in game too). Import (main menu) makes a new profile from either, downloads those exact versions, and offers the newest release for any that fail.</li>
+<li style="margin: 6px 0;"><strong>Per game version</strong> (1.22, 1.23): tabs show only your version's profiles; older ones get yours on first load. Import's <strong>From another game version</strong>, or a file exported on one, makes a copy for yours (the original stays) and offers releases tagged for it.</li>
 <li style="margin: 6px 0;"><strong>BetterMods is shared by every profile:</strong> changing its version or on/off state applies to all of them at once, without Apply Profile, and switching profiles never changes them.</li>
 <li style="margin: 6px 0;">Mods the game changes itself (for example when joining a server) are folded into the active profile. Blocklisted mods stay blocked.</li>
-<li style="margin: 6px 0;">Profiles live in <code style="background: #efe8da; padding: 1px 5px; border-radius: 4px; overflow-wrap: anywhere;">ModConfig\bettermods.json</code> (plus a <code style="background: #efe8da; padding: 1px 5px; border-radius: 4px; overflow-wrap: anywhere;">.bak</code>). If it exists but cannot be read, BetterMods shows "Not saving - config unreadable" and never overwrites it.</li>
+<li style="margin: 6px 0;">One file per profile in ModConfig\BetterMods\Profiles; copy them in or out with the game closed. Deleting renames one to .deleted. Upgrading moves profiles out of bettermods.json (backup: bettermods.v6.bak), so older BetterMods versions do not see them.</li>
 </ul>
 </div>
 </div>
@@ -305,7 +306,7 @@ fi</pre></li>
 <ul>
 <li style="margin: 6px 0;"><strong>Singleplayer only.</strong> Starting one of your singleplayer worlds binds it to the active profile and records which mods it loaded with. On a multiplayer server: no binding, no recorded mod list, no chat notice.</li>
 <li style="margin: 6px 0;"><strong>One prompt, only when it matters:</strong> mods the world used are not enabled, another profile matches the world exactly, or the world is bound to a different profile. Version differences and extra mods alone never ask. BetterMods itself is ignored.</li>
-<li style="margin: 6px 0;"><strong>Switch to ...</strong> applies the suggested profile and starts the world. <strong>Play with ...</strong> starts it as it is and rebinds it. <strong>Cancel</strong> goes back.</li>
+<li style="margin: 6px 0;"><strong>Switch to ...</strong> applies the suggested profile and starts the world. <strong>Play with ...</strong> starts it as it is and rebinds it. <strong>Copy for 1.22</strong> copies another version's profile from your installed mods, applies it and rebinds the world. <strong>Cancel</strong> goes back.</li>
 <li style="margin: 6px 0;"><strong>World list tooltip:</strong> a world's profile and the mods it last loaded with.</li>
 <li style="margin: 6px 0;"><strong>Copied worlds:</strong> a small record inside the save travels with it. Never written into a read-only save, one being upgraded, or one being repaired.</li>
 <li style="margin: 6px 0;"><strong>Without the startup hook</strong> the first world of a session starts before BetterMods runs, so instead of a prompt you get a <code style="background: #efe8da; padding: 1px 5px; border-radius: 4px; overflow-wrap: anywhere;">[BetterMods]</code> chat line if something did not match.</li>
@@ -356,7 +357,7 @@ fi</pre></li>
 <li style="margin: 6px 0;"><strong>Verified before use:</strong> each download must be a valid zip whose modinfo.json names exactly the mod and version asked for. Retracted and blocklisted releases are never installed.</li>
 <li style="margin: 6px 0;"><strong>Never overwrites</strong> a file, and never deletes an old version.</li>
 <li style="margin: 6px 0;"><strong>Fails safe:</strong> a patch broken by a game update falls back to vanilla instead of crashing. If another mod strips all Harmony patches, BetterMods puts its own back.</li>
-<li style="margin: 6px 0;"><strong>Profiles are protected:</strong> an unreadable file is never overwritten; a damaged one is kept as <code style="background: #efe8da; padding: 1px 5px; border-radius: 4px; overflow-wrap: anywhere;">bettermods.json.corrupt</code> and the last good <code style="background: #efe8da; padding: 1px 5px; border-radius: 4px; overflow-wrap: anywhere;">.bak</code> is used.</li>
+<li style="margin: 6px 0;"><strong>Profiles are protected:</strong> if bettermods.json cannot be read, BetterMods shows "Not saving - config unreadable" and writes nothing; a damaged one is kept as bettermods.json.corrupt and the last good .bak is used. An unreadable profile file is skipped and left alone.</li>
 </ul>
 <h2 style="margin: 28px 0 10px 0; padding-bottom: 4px; border-bottom: 1px solid #e4dccb; color: #3a342c;">Multiplayer</h2>
 <ul style="line-height: 1.6; padding-left: 22px; margin: 8px 0;">
@@ -411,14 +412,14 @@ fi</pre></li>
 <div class="spoiler-text" style="padding: 14px 18px; line-height: 1.6; border-top: 1px solid #ddd3c2;">
 <p>Under <code style="background: #efe8da; padding: 1px 5px; border-radius: 4px; overflow-wrap: anywhere;">%APPDATA%\VintagestoryData\</code> on Windows (or your <code style="background: #efe8da; padding: 1px 5px; border-radius: 4px; overflow-wrap: anywhere;">--dataPath</code>):</p>
 <ul>
-<li style="margin: 6px 0;"><code style="background: #efe8da; padding: 1px 5px; border-radius: 4px; overflow-wrap: anywhere;">ModConfig\bettermods.json</code> (+ <code style="background: #efe8da; padding: 1px 5px; border-radius: 4px; overflow-wrap: anywhere;">.bak</code>) - profiles, world bindings, recorded mod lists, trusted sites</li>
-<li style="margin: 6px 0;"><code style="background: #efe8da; padding: 1px 5px; border-radius: 4px; overflow-wrap: anywhere;">ModConfig\BetterMods\BetterModsHook.dll</code> - the startup hook</li>
+<li style="margin: 6px 0;"><code style="background: #efe8da; padding: 1px 5px; border-radius: 4px; overflow-wrap: anywhere;">ModConfig\bettermods.json</code> (+ .bak) - active profile, world bindings, recorded mod lists, trusted sites</li>
+<li style="margin: 6px 0;"><code style="background: #efe8da; padding: 1px 5px; border-radius: 4px; overflow-wrap: anywhere;">ModConfig\BetterMods\</code> - the startup hook, and Profiles\ (one file per profile)</li>
 <li style="margin: 6px 0;"><code style="background: #efe8da; padding: 1px 5px; border-radius: 4px; overflow-wrap: anywhere;">Mods\</code> - updates and dependencies it downloads</li>
 <li style="margin: 6px 0;"><code style="background: #efe8da; padding: 1px 5px; border-radius: 4px; overflow-wrap: anywhere;">Logs\bettermods-hook.log</code> - the hook's log</li>
 <li style="margin: 6px 0;">Each singleplayer save - a small record of its profile and mod list</li>
 <li style="margin: 6px 0;"><code style="background: #efe8da; padding: 1px 5px; border-radius: 4px; overflow-wrap: anywhere;">Playstyles\*.vsplaystyle</code> - saved playstyles</li>
 </ul>
-<p><strong>Uninstalling:</strong> remove the zip; the game keeps the last profile you applied. Optionally, with the game closed, delete the desktop shortcut, <code style="background: #efe8da; padding: 1px 5px; border-radius: 4px; overflow-wrap: anywhere;">ModConfig\BetterMods\</code> and <code style="background: #efe8da; padding: 1px 5px; border-radius: 4px; overflow-wrap: anywhere;">ModConfig\bettermods.json</code>. A leftover hook and shortcut are harmless - the game just starts normally.</p>
+<p><strong>Uninstalling:</strong> remove the zip; the game keeps the last profile you applied. Optionally, with the game closed, delete the desktop shortcut, <code style="background: #efe8da; padding: 1px 5px; border-radius: 4px; overflow-wrap: anywhere;">ModConfig\BetterMods\</code> (your profiles too) and <code style="background: #efe8da; padding: 1px 5px; border-radius: 4px; overflow-wrap: anywhere;">ModConfig\bettermods.json</code>. A leftover hook and shortcut are harmless - the game just starts normally.</p>
 </div>
 </div>
 <h2 style="margin: 28px 0 10px 0; padding-bottom: 4px; border-bottom: 1px solid #e4dccb; color: #3a342c;">Bug reports</h2>
