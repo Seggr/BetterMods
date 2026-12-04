@@ -228,6 +228,7 @@ namespace BetterMods.Gui
                 deleteArmed = false;
                 blankName = false;
                 buttonHovered = false;
+                // Profiles for this game version only - DeleteProfile keeps the last of those.
                 showDelete = ProfileStore.Profiles.Count > 1;
 
                 IsOpen = true;

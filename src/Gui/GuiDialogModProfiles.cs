@@ -147,7 +147,8 @@ namespace BetterMods.Gui
         {
             get
             {
-                if (viewedProfileId != null && ProfileStore.FindProfile(viewedProfileId) != null) return viewedProfileId;
+                // A profile for another game version is never shown here (ProfileStore.Profiles).
+                if (viewedProfileId != null && ProfileStore.IsVisibleProfile(viewedProfileId)) return viewedProfileId;
 
                 viewedProfileId = ProfileStore.ActiveProfile?.Id;
                 return viewedProfileId;

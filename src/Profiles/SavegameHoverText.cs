@@ -97,10 +97,17 @@ namespace BetterMods.Profiles
                 StringBuilder text = new StringBuilder();
 
                 string boundId = ProfileStore.GetBoundProfileId(savegameId, null);
-                string profileName = boundId == null ? null : ProfileStore.FindProfile(boundId)?.Name;
+                ModProfile bound = boundId == null ? null : ProfileStore.FindProfile(boundId);
+                string profileName = bound?.Name;
                 if (!string.IsNullOrWhiteSpace(profileName))
                 {
                     text.Append(Dim("BetterMods profile:")).Append(' ').Append(Plain(profileName));
+
+                    // Bound to a profile hidden here: say which game version it is for.
+                    if (!ProfileStore.IsForThisClient(bound))
+                    {
+                        text.Append(' ').Append(Dim("(" + Plain(ProfileGameVersionRules.Label(bound.GameVersion)) + ")"));
+                    }
                     text.Append('\n');
                 }
 

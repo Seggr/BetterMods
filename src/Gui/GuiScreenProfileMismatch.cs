@@ -20,7 +20,13 @@ namespace BetterMods.Gui
         PlayWithActive,
 
         /// <summary>Apply the suggested profile, then start the world.</summary>
-        SwitchToSuggested
+        SwitchToSuggested,
+
+        /// <summary>
+        /// The world is bound to a profile made for another game version: make a copy of it for this
+        /// version (the original is left alone), apply the copy, start the world and bind it to the copy.
+        /// </summary>
+        MigrateBound
     }
 
     /// <summary>
@@ -61,6 +67,36 @@ namespace BetterMods.Gui
         /// <summary>How many non-core mods the world's recorded list holds. -1 when there is no record.</summary>
         public int RecordedModCount = -1;
 
+        /// <summary>
+        /// The profile the world is bound to when that one is for ANOTHER game version - never
+        /// suggested, never applied here. Null otherwise.
+        /// </summary>
+        public string OtherVersionBoundName;
+
+        /// <summary><c>"Vintage Story 1.23"</c> for <see cref="OtherVersionBoundName"/>.</summary>
+        public string OtherVersionBoundLabel;
+
+        /// <summary>A copy of <see cref="OtherVersionBoundName"/> for this version can be offered (the third button).</summary>
+        public bool CanMigrateBound;
+
+        /// <summary>
+        /// The profile whose mods are set right now when it is for another game version (the other
+        /// install applied it); "Play" then applies the active profile first. Null otherwise.
+        /// </summary>
+        public string AppliedOtherVersionName;
+
+        /// <summary><c>"Vintage Story 1.23"</c> for <see cref="AppliedOtherVersionName"/>.</summary>
+        public string AppliedOtherVersionLabel;
+
+        /// <summary>The running game version's major.minor, e.g. <c>"1.22"</c>, for button labels.</summary>
+        public string RunningTag = "";
+
+        /// <summary><c>"Vintage Story 1.22"</c>.</summary>
+        public string RunningLabel = "";
+
+        /// <summary>"Play" applies the active profile before starting (see <see cref="AppliedOtherVersionName"/>).</summary>
+        public bool PlayApplies => !string.IsNullOrEmpty(AppliedOtherVersionName);
+
         public bool HasRecord => RecordedModCount >= 0;
     }
 
@@ -92,6 +128,7 @@ namespace BetterMods.Gui
         private const string CancelButtonKey = "bettermods-mismatch-cancel";
         private const string PlayButtonKey = "bettermods-mismatch-play";
         private const string SwitchButtonKey = "bettermods-mismatch-switch";
+        private const string MigrateButtonKey = "bettermods-mismatch-migrate";
         private const string BodyKey = "bettermods-mismatch-body";
         private const string ScrollbarKey = "scrollbar";
 
@@ -153,7 +190,11 @@ namespace BetterMods.Gui
             string suggested = Sanitize(prompt.SuggestedProfileName);
             bool canSwitch = !string.IsNullOrEmpty(suggested);
 
-            string text = BuildText(prompt, active, suggested, canSwitch);
+            // One third button at most: a profile for this version that fits beats copying one that
+            // was made for another.
+            bool canMigrate = !canSwitch && prompt.CanMigrateBound && !string.IsNullOrEmpty(prompt.OtherVersionBoundName);
+
+            string text = BuildText(prompt, active, suggested, canSwitch, canMigrate);
 
             // Exactly the inputs dialogBase reads on 1.22: the WINDOW size and the GUI scale
             // (RuntimeEnv.GUIScale, which 1.22 keeps equal to ClientSettings.GUIScale).
@@ -218,7 +259,7 @@ namespace BetterMods.Gui
             composer.AddButton(
                 "Play with " + Elide(active),
                 OnPlayWithActive,
-                buttonBounds.FlatCopy().WithAlignment(canSwitch ? EnumDialogArea.CenterFixed : EnumDialogArea.RightFixed),
+                buttonBounds.FlatCopy().WithAlignment(canSwitch || canMigrate ? EnumDialogArea.CenterFixed : EnumDialogArea.RightFixed),
                 EnumButtonStyle.Normal,
                 PlayButtonKey);
 
@@ -230,6 +271,15 @@ namespace BetterMods.Gui
                     buttonBounds.FlatCopy().WithAlignment(EnumDialogArea.RightFixed),
                     EnumButtonStyle.Normal,
                     SwitchButtonKey);
+            }
+            else if (canMigrate)
+            {
+                composer.AddButton(
+                    string.IsNullOrEmpty(prompt.RunningTag) ? "Copy and play" : "Copy for " + Sanitize(prompt.RunningTag),
+                    OnMigrateBound,
+                    buttonBounds.FlatCopy().WithAlignment(EnumDialogArea.RightFixed),
+                    EnumButtonStyle.Normal,
+                    MigrateButtonKey);
             }
 
             // dialogBase's own OnComposed handler (GuiScreen.Cmp_OnRecomposed) centres every menu
@@ -284,10 +334,13 @@ namespace BetterMods.Gui
 
             if (prompt.SuggestedIsExact) return "A profile matches this world exactly";
 
+            if (!string.IsNullOrEmpty(prompt.OtherVersionBoundName)) return "This world's profile is for " + Sanitize(prompt.OtherVersionBoundLabel);
+            if (prompt.PlayApplies) return "The mods set now are for " + Sanitize(prompt.AppliedOtherVersionLabel);
+
             return "Mod Profile Mismatch";
         }
 
-        private static string BuildText(ProfileMismatchPrompt prompt, string active, string suggested, bool canSwitch)
+        private static string BuildText(ProfileMismatchPrompt prompt, string active, string suggested, bool canSwitch, bool canMigrate)
         {
             StringBuilder sb = new StringBuilder();
             string world = Sanitize(prompt.WorldName);
@@ -354,14 +407,42 @@ namespace BetterMods.Gui
                 sb.Append("\nThe world is bound to <strong>").Append(Sanitize(prompt.BoundProfileName)).Append("</strong>.\n");
             }
 
+            string otherBound = Sanitize(prompt.OtherVersionBoundName);
+            if (!string.IsNullOrEmpty(otherBound))
+            {
+                sb.Append("\nThe world is bound to <strong>").Append(otherBound).Append("</strong>, a profile made for ")
+                  .Append(Sanitize(prompt.OtherVersionBoundLabel)).Append(". It is not used on ").Append(Sanitize(prompt.RunningLabel)).Append(".\n");
+            }
+
+            string appliedOther = Sanitize(prompt.AppliedOtherVersionName);
+            if (!string.IsNullOrEmpty(appliedOther))
+            {
+                sb.Append("\nThe mods set right now come from <strong>").Append(appliedOther).Append("</strong>, a profile for ")
+                  .Append(Sanitize(prompt.AppliedOtherVersionLabel)).Append(".\n");
+            }
+
             sb.Append('\n');
             if (canSwitch)
             {
                 sb.Append("Switching applies ").Append(suggested).Append(" and then starts the world.\n");
             }
 
-            sb.Append("Playing starts the world as it is and binds it to ").Append(active)
-              .Append(", so you will not be asked again.");
+            if (canMigrate)
+            {
+                sb.Append("Copying makes a profile for ").Append(Sanitize(prompt.RunningLabel)).Append(" from ").Append(otherBound)
+                  .Append(" (the original is not changed), applies the copy, starts the world and binds it to the copy.\n");
+            }
+
+            if (prompt.PlayApplies)
+            {
+                sb.Append("Playing applies ").Append(active).Append(", starts the world and binds it to ").Append(active)
+                  .Append(", so you will not be asked again.");
+            }
+            else
+            {
+                sb.Append("Playing starts the world as it is and binds it to ").Append(active)
+                  .Append(", so you will not be asked again.");
+            }
 
             return sb.ToString();
         }
@@ -413,6 +494,12 @@ namespace BetterMods.Gui
             return true;
         }
 
+        private bool OnMigrateBound()
+        {
+            Answer(ProfileMismatchChoice.MigrateBound);
+            return true;
+        }
+
         /// <summary>
         /// Reports the choice exactly once. The buttons are disabled first, the way vanilla's own
         /// confirmation screen does (GuiScreenConfirmAction.cs:37), because the handler hands control
@@ -428,6 +515,7 @@ namespace BetterMods.Gui
                 Disable(CancelButtonKey);
                 Disable(PlayButtonKey);
                 Disable(SwitchButtonKey);
+                Disable(MigrateButtonKey);
             }
             catch (Exception e)
             {

@@ -196,6 +196,97 @@ namespace BetterMods.Profiles
             }
         }
 
+        /// <summary>
+        /// After a MIGRATION: whether a mod switched on at <paramref name="currentVersion"/> should be
+        /// offered <paramref name="pick"/> (from <see cref="PickLatest"/>) instead. True only when the
+        /// pick is tagged for <paramref name="running"/>, is a different version, and the current
+        /// version is not itself tagged for it - looked up in <paramref name="releases"/>; a current
+        /// version the DB does not list (retracted, a dev build) counts as not tagged. Versions compare
+        /// case-insensitively after trimming. False for any missing input. Never throws.
+        /// </summary>
+        public static bool OffersTaggedRelease(string currentVersion, IReadOnlyList<ModRelease> releases, LatestPick pick, string running)
+        {
+            try
+            {
+                if (pick?.Release == null || !pick.TaggedForRunning || releases == null) return false;
+                if (string.IsNullOrWhiteSpace(currentVersion) || string.IsNullOrWhiteSpace(running)) return false;
+
+                string current = currentVersion.Trim();
+                if (string.Equals(pick.Release.Version?.Trim(), current, StringComparison.OrdinalIgnoreCase)) return false;
+
+                bool currentTagged = releases.Any(r => r != null &&
+                    string.Equals(r.Version?.Trim(), current, StringComparison.OrdinalIgnoreCase) &&
+                    ModReleaseRules.IsTaggedFor(r, running));
+
+                return !currentTagged;
+            }
+            catch (Exception)
+            {
+                return false;
+            }
+        }
+
+        /// <summary>
+        /// Turns a STORED profile (a disabled set) into the plan's input (an enabled list), so that
+        /// migrating a profile made for another game version runs through exactly the same
+        /// <see cref="Plan"/> as a shared file.
+        /// <para>
+        /// A stored profile says only what is OFF, as <c>"modid@version"</c> plus a bare <c>"modid"</c>
+        /// for "every copy off"; anything it does not mention is ON, the way the game reads
+        /// <c>DisabledMods</c>. So the enabled list can only be worked out against what is installed
+        /// HERE. Per installed mod id (BetterMods, game-provided ids and core mods skipped - the plan
+        /// keeps those as they are anyway):
+        /// </para>
+        /// <list type="bullet">
+        /// <item>bare id in the disabled set: off, not listed;</item>
+        /// <item>otherwise the NEWEST installed key (<see cref="InstalledModVersions.Keys"/> is newest
+        /// first) that is not disabled is listed at its version - the copy the game would load;</item>
+        /// <item>every installed key disabled: off, not listed.</item>
+        /// </list>
+        /// <para>
+        /// Disabled entries match trimmed and case-insensitively, like <c>ProfileStore</c>'s own edits;
+        /// entries for mods that are not installed say nothing about this install and are ignored. A
+        /// mod installed here that the profile never saw is ON - what applying the original would do.
+        /// Every listed version is an installed one, so the plan of the result has no downloads:
+        /// everything listed is "Installed", everything else "Turned off". The result carries
+        /// <paramref name="name"/> and <paramref name="gameVersion"/> (the profile's own tag) and no
+        /// skipped entries. Never throws for null input.
+        /// </para>
+        /// </summary>
+        public static SharedProfile FromStoredProfile(
+            string name, IEnumerable<string> disabledMods, IEnumerable<InstalledModVersions> installed, string gameVersion)
+        {
+            SharedProfile shared = new SharedProfile
+            {
+                Name = name ?? "",
+                GameVersion = gameVersion ?? ""
+            };
+
+            HashSet<string> disabled = new HashSet<string>(
+                (disabledMods ?? Enumerable.Empty<string>()).Where(e => !string.IsNullOrWhiteSpace(e)).Select(e => e.Trim()),
+                StringComparer.OrdinalIgnoreCase);
+
+            HashSet<string> seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (InstalledModVersions mod in installed ?? Enumerable.Empty<InstalledModVersions>())
+            {
+                if (mod == null || string.IsNullOrEmpty(mod.ModId) || !seen.Add(mod.ModId)) continue;
+                if (mod.Core || ProfileShareFormat.IsReservedModId(mod.ModId)) continue;
+                if (disabled.Contains(mod.ModId)) continue;
+
+                string on = (mod.Keys ?? new List<string>())
+                    .Where(k => !string.IsNullOrWhiteSpace(k))
+                    .Select(k => k.Trim())
+                    .FirstOrDefault(k => !disabled.Contains(k));
+
+                if (on == null) continue;
+
+                shared.Mods.Add(new SharedProfileMod { ModId = mod.ModId, Version = VersionOf(on) });
+            }
+
+            return shared;
+        }
+
         /// <summary>The version half of <c>"modid@version"</c>, or "" when there is none.</summary>
         public static string VersionOf(string key)
         {

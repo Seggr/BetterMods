@@ -57,6 +57,7 @@ straight from the mod DB - and browse, install and update mods from the mod DB -
   - [Profiles](#profiles)
     - [The list toolbar: filter, sort, switch all](#the-list-toolbar-filter-sort-switch-all)
     - [Sharing profiles: Export and Import](#sharing-profiles-export-and-import)
+    - [Profiles and game versions](#profiles-and-game-versions)
   - [The in-game Mod Profiles dialog](#the-in-game-mod-profiles-dialog)
     - [Mod cards](#mod-cards)
     - [Several versions of one mod](#several-versions-of-one-mod)
@@ -272,7 +273,8 @@ whatever was enabled when BetterMods first ran, so nothing changes until you cha
 - **`+`** (the last tab) - creates "Profile N" as a **copy of the profile you are viewing** and
   switches to it.
 - **Right-click a tab** - rename it (**Enter** saves, **Esc** cancels) or **Delete** it (click a
-  second time to confirm). The last remaining profile cannot be deleted. Names need not be unique.
+  second time to confirm). The last profile for your game version cannot be deleted. Names need not
+  be unique.
 
   ![Right-clicking a tab opens the rename panel under it: name field, Delete, Enter saves, Esc cancels](docs/moddb/screenshots/02-rename-panel.png)
 
@@ -294,10 +296,32 @@ whatever was enabled when BetterMods first ran, so nothing changes until you cha
   never changes them. After its version changes, you must
   [restart the game](#updating-or-rolling-back-bettermods) before loading another world or server.
 
-Profiles live in `%APPDATA%\VintagestoryData\ModConfig\bettermods.json`, with a `.bak` of the last
-good save. If that file exists but cannot be read (locked by another program, for example),
-BetterMods shows **"Not saving - config unreadable"** and writes nothing until it can, so your
-profiles are never overwritten.
+**Where profiles are stored.** Each profile is its own file in
+`%APPDATA%\VintagestoryData\ModConfig\BetterMods\Profiles\`, named after the profile: **Profile 1**
+is `profile-1.json`, and a name whose file name is already taken gets `-2`, `-3`, ...
+
+- **Renaming** a profile renames its file.
+- **Deleting** a profile renames its file to `<name>.json.deleted` in the same folder; nothing is
+  removed. To get it back, close the game and rename the file back to `.json`.
+- **By hand:** with the game closed, you can copy profile files out of the folder or drop them in
+  (from another computer, for example). BetterMods reads the folder when the game starts, gives a
+  file without an id a new one, and gives a file without a game version the running game's version
+  (see [Profiles and game versions](#profiles-and-game-versions)). A file it cannot read is skipped,
+  logged and left as it is.
+
+The active profile, world bindings and recorded mod lists stay in
+`%APPDATA%\VintagestoryData\ModConfig\bettermods.json`, with a `.bak` of the last good save. If that
+file exists but cannot be read (locked by another program, for example), or the `Profiles` folder
+cannot be listed, BetterMods shows **"Not saving - config unreadable"** and writes nothing until it
+can, so your profiles are never overwritten.
+
+**Upgrading from an older BetterMods.** Older versions (up to 1.2.5, and 1.3.4 for 1.23) kept every
+profile inside `bettermods.json`. The first time a newer version starts, it moves them into their
+own files and keeps a copy of the old file as `ModConfig\bettermods.v6.bak`. Older versions read
+profiles only from `bettermods.json`, so if you go back to one, it does not see the moved profiles
+and starts a fresh one from the mods that are enabled. When you come forward again, the newer
+version merges in any profile an older one wrote there (as a profile for the game version it is
+running on), without overwriting an existing profile file.
 
 ### The list toolbar: filter, sort, switch all
 
@@ -328,9 +352,10 @@ Send a friend your exact mod list, and they get the same mods at the same versio
   itself are left out. On the main menu the folder opens; in game the full path goes to chat.
   An existing file is never overwritten - a second export of the same name gets `-2`, `-3`, ...
 - **Import profile** (main menu only, because it downloads) asks where the profile comes from:
-  **Paste from clipboard**, or one of the files in `ProfileExports` (click its name; **Open folder**
-  is there to drop a file you received into it). You then name the new profile and see what will
-  happen before anything changes:
+  **Paste from clipboard**, one of the files in `ProfileExports` (click its name; **Open folder**
+  is there to drop a file you received into it), or one of your profiles for another game version
+  (see [Profiles and game versions](#profiles-and-game-versions)). You then name the new profile and
+  see what will happen before anything changes:
   - mods you already have at that exact version are simply selected;
   - the others are **downloaded from the mod DB** at exactly that version and switched on in the
     new profile only - every other profile keeps what it has;
@@ -345,6 +370,30 @@ Send a friend your exact mod list, and they get the same mods at the same versio
   at all stay listed so you can get them yourself.
 - The file is plain JSON (`"format": "bettermods-profile"`). BetterMods reads only that shape and
   refuses anything else, oversized files (over 256 KB) included, with the reason.
+
+### Profiles and game versions
+
+Each profile belongs to the Vintage Story version it was made for, at major.minor: 1.22.3 and
+1.22.7 share profiles, 1.22 and 1.23 do not. A profile made before BetterMods recorded this gets the
+running game's version the first time BetterMods loads it. (If two game versions share one data
+folder, the first to start with a BetterMods that records versions claims those old profiles.)
+
+- **The tabs show only profiles for your game version**, on the Mods screen and in the in-game
+  dialog. The others are hidden, not deleted, and are never applied here. If the mods set right now
+  come from another version's profile (applied by the other install), the Mods screen says
+  "Mods set by a 1.23 profile" until you apply one of yours.
+- **Import profile > From another game version** lists those hidden profiles. Picking one warns
+  that it was made for another version and creates a **copy** for yours; the original stays as it
+  is for the other install. The copy is built from the mods installed here: what the original
+  switched off stays off, other installed mods are on, and nothing is downloaded.
+- **A file exported on another game version** gets the same warning when you import it.
+- **After such a migration**, BetterMods looks up the new profile's mods on the mod DB. Where the
+  version it uses is not tagged for your exact game version but another release is, it lists the
+  mod with that release, and **Install latest** switches the new profile to it. Mods with no release tagged
+  for your version are not offered anything. The status line also counts the mods with unmet
+  dependencies - see [Fix dependencies](#fix-dependencies).
+- **Starting a world bound to another version's profile** offers a copy for yours - see
+  [Worlds remember their profile and mods](#worlds-remember-their-profile-and-mods).
 
 ## The in-game Mod Profiles dialog
 
@@ -515,7 +564,9 @@ The second may not work in every case.
   yet? Click **Add Shortcut** before that last quit.
 
 **Rolling back:** older versions follow their own profile rules. Some treat any disabled BetterMods
-version as BetterMods being off, so their menu may not appear.
+version as BetterMods being off, so their menu may not appear. Versions up to 1.2.5 (1.3.4 for 1.23)
+do not see profiles stored in their own files - see
+[Upgrading from an older BetterMods](#profiles).
 
 **Multiplayer after choosing an older version:** if a newer copy is still installed, joining a
 server can load no BetterMods at all. The game keeps only the newest copy, then finds that it is
@@ -612,20 +663,26 @@ multiplayer server none of this happens: no binding, no recorded mod list, no ch
 - mods this world loaded with last time are **not enabled** in the active profile (listed by name);
 - **another profile matches this world exactly** - it enables exactly the mods the world last loaded
   with; or
-- the world is **bound to a different profile** than the active one.
+- the world is **bound to a different profile** than the active one, including a profile for
+  another game version; or
+- the mods set right now come from **a profile for another game version** (the other install
+  applied it). This one is asked for new worlds too.
 
 Version differences and extra mods never raise the prompt on their own (a newer version usually
 loads fine, and adding mods is normal), but they are listed if it appears anyway. If the active
-profile already matches the world exactly, nothing is asked. These checks ignore BetterMods itself.
+profile already matches the world exactly, nothing is asked - unless the mods set right now come
+from another game version's profile. These checks ignore BetterMods itself.
 
 | Button | What it does |
 |---|---|
 | **Switch to `<profile>`** | Applies the suggested profile (the exact match, or the bound profile), then starts the world. |
-| **Play with `<profile>`** | Starts the world as it is and rebinds it to the active profile, so you are not asked again. |
+| **Copy for `<x.y>`** | Only when the world is bound to a profile for another game version and no profile for yours is suggested. Copies that profile for your version from the mods installed here (nothing is downloaded, the original is not changed), applies the copy, starts the world and binds it to the copy. If the copy cannot be made, the world is not started and BetterMods says why. |
+| **Play with `<profile>`** | Starts the world as it is and rebinds it to the active profile, so you are not asked again. If the mods set right now come from another game version's profile, it applies the active profile first. |
 | **Cancel** (or Esc) | Back to the world list. |
 
-**World list tooltip.** Hover a world on the singleplayer list to see its profile, the mods it last
-loaded with, and a note if the active profile would leave some of them off.
+**World list tooltip.** Hover a world on the singleplayer list to see its profile (with its game
+version, when it is for another one), the mods it last loaded with, and a note if the active profile
+would leave some of them off.
 
 ![Singleplayer world list: hovering a world shows, at the bottom of its tooltip, the BetterMods profile it is bound to and the mods it last loaded with](docs/moddb/screenshots/06-world-list-tooltip.png)
 
@@ -769,8 +826,10 @@ browser.
   a world. BetterMods notices and puts its own back.
 - **Turning BetterMods off** in the mod manager fully disables it from the next launch - even when
   you start the game through the startup-hook shortcut.
-- **Your profiles file is protected:** an unreadable file is never overwritten, and a damaged one is
-  kept as `bettermods.json.corrupt` while the last good `.bak` is used.
+- **Your profiles are protected:** an unreadable `bettermods.json` is never overwritten, and a
+  damaged one is kept as `bettermods.json.corrupt` while the last good `.bak` is used. A profile file
+  that cannot be read is skipped and left as it is, every profile file is written atomically, and a
+  deleted profile's file is renamed, never removed.
 
 ## Where BetterMods keeps its data
 
@@ -778,7 +837,9 @@ All under `%APPDATA%\VintagestoryData\` on Windows (or your `--dataPath` folder)
 
 | Path | What |
 |---|---|
-| `ModConfig\bettermods.json` (+ `.bak`) | Profiles, the active profile, world bindings and recorded mod lists, trusted link sites |
+| `ModConfig\bettermods.json` (+ `.bak`) | The active profile, world bindings and recorded mod lists, trusted link sites |
+| `ModConfig\BetterMods\Profiles\*.json` | One file per profile; a deleted one is kept as `*.json.deleted` |
+| `ModConfig\bettermods.v6.bak` | A copy of `bettermods.json` from before its profiles moved into their own files (made once) |
 | `ModConfig\BetterMods\BetterModsHook.dll` | The startup hook (written by BetterMods itself) |
 | `Mods\` | Updates and dependencies BetterMods downloads, next to your other mods |
 | `Logs\bettermods-hook.log` | The startup hook's own log |
@@ -792,7 +853,7 @@ All under `%APPDATA%\VintagestoryData\` on Windows (or your `--dataPath` folder)
 1. Remove the BetterMods zip (or folder) from your mods folder. The game keeps booting with the last
    profile you applied - that is just the game's own enabled/disabled setting.
 2. Optionally, with the game closed, delete the `Vintage Story (BetterMods)` desktop shortcut,
-   `ModConfig\BetterMods\` and `ModConfig\bettermods.json`.
+   `ModConfig\BetterMods\` (your profiles are in it too) and `ModConfig\bettermods.json`.
 
 Leaving the hook file and shortcut behind is harmless: the hook finds no BetterMods, writes one line
 to its log, and the game starts normally.

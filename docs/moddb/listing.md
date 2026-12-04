@@ -101,12 +101,13 @@ another:
 |---|---|---|
 | In-game dialog | **In game**, the Mod Profiles dialog over a world (bind its key under Settings > Controls first - it has none by default): tabs, cards with switches, the notice line, Apply Profile / Close. | "The in-game Mod Profiles dialog" |
 | Fix dependencies | A card with the yellow **Fix dependencies** button, hovered so the tooltip lists the dependency problems. | "Fix dependencies" |
-| World-start prompt | Starting a singleplayer world with the wrong profile: headline, list of missing mods, and **Cancel / Play with ... / Switch to ...**. | "Worlds remember their profile and mods" |
+| World-start prompt | Starting a singleplayer world with the wrong profile: headline, list of missing mods, and **Cancel / Play with ... / Switch to ...** (or **Copy for 1.22** for a world bound to a profile for another game version). | "Worlds remember their profile and mods" |
 | BetterMods restart notice | The Mods screen after updating BetterMods, before restarting: the notice row under the tabs ("BetterMods updated - restart the game to use it. Don't load a world first."). | "Update checking and installing" |
 | Restart popup | The main menu after BetterMods' version changed: the **Restart the game** popup with **Quit game** and **Back**. | "Update checking and installing" |
 | BetterMods' shared state | BetterMods' own card, hovered so the tooltip shows that every profile shares its version and on/off switch. | "Profiles" |
 | Open mod page question | The first-click question: **Cancel / Always trust mods.vintagestory.at / Open**. | "Open mod page and trusted links" |
 | Export / Import profile | The Import profile plan: "Create the profile ...?" with the Download from the Mod DB list, Already installed, and Off in the new profile. Or the Export / Import buttons bottom left of the Mods screen. | "Profiles" (the Export / Import bullet) |
+| Profiles from another game version | The Import profile chooser with its **From another game version** list, or the "Migrate profile" plan that follows ("Made for Vintage Story 1.23 - migrating to ..."). | "Profiles" (the Per game version bullet) |
 
 Take them at a GUI scale where text is easy to read, then crop to the feature with a little room
 around it (no upscaling).
@@ -130,8 +131,8 @@ Notes for later edits:
 - The editor strips `<script>`, `<style>` blocks, `<link>`, forms, `on*` attributes and most embeds.
   Keep styling inline, as the file does.
 - **Do not add HTML comments** - the site turns them into visible text.
-- The file is **64,292 bytes with LF** and **64,708 bytes with CRLF** line endings (most of it inline
-  styling). The hard limit is 65,535 bytes, so **1,243** (LF) / **827** (CRLF) bytes are left. Check BOTH
+- The file is **64,504 bytes with LF** and **64,921 bytes with CRLF** line endings (most of it inline
+  styling). The hard limit is 65,535 bytes, so **1,031** (LF) / **614** (CRLF) bytes are left. Check BOTH
   counts after every edit, and keep at least 300 bytes free with CRLF. Image alt texts are short
   because the captions hold the full description; keep them short. Anything new needs an equal trim elsewhere -
   measure the byte count (not characters) after every edit.
@@ -181,13 +182,30 @@ version it is for. **None of this has been confirmed in the game yet:**
 - a failed profile switch at world start, and the new error messages;
 - Export profile (main menu and in game: the file, the clipboard, the folder opening, the chat line)
   and Import profile (clipboard and file, the plan, the downloads switching on in the new profile
-  only, the "not installed" list with its mod page links, and Install latest).
+  only, the "not installed" list with its mod page links, and Install latest);
+- profiles per game version: the move out of `bettermods.json` on first start (and
+  `bettermods.v6.bak`), old profiles stamped with the running version, the tabs hiding another
+  version's profiles (menu and in game) and the "Mods set by a 1.23 profile" notice, Import's
+  **From another game version** and a file exported on another version (warning, copy, the release
+  list and Install latest, the unmet-dependency count), the world-start **Copy for x.y**, profile
+  files renamed with their profile, deleted to `.deleted`, and copied in by hand, and going back to
+  an older BetterMods and forward again (its new profile merged in, no profile file overwritten) - on
+  a data folder shared by a 1.22 and a 1.23 install too.
 
 The description covers sharing profiles (Export / Import profile, in one Features line and one
 Profiles bullet; the details - file format, folder, what is left out, the size cap - are in the README),
 the required restart and its limits, waiting installs, startup mismatches,
 one-click installs, older-hook recovery, rollback, BetterMods' shared version and on/off state, and
-world checks that ignore BetterMods. It has one line on multiplayer after a rollback; the README has the details. It leaves out error-message details, such as a failed
+world checks that ignore BetterMods. It has one line on multiplayer after a rollback; the README has the details.
+Profiles per game version and per-profile files get one Features phrase, two Profiles bullets
+(hidden tabs and migration through Import; the `Profiles` folder, copying by hand, `.deleted`, the
+`bettermods.v6.bak` backup and older versions not seeing moved profiles), one clause for **Copy for
+1.22** in the worlds spoiler, and the data and uninstall lines. The README has the rest: file
+naming, id and version repair, merging back what an older version wrote, which releases the
+migration offers and the unmet-dependency count. To fit them, the Toolbar bullet no longer lists the
+sort modes or "K shown", a few file names (`.bak`, `bettermods.json.corrupt`) are plain text instead
+of code, and the "Not saving - config unreadable" sentence moved from Profiles into Safety.
+It leaves out error-message details, such as a failed
 profile switch at world start: one chat message, and no changes to the world's profile or recorded
 mods. Mixed results from switching all shown mods are fixes, so they go in the changelog, not the
 description. The new tests do not affect the page.
