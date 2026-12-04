@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using Xunit;
 
 namespace BetterMods.Hook.Tests
@@ -9,7 +10,13 @@ namespace BetterMods.Hook.Tests
     /// <summary>Where the things the tests need are. Everything here is only ever read.</summary>
     internal static class TestEnvironment
     {
+        /// <summary>
+        /// NOT this branch's game version. The tests that need a game API use 1.22.7's, say so in their
+        /// displayed names, and fail on any other version; they say nothing about 1.23.
+        /// </summary>
         public const string ExpectedGameVersion = "1.22.7";
+
+        public const string GameApiLabel = " [" + ExpectedGameVersion + " game API, not 1.23]";
 
         private static readonly string TestsDir = Metadata("TestsDir");
 
@@ -54,8 +61,9 @@ namespace BetterMods.Hook.Tests
     [AttributeUsage(AttributeTargets.Method)]
     public sealed class GameApiFactAttribute : FactAttribute
     {
-        public GameApiFactAttribute()
+        public GameApiFactAttribute([CallerMemberName] string test = null)
         {
+            DisplayName = test + TestEnvironment.GameApiLabel;
             if (TestEnvironment.GameApi == null) Skip = "No VintagestoryAPI.dll (set BETTERMODS_TEST_GAME_DIR to a 1.22.7 install).";
         }
     }
@@ -64,8 +72,9 @@ namespace BetterMods.Hook.Tests
     [AttributeUsage(AttributeTargets.Method)]
     public sealed class ReleasedHookTheoryAttribute : TheoryAttribute
     {
-        public ReleasedHookTheoryAttribute()
+        public ReleasedHookTheoryAttribute([CallerMemberName] string test = null)
         {
+            DisplayName = test + TestEnvironment.GameApiLabel;
             if (TestEnvironment.ReleasedHooks == null) Skip = "Set BETTERMODS_TEST_RELEASED_HOOKS to a folder of extracted release hooks.";
             else if (TestEnvironment.GameApi == null) Skip = "No VintagestoryAPI.dll (set BETTERMODS_TEST_GAME_DIR to a 1.22.7 install).";
         }
