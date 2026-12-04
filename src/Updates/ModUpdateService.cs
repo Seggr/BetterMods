@@ -192,9 +192,6 @@ namespace BetterMods.Updates
         /// </summary>
         public static event Action Changed;
 
-        /// <summary>How many downloads run at once (1.23's <c>MaxParallelModDownloads</c> default; 1.22 has no such setting).</summary>
-        private const int DefaultParallelDownloads = 3;
-
         private static readonly Dictionary<string, ModDbRecord> Records = new Dictionary<string, ModDbRecord>(StringComparer.OrdinalIgnoreCase);
         private static readonly HashSet<string> Installing = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         private static readonly Dictionary<string, string> InstallErrors = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -1034,6 +1031,7 @@ namespace BetterMods.Updates
             // First, as it can throw, and nothing would end a run already marked as running.
             string modDbUrl = ClientSettings.ModDbUrl;
             string modsFolder = GamePaths.DataPathMods;
+            int parallel = Math.Clamp(ClientSettings.MaxParallelModDownloads, 1, 6);
 
             // BetterMods never waits behind other downloads.
             jobs = jobs.OrderByDescending(job => SharedModRule.IsShared(job.ModId)).ToList();
@@ -1058,9 +1056,6 @@ namespace BetterMods.Updates
             InstallSummary = null;
             InstallSummaryIsError = false;
             InstallSummaryIncludesSelf = false;
-
-            // 1.22 has no ClientSettings.MaxParallelModDownloads; 3 is that setting's default on 1.23.
-            int parallel = DefaultParallelDownloads;
 
             try
             {
