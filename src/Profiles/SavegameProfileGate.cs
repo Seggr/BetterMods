@@ -85,6 +85,15 @@ namespace BetterMods.Profiles
         {
             public ProfileMismatchPrompt Prompt;
             public string SuggestedProfileId;
+
+            /// <summary>
+            /// The active profile's id when the profile applied now is for another game version: "Play"
+            /// then applies this one first, so that profile's mods never load silently. Null otherwise.
+            /// </summary>
+            public string ApplyOnPlayId;
+
+            /// <summary>The other-version profile the world is bound to, for "Copy for x.y". Null otherwise.</summary>
+            public string MigrateSourceId;
         }
 
         private static PendingDecision pending;
@@ -156,17 +165,36 @@ namespace BetterMods.Profiles
                 string path = serverargs.SaveFileLocation;
                 SavegameFileInfo info = SavegameFile.Read(path);
 
+                ModProfile active = ProfileStore.ActiveProfile;
+
                 // Nothing readable: a world about to be created, or a file we could not open. There is
-                // nothing to compare against, and the in-game recorder binds it once it is up.
+                // nothing to compare against, and the in-game recorder binds it once it is up - unless
+                // the mods set now are another game version's profile, which is never used silently.
                 if (!info.Ok || string.IsNullOrWhiteSpace(info.SavegameId))
                 {
-                    SyncServerArgs(serverargs);
-                    return true;
-                }
+                    GateDecision fresh = active != null ? AppliedOtherOnly(active, info) : null;
+                    if (fresh == null)
+                    {
+                        SyncServerArgs(serverargs);
+                        return true;
+                    }
 
-                ModProfile active = ProfileStore.ActiveProfile;
+                    screenManager.LoadScreen(new GuiScreenProfileMismatch(
+                        fresh.Prompt,
+                        choice => OnChoice(screenManager, serverargs, info, path, fresh, repairMode, choice),
+                        screenManager,
+                        CurrentScreenRef != null ? CurrentScreenRef(screenManager) : null));
+                    return false;
+                }
                 if (active == null)
                 {
+                    if (ProfileStore.HiddenActiveProfile != null)
+                    {
+                        BetterModsModSystem.Logger?.Warning(
+                            "[BetterMods] The mods set now come from a profile for another game version and there is no profile for this one " +
+                            "to offer instead; the world starts with the mods that are set.");
+                    }
+
                     Proceed(null, info, path, serverargs, repairMode);
                     return true;
                 }
@@ -180,7 +208,7 @@ namespace BetterMods.Profiles
 
                 GuiScreenProfileMismatch prompt = new GuiScreenProfileMismatch(
                     gate.Prompt,
-                    choice => OnChoice(screenManager, serverargs, info, path, gate.SuggestedProfileId, repairMode, choice),
+                    choice => OnChoice(screenManager, serverargs, info, path, gate, repairMode, choice),
                     screenManager,
                     CurrentScreenRef != null ? CurrentScreenRef(screenManager) : null);
 
@@ -231,6 +259,25 @@ namespace BetterMods.Profiles
         {
             string boundId = ProfileStore.GetBoundProfileId(info.SavegameId, path) ?? ValidatedMirror(info);
 
+            // A binding to a profile made for another game version is never suggested or applied here:
+            // it is reported, and a copy for this version is offered instead (MigrateBound). From here on
+            // the world counts as unbound for every other rule.
+            ModProfile otherBound = null;
+            if (boundId != null)
+            {
+                ModProfile bound = ProfileStore.FindProfile(boundId);
+                if (bound != null && !ProfileStore.IsForThisClient(bound))
+                {
+                    otherBound = bound;
+                    boundId = null;
+                }
+            }
+
+            // The profile applied now is for another game version (the other install applied it): the
+            // live setting holds ITS mods, so "Play" must apply the active profile first, and the start
+            // is always asked about - even when the active profile matches the world exactly.
+            ModProfile appliedOther = ProfileStore.HiddenActiveProfile;
+
             // The local record first; a world copied here from elsewhere only has the savegame mirror,
             // which is raw deserialised JSON and may hold blanks.
             List<string> worldList = Clean(ProfileStore.GetModList(info.SavegameId, path) ?? info.MirroredModList);
@@ -272,7 +319,7 @@ namespace BetterMods.Profiles
             {
                 comparison = WorldModList.Compare(worldList, activeEnabled);
 
-                if (comparison.IsExactMatch) return null;
+                if (comparison.IsExactMatch && appliedOther == null) return null;
 
                 suggestion = ProfileMatcher.Suggest(installed, worldList, active.Id, boundId);
             }
@@ -283,7 +330,7 @@ namespace BetterMods.Profiles
             }
 
             bool missing = comparison != null && comparison.HasWarning;
-            if (!missing && suggestion == null) return null;
+            if (!missing && suggestion == null && otherBound == null && appliedOther == null) return null;
 
             ProfileMismatchPrompt prompt = new ProfileMismatchPrompt
             {
@@ -293,8 +340,26 @@ namespace BetterMods.Profiles
                 SuggestedIsExact = suggestion != null && suggestion.IsExact,
                 SuggestedIsBound = suggestion != null && suggestion.IsBound,
                 ExactMatchCount = suggestion?.ExactCount ?? 0,
-                RecordedModCount = worldList?.Count ?? -1
+                RecordedModCount = worldList?.Count ?? -1,
+                RunningTag = ProfileStore.ClientGameVersion,
+                RunningLabel = ProfileGameVersionRules.Label(ProfileStore.ClientGameVersion)
             };
+
+            if (otherBound != null)
+            {
+                prompt.OtherVersionBoundName = otherBound.Name;
+                prompt.OtherVersionBoundLabel = ProfileGameVersionRules.Label(otherBound.GameVersion);
+
+                // A copy needs the installed mod list (it is planned against it) and a config that is
+                // being kept; without either only the warning and Play remain.
+                prompt.CanMigrateBound = !ProfileStore.PersistenceSuspended;
+            }
+
+            if (appliedOther != null)
+            {
+                prompt.AppliedOtherVersionName = appliedOther.Name;
+                prompt.AppliedOtherVersionLabel = ProfileGameVersionRules.Label(appliedOther.GameVersion);
+            }
 
             if (comparison != null)
             {
@@ -308,7 +373,38 @@ namespace BetterMods.Profiles
                 prompt.BoundProfileName = ProfileStore.FindProfile(boundId)?.Name;
             }
 
-            return new GateDecision { Prompt = prompt, SuggestedProfileId = suggestion?.Profile?.Id };
+            return new GateDecision
+            {
+                Prompt = prompt,
+                SuggestedProfileId = suggestion?.Profile?.Id,
+                ApplyOnPlayId = appliedOther != null ? active.Id : null,
+                MigrateSourceId = otherBound?.Id
+            };
+        }
+
+        /// <summary>
+        /// The prompt for a start with nothing to compare (a world being created, an unreadable save)
+        /// when the profile applied now is for another game version: "Play" applies the active profile
+        /// first. Null when that is not the case.
+        /// </summary>
+        private static GateDecision AppliedOtherOnly(ModProfile active, SavegameFileInfo info)
+        {
+            ModProfile appliedOther = ProfileStore.HiddenActiveProfile;
+            if (appliedOther == null) return null;
+
+            return new GateDecision
+            {
+                Prompt = new ProfileMismatchPrompt
+                {
+                    WorldName = info?.WorldName,
+                    ActiveProfileName = active.Name,
+                    RunningTag = ProfileStore.ClientGameVersion,
+                    RunningLabel = ProfileGameVersionRules.Label(ProfileStore.ClientGameVersion),
+                    AppliedOtherVersionName = appliedOther.Name,
+                    AppliedOtherVersionLabel = ProfileGameVersionRules.Label(appliedOther.GameVersion)
+                },
+                ApplyOnPlayId = active.Id
+            };
         }
 
         private static void OnChoice(
@@ -316,7 +412,7 @@ namespace BetterMods.Profiles
             StartServerArgs serverargs,
             SavegameFileInfo info,
             string saveFilePath,
-            string suggestedProfileId,
+            GateDecision gate,
             bool repairMode,
             ProfileMismatchChoice choice)
         {
@@ -330,10 +426,24 @@ namespace BetterMods.Profiles
                     return;
                 }
 
+                string applyProfileId = null;
+                if (choice == ProfileMismatchChoice.SwitchToSuggested) applyProfileId = gate.SuggestedProfileId;
+                else if (choice == ProfileMismatchChoice.PlayWithActive) applyProfileId = gate.ApplyOnPlayId;
+                else if (choice == ProfileMismatchChoice.MigrateBound)
+                {
+                    applyProfileId = MigrateForWorld(screenManager, gate.MigrateSourceId, out string problem);
+                    if (applyProfileId == null)
+                    {
+                        // Nothing is started: the player asked for the copy, not for the mods set now.
+                        ShowMigrateFailure(screenManager, problem);
+                        return;
+                    }
+                }
+
                 pending = new PendingDecision
                 {
                     Args = serverargs,
-                    ApplyProfileId = choice == ProfileMismatchChoice.SwitchToSuggested ? suggestedProfileId : null,
+                    ApplyProfileId = applyProfileId,
                     Info = info,
                     SaveFilePath = saveFilePath,
                     RepairMode = repairMode
@@ -357,6 +467,56 @@ namespace BetterMods.Profiles
                 {
                     // The menu is already in a bad way; do not make it worse.
                 }
+            }
+        }
+
+        /// <summary>
+        /// "Copy for x.y": a copy of the other-version profile the world is bound to, planned against the
+        /// installed mods with no downloads (<see cref="ProfileStore.CreateMigratedCopy"/>) and stamped
+        /// for this version. The original is untouched. Returns the copy's id, or null with
+        /// <paramref name="problem"/> saying why. The world is rebound to the copy by the ordinary
+        /// <see cref="RecordBinding"/> once the copy has been applied.
+        /// </summary>
+        private static string MigrateForWorld(ScreenManager screenManager, string sourceId, out string problem)
+        {
+            problem = null;
+
+            List<InstalledModVersions> installed = InstalledModScanner.MenuModVersions(screenManager, out bool reliable);
+            if (!reliable)
+            {
+                problem = "The installed mod list could not be read, so the copy cannot be matched to your mods. Press Reload Mods on the mods screen and try again.";
+                return null;
+            }
+
+            ProfileStore.TakeWriteProblem();
+            ModProfile copy = ProfileStore.CreateMigratedCopy(sourceId, installed);
+            if (copy == null)
+            {
+                problem = (ProfileStore.TakeWriteProblem() ?? "The copy could not be created (see the log)") + ".";
+                return null;
+            }
+
+            return copy.Id;
+        }
+
+        /// <summary>Says why no copy was made, then goes back to the world list. Never throws.</summary>
+        private static void ShowMigrateFailure(ScreenManager screenManager, string problem)
+        {
+            BetterModsModSystem.Logger?.Error("[BetterMods] Could not copy the world's profile for this game version: " + problem);
+
+            try
+            {
+                screenManager.LoadScreen(new GuiScreenBetterModsConfirm(
+                    "Profile not copied",
+                    (problem ?? "").Replace("<", "(").Replace(">", ")") + "\n\nThe world was not started.",
+                    null, null,
+                    _ => screenManager.LoadAndCacheScreen(typeof(GuiScreenSingleplayer)),
+                    screenManager, null, cancelLabel: "OK", onlyCancel: true));
+            }
+            catch (Exception e)
+            {
+                BetterModsModSystem.Logger?.Error(e);
+                screenManager.LoadAndCacheScreen(typeof(GuiScreenSingleplayer));
             }
         }
 
@@ -547,12 +707,17 @@ namespace BetterMods.Profiles
                 ModProfile active = ProfileStore.ActiveProfile;
                 if (active == null) return;
 
+                // Set when the mods this world loaded with are those of a profile for another game
+                // version (a start that skipped the menu-side gate). The world is then NOT bound to the
+                // stand-in active profile, which it did not load with.
+                ModProfile appliedOther = ProfileStore.HiddenActiveProfile;
+
                 // Read before the capture below overwrites it: this is what the world loaded with the
                 // LAST time, and on a cold launch it is the only thing there is to compare against.
                 List<string> previous = ProfileStore.GetModList(savegameId, null);
 
                 string boundId = ProfileStore.GetBoundProfileId(savegameId, null);
-                if (boundId == null)
+                if (boundId == null && appliedOther == null)
                 {
                     // Deliberately does NOT re-bind an existing binding: on a cold launch the player
                     // was never offered the choice. The next warm start settles it properly.
@@ -560,7 +725,7 @@ namespace BetterMods.Profiles
                 }
 
                 // LevelFinalize, not here, is where the capture happens — see OnLevelLoaded.
-                api.Event.LevelFinalize += () => OnLevelLoaded(api, savegameId, previous, boundId, active, alreadyPrompted);
+                api.Event.LevelFinalize += () => OnLevelLoaded(api, savegameId, previous, boundId, active, appliedOther, alreadyPrompted);
             }
             catch (Exception e)
             {
@@ -586,12 +751,16 @@ namespace BetterMods.Profiles
             List<string> previous,
             string boundId,
             ModProfile active,
+            ModProfile appliedOther,
             bool alreadyPrompted)
         {
             List<string> loaded = null;
 
             try
             {
+                // RecordModList needs a binding, so an unbound world that loaded another version's
+                // profile (not bound above) records nothing - which is right: that load is not this
+                // client's.
                 loaded = WorldModList.Capture(api);
                 if (loaded != null) ProfileStore.RecordModList(savegameId, null, loaded);
             }
@@ -607,15 +776,39 @@ namespace BetterMods.Profiles
 
                 List<string> lines = new List<string>();
 
-                if (boundId != null && boundId != active.Id)
+                // What the world really loaded with: the other version's profile when that one was
+                // applied, else the active profile.
+                string loadedWith = appliedOther != null
+                    ? appliedOther.Name + "\" (a profile for " + ProfileGameVersionRules.Label(appliedOther.GameVersion) + ")"
+                    : active.Name + "\"";
+
+                if (appliedOther != null)
+                {
+                    BetterModsModSystem.Logger?.Notification(
+                        "[BetterMods] World '" + savegameId + "' loaded with the mods of profile '" + appliedOther.Name + "', which is for " +
+                        ProfileGameVersionRules.Label(appliedOther.GameVersion) + ".");
+
+                    lines.Add("This world loaded with the mods of \"" + loadedWith + ".");
+                }
+
+                string otherId = appliedOther?.Id ?? active.Id;
+                if (boundId != null && boundId != otherId)
                 {
                     ModProfile bound = ProfileStore.FindProfile(boundId);
                     string boundName = string.IsNullOrWhiteSpace(bound?.Name) ? boundId : bound.Name;
+                    if (bound != null && !ProfileStore.IsForThisClient(bound))
+                    {
+                        boundName += "\" (made for " + ProfileGameVersionRules.Label(bound.GameVersion) + ")";
+                    }
+                    else
+                    {
+                        boundName += "\"";
+                    }
 
                     BetterModsModSystem.Logger?.Notification(
-                        "[BetterMods] World '" + savegameId + "' is bound to profile '" + boundName + "' but loaded with '" + active.Name + "'.");
+                        "[BetterMods] World '" + savegameId + "' is bound to profile '" + boundId + "' but loaded with '" + (appliedOther ?? active).Name + "'.");
 
-                    lines.Add("This world is bound to the mod profile \"" + boundName + "\", but it loaded with \"" + active.Name + "\".");
+                    lines.Add("This world is bound to the mod profile \"" + boundName + ", but it loaded with \"" + loadedWith + ".");
                 }
 
                 if (previous != null && loaded != null)

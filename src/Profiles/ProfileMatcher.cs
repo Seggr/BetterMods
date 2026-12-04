@@ -219,7 +219,8 @@ namespace BetterMods.Profiles
                 if (worldList != null)
                 {
                     // ProfileStore.Profiles is a snapshot in creation order, which is what makes the
-                    // tie-break deterministic across sessions.
+                    // tie-break deterministic across sessions. It holds only profiles for this game
+                    // version, so a hidden one is never suggested.
                     foreach (ModProfile profile in ProfileStore.Profiles)
                     {
                         if (profile == null) continue;
@@ -259,8 +260,10 @@ namespace BetterMods.Profiles
                 if (string.IsNullOrEmpty(boundProfileId)) return null;
                 if (string.Equals(boundProfileId, activeProfileId, StringComparison.Ordinal)) return null;
 
+                // A profile made for another game version is never offered: switching would apply it.
+                // The world-start gate warns about that binding separately.
                 ModProfile bound = ProfileStore.FindProfile(boundProfileId);
-                if (bound == null) return null;
+                if (bound == null || !ProfileStore.IsForThisClient(bound)) return null;
 
                 return new ProfileMatch { Profile = bound, IsExact = false, IsBound = true, ExactCount = 0 };
             }

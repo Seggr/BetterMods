@@ -1,4 +1,6 @@
 using System.Collections.Generic;
+using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
 
 namespace BetterMods.Profiles
 {
@@ -59,5 +61,12 @@ namespace BetterMods.Profiles
         /// </para>
         /// </summary>
         public List<string> ModList;
+
+        /// <summary>
+        /// Keys this build does not know (written by a newer BetterMods), kept so a load/save round
+        /// trip does not drop them. Never read.
+        /// </summary>
+        [JsonExtensionData]
+        public IDictionary<string, JToken> UnknownKeys;
     }
 }

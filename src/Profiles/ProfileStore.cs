@@ -41,6 +41,29 @@ namespace BetterMods.Profiles
         /// <summary>What the last <see cref="Save"/> wrote, so an unchanged config is not rewritten.</summary>
         private static string lastWrittenJson;
 
+        /// <summary>
+        /// Every profile, of every game version, in load order: the profile files
+        /// (<see cref="ProfileFiles"/>), then any merged from a legacy array, then those created since.
+        /// The one in-memory store since schema v7 - <see cref="BetterModsConfig.Profiles"/> is only the
+        /// legacy array on disk.
+        /// </summary>
+        private static List<ModProfile> profiles = new List<ModProfile>();
+
+        /// <summary>Profile Id -> its file name in the profiles folder. No entry: no file yet.</summary>
+        private static readonly Dictionary<string, string> fileOf = new Dictionary<string, string>(StringComparer.Ordinal);
+
+        /// <summary>Profile Id -> the JSON its file holds, so <see cref="Save"/> writes only profiles that changed.</summary>
+        private static readonly Dictionary<string, string> writtenJson = new Dictionary<string, string>(StringComparer.Ordinal);
+
+        /// <summary>
+        /// True while the legacy array must stay in <c>bettermods.json</c> as it was read: its
+        /// pre-migration backup could not be written. Retried on the next load.
+        /// </summary>
+        private static bool keepLegacyArray;
+
+        /// <summary>The one-time copy of the file a v6 -> v7 migration started from. Never overwritten.</summary>
+        public static string MigrationBackupFilePath => Path.Combine(GamePaths.ModConfig, "bettermods.v6.bak");
+
         /// <summary>Set while suspended so the "not writing" error is logged once, not per save.</summary>
         private static bool suspensionLogged;
 
@@ -63,7 +86,12 @@ namespace BetterMods.Profiles
         /// <summary>The copy <see cref="Save"/> leaves behind, and the first thing a bad read falls back to.</summary>
         public static string BackupFilePath => ConfigFilePath + ".bak";
 
-        /// <summary>All profiles, in creation order. The returned list is a snapshot copy.</summary>
+        /// <summary>
+        /// The profiles for THIS client, in creation order - every profile tagged for the running
+        /// major.minor plus every legacy one with no version (<see cref="IsForThisClient"/>). This is
+        /// what every tab strip, picker and matcher enumerates. Profiles for another game version are
+        /// hidden: see <see cref="OtherVersionProfiles"/>. The returned list is a snapshot copy.
+        /// </summary>
         public static List<ModProfile> Profiles
         {
             get
@@ -71,15 +99,77 @@ namespace BetterMods.Profiles
                 lock (Lock)
                 {
                     EnsureLoaded();
-                    return new List<ModProfile>(config.Profiles);
+                    return profiles.Where(Visible).ToList();
                 }
             }
         }
 
         /// <summary>
-        /// The currently active profile — the store self-heals by activating the first one if the id
-        /// is dangling. Null only while there is no profile at all: a first run whose live setting
-        /// cannot be read yet (see <see cref="SeedIfEmpty"/>).
+        /// The stored profiles made for ANOTHER game version, hidden on this client - offered only by the
+        /// main menu's Import, for migrating a copy. Snapshot copy, creation order.
+        /// </summary>
+        public static List<ModProfile> OtherVersionProfiles
+        {
+            get
+            {
+                lock (Lock)
+                {
+                    EnsureLoaded();
+                    return profiles.Where(p => !Visible(p)).ToList();
+                }
+            }
+        }
+
+        /// <summary>
+        /// The running game's major.minor (<c>"1.22"</c>), read once from
+        /// <see cref="ModUpdateService.GameVersionChecked"/> (the live <c>ShortGameVersion</c>, never the
+        /// compile-time constant). What every new profile is stamped with. Empty when it cannot be
+        /// read; nothing is hidden then.
+        /// </summary>
+        public static string ClientGameVersion => clientGameVersion ??= ReadClientGameVersion();
+
+        private static string clientGameVersion;
+
+        private static string ReadClientGameVersion()
+        {
+            try
+            {
+                return ProfileGameVersionRules.Tag(ModUpdateService.GameVersionChecked) ?? "";
+            }
+            catch (Exception e)
+            {
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not read the running game version; no profile is hidden: " + e.Message);
+                return "";
+            }
+        }
+
+        /// <summary>
+        /// Whether <paramref name="profile"/> is shown on this client: tagged for the running
+        /// major.minor, or a legacy profile with no version. The ONE visibility rule
+        /// (<see cref="ProfileGameVersionRules.IsForClient"/>); false for null.
+        /// </summary>
+        public static bool IsForThisClient(ModProfile profile) => profile != null && Visible(profile);
+
+        /// <summary><see cref="IsForThisClient"/> by id; false for an unknown id.</summary>
+        public static bool IsVisibleProfile(string id)
+        {
+            lock (Lock)
+            {
+                EnsureLoaded();
+                return IsForThisClient(Find(id));
+            }
+        }
+
+        private static bool Visible(ModProfile profile) => ProfileGameVersionRules.IsForClient(profile?.GameVersion, ClientGameVersion);
+
+        /// <summary>
+        /// The active profile ON THIS CLIENT, always one of <see cref="Profiles"/>. Normally the one
+        /// last applied. When that one is for another game version - the other install applied it, and
+        /// the two share one config - this is the first profile for this client instead, which has NOT
+        /// been applied; <see cref="HiddenActiveProfile"/> then names the one whose mods are actually
+        /// set, and nothing is ever applied on the player's behalf. Null only while there is no profile
+        /// for this client: a first run whose live setting cannot be read yet (see
+        /// <see cref="SeedIfEmpty"/>).
         /// </summary>
         public static ModProfile ActiveProfile
         {
@@ -90,6 +180,42 @@ namespace BetterMods.Profiles
                     EnsureLoaded();
                     return ResolveActive();
                 }
+            }
+        }
+
+        /// <summary>
+        /// The profile last applied, when it is for another game version and therefore hidden here;
+        /// otherwise null. Its disabled set is what <c>ClientSettings</c> holds, so a world started now
+        /// would load its mods - the surfaces say so and the world-start gate asks first.
+        /// </summary>
+        public static ModProfile HiddenActiveProfile
+        {
+            get
+            {
+                lock (Lock)
+                {
+                    EnsureLoaded();
+                    ModProfile applied = Applied();
+                    return applied != null && !Visible(applied) ? applied : null;
+                }
+            }
+        }
+
+        /// <summary>
+        /// True when <paramref name="profileId"/> is the profile last applied, i.e. its disabled set is
+        /// the one in <c>ClientSettings</c> - the test for mirroring an edit straight into the live
+        /// setting. False for the stand-in <see cref="ActiveProfile"/> returns while
+        /// <see cref="HiddenActiveProfile"/> is set: it was never applied, so its edits stay in the
+        /// profile until Apply Profile.
+        /// </summary>
+        public static bool IsLiveProfile(string profileId)
+        {
+            if (string.IsNullOrEmpty(profileId)) return false;
+
+            lock (Lock)
+            {
+                EnsureLoaded();
+                return string.Equals(Applied()?.Id, profileId, StringComparison.Ordinal);
             }
         }
 
@@ -121,9 +247,11 @@ namespace BetterMods.Profiles
 
                 if (outcome == ReadOutcome.Unreadable)
                 {
-                    // The file is presumed intact. Give the GUI something usable, write NOTHING.
+                    // The file is presumed intact. Give the GUI something usable, write NOTHING. The
+                    // profile files are still read (only read), so the player sees their profiles.
                     Suspend();
                     config = new BetterModsConfig();
+                    LoadProfiles(null);
                     Normalise();
                     SeedIfEmpty();
                     ResolveActive();
@@ -148,6 +276,7 @@ namespace BetterMods.Profiles
                     {
                         Suspend();
                         config = read ?? new BetterModsConfig();
+                        LoadProfiles(null);
                         Normalise();
                         SeedIfEmpty();
                         ResolveActive();
@@ -161,6 +290,20 @@ namespace BetterMods.Profiles
                 config = read ?? new BetterModsConfig();
 
                 bool migrated = Migrate();
+
+                // The profile files, plus any legacy array in bettermods.json (the v6 layout, or an
+                // older build that wrote one back). A folder that cannot even be listed may hold every
+                // profile the player has: write nothing at all, exactly as for an unreadable config.
+                if (!LoadProfiles(path))
+                {
+                    Suspend();
+                    Normalise();
+                    SeedIfEmpty();
+                    ResolveActive();
+                    loaded = false;
+                    return;
+                }
+
                 Normalise();
                 bool seeded = SeedIfEmpty();
                 ResolveActive();
@@ -177,8 +320,191 @@ namespace BetterMods.Profiles
                 suspensionLogged = false;
                 lastWrittenJson = null;
 
-                if (recovered || migrated || seeded || mirrored) Save();
-                else lastWrittenJson = Serialize();
+                if (!(recovered || migrated || seeded || mirrored))
+                {
+                    SyncLegacyArray();
+                    lastWrittenJson = Serialize();
+                }
+
+                // Writes only what changed: profile files whose content moved (adopted, re-identified,
+                // merged from the array, seeded), then bettermods.json once the array is filed.
+                Save();
+            }
+        }
+
+        /// <summary>
+        /// Fills <see cref="profiles"/> from the profile files and merges any legacy
+        /// <see cref="BetterModsConfig.Profiles"/> array read from <c>bettermods.json</c>. Nothing is
+        /// written here - <see cref="Save"/> writes what changed. Caller holds the lock.
+        /// <list type="number">
+        /// <item>Files, in file-name order. A blank Id, or one an earlier file has, gets a new Id
+        /// (<see cref="ProfileFileRules.NeedsNewId"/>; logged) and the file is rewritten.</item>
+        /// <item>A non-empty array: first a one-time copy of the file it came from
+        /// (<see cref="MigrationBackupFilePath"/>), then per entry <see cref="ProfileFileRules.PlanStaleArray"/>:
+        /// an Id that already has a file is left alone (logged), the rest are imported and get a file on
+        /// the next save. Until then they stay in the array, so nothing is ever lost.</item>
+        /// <item>Every profile with no game version is ADOPTED for the running client
+        /// (<see cref="ProfileGameVersionRules.AdoptedVersion"/>) and its format version raised
+        /// (never lowered).</item>
+        /// </list>
+        /// <paramref name="rawConfigPath"/> is the file the array was read from, null while suspended
+        /// (no backup is attempted then). False when the folder exists but cannot be listed.
+        /// </summary>
+        private static bool LoadProfiles(string rawConfigPath)
+        {
+            profiles = new List<ModProfile>();
+            fileOf.Clear();
+            writtenJson.Clear();
+            keepLegacyArray = false;
+
+            List<ModProfile> array = (config.Profiles ?? new List<ModProfile>()).Where(p => p != null).ToList();
+            List<ModProfile> arrayAsRead = config.Profiles;
+
+            bool listed = ProfileFiles.TryReadAll(out List<LoadedProfileFile> files);
+
+            bool[] renew = ProfileFileRules.NeedsNewId(files.Select(f => f.Profile.Id).ToList());
+            for (int i = 0; i < files.Count; i++)
+            {
+                ModProfile profile = files[i].Profile;
+
+                // What the file holds now, so the save that follows rewrites it only if loading changed it.
+                string asRead = ProfileFiles.Serialize(profile) ?? "";
+
+                if (renew[i])
+                {
+                    string old = profile.Id;
+                    profile.Id = Guid.NewGuid().ToString();
+                    BetterModsModSystem.Logger?.Warning(
+                        "[BetterMods] Profile file " + files[i].FileName + (string.IsNullOrWhiteSpace(old)
+                            ? " had no Id; it was given " + profile.Id + "."
+                            : " has the same Id as an earlier file (" + old + "); it was given " + profile.Id + "."));
+                }
+
+                profiles.Add(profile);
+                fileOf[profile.Id] = files[i].FileName;
+                writtenJson[profile.Id] = asRead;
+            }
+
+            if (array.Count > 0)
+            {
+                if (listed && rawConfigPath != null && !BackUpBeforeMigration(rawConfigPath))
+                {
+                    // The profiles still get their files, but the array stays in bettermods.json until a
+                    // later load has made its backup.
+                    keepLegacyArray = true;
+                    legacyArrayAsRead = arrayAsRead;
+                }
+
+                StaleArrayAction[] actions = ProfileFileRules.PlanStaleArray(profiles.Select(p => p.Id), array.Select(p => p.Id).ToList());
+                int imported = 0;
+
+                for (int i = 0; i < array.Count; i++)
+                {
+                    ModProfile entry = array[i];
+
+                    if (actions[i] == StaleArrayAction.SkipHasFile)
+                    {
+                        BetterModsModSystem.Logger?.Notification(
+                            "[BetterMods] Profile '" + entry.Name + "' (" + entry.Id + ") in " + ConfigFileName +
+                            " already has a profile file; the file is kept and the copy in " + ConfigFileName + " is dropped.");
+                        continue;
+                    }
+
+                    if (actions[i] == StaleArrayAction.ImportWithNewId)
+                    {
+                        string old = entry.Id;
+                        entry.Id = Guid.NewGuid().ToString();
+                        BetterModsModSystem.Logger?.Warning(
+                            "[BetterMods] Profile '" + entry.Name + "' in " + ConfigFileName + " had " +
+                            (string.IsNullOrWhiteSpace(old) ? "no Id" : "a repeated Id (" + old + ")") + "; it was given " + entry.Id + ".");
+                    }
+
+                    profiles.Add(entry);
+                    imported++;
+                }
+
+                BetterModsModSystem.Logger?.Notification(
+                    "[BetterMods] Moving " + imported + " profile(s) from " + ConfigFileName + " into their own files in " + SafeProfileFolder() + ".");
+            }
+
+            int adopted = 0;
+            foreach (ModProfile profile in profiles)
+            {
+                string version = ProfileGameVersionRules.AdoptedVersion(profile.GameVersion, ClientGameVersion);
+                if (!string.Equals(version, profile.GameVersion ?? "", StringComparison.Ordinal))
+                {
+                    profile.GameVersion = version;
+                    adopted++;
+                }
+
+                profile.FormatVersion = ProfileFileRules.FormatVersionToWrite(profile.FormatVersion);
+            }
+
+            if (adopted > 0)
+            {
+                BetterModsModSystem.Logger?.Notification(
+                    "[BetterMods] " + adopted + " profile(s) had no game version; they are now profiles for " +
+                    ProfileGameVersionRules.Label(ClientGameVersion) + ".");
+            }
+
+            return listed;
+        }
+
+        /// <summary>The legacy array exactly as read, kept only while <see cref="keepLegacyArray"/> holds.</summary>
+        private static List<ModProfile> legacyArrayAsRead;
+
+        /// <summary>
+        /// The one-time copy of <c>bettermods.json</c> before its profiles are moved out
+        /// (<see cref="MigrationBackupFilePath"/>). An existing copy is never overwritten - a later array
+        /// (an older build wrote one back) is covered by the routine <c>.bak</c> the next save leaves.
+        /// True when a copy exists now, or there is no source file to copy.
+        /// </summary>
+        private static bool BackUpBeforeMigration(string rawConfigPath)
+        {
+            try
+            {
+                string backup = MigrationBackupFilePath;
+                if (File.Exists(backup) || !File.Exists(rawConfigPath)) return true;
+
+                File.Copy(rawConfigPath, backup, overwrite: false);
+                BetterModsModSystem.Logger?.Notification("[BetterMods] Kept a copy of " + ConfigFileName + " before moving its profiles out: " + backup + ".");
+                return true;
+            }
+            catch (Exception e)
+            {
+                BetterModsModSystem.Logger?.Error(
+                    "[BetterMods] Could not back up " + rawConfigPath + " before moving its profiles out (" + e.Message +
+                    "); the profiles are written to their own files but also stay in " + ConfigFileName + " for now.");
+                return false;
+            }
+        }
+
+        /// <summary>
+        /// Sets the legacy array that <c>bettermods.json</c> is written with: the profiles that have no
+        /// file yet (normally none, so the key is left out), or the array as read while its migration
+        /// backup is missing. Caller holds the lock.
+        /// </summary>
+        private static void SyncLegacyArray()
+        {
+            if (keepLegacyArray && legacyArrayAsRead != null)
+            {
+                config.Profiles = legacyArrayAsRead;
+                return;
+            }
+
+            List<ModProfile> unfiled = profiles.Where(p => !fileOf.ContainsKey(p.Id)).ToList();
+            config.Profiles = unfiled.Count > 0 ? unfiled : null;
+        }
+
+        private static string SafeProfileFolder()
+        {
+            try
+            {
+                return ProfileFiles.Folder;
+            }
+            catch (Exception)
+            {
+                return "the profiles folder";
             }
         }
 
@@ -273,29 +599,36 @@ namespace BetterMods.Profiles
         /// <summary>Drops structurally broken entries rather than letting them poison the GUI.</summary>
         private static void Normalise()
         {
-            if (config.Profiles == null) config.Profiles = new List<ModProfile>();
-            config.Profiles.RemoveAll(p => p == null);
+            profiles ??= new List<ModProfile>();
+            profiles.RemoveAll(p => p == null);
 
-            foreach (ModProfile p in config.Profiles)
+            foreach (ModProfile p in profiles)
             {
+                // LoadProfiles already gave every loaded profile an Id; this only guards the rest.
                 if (string.IsNullOrWhiteSpace(p.Id)) p.Id = Guid.NewGuid().ToString();
                 if (p.Name == null) p.Name = "";
                 if (p.DisabledMods == null) p.DisabledMods = new List<string>();
+                if (p.GameVersion == null) p.GameVersion = "";
             }
         }
 
         /// <summary>
-        /// First run: one profile seeded from whatever the player already has disabled. When that
-        /// cannot be read there is no profile yet - an empty one would switch every mod on when
-        /// applied - and <see cref="EnsureLoaded"/> tries again.
+        /// First run on this client: one profile seeded from whatever the player already has disabled,
+        /// stamped for the running game version. Also when every stored profile is for another game
+        /// version (the other install made them): the seed is then a profile for this client holding
+        /// exactly what is set now, and the others stay hidden, untouched, for migrating through Import.
+        /// When the live setting cannot be read there is no profile yet - an empty one would switch
+        /// every mod on when applied - and <see cref="EnsureLoaded"/> tries again.
         /// </summary>
         private static bool SeedIfEmpty()
         {
-            if (config.Profiles.Count > 0) return false;
+            if (profiles.Any(Visible)) return false;
             if (!TryReadClientDisabledMods(out List<string> disabled)) return false;
 
-            ModProfile seed = new ModProfile("Profile 1", disabled);
-            config.Profiles.Add(seed);
+            ModProfile seed = new ModProfile(NextAutoName(), disabled, ClientGameVersion);
+            profiles.Add(seed);
+
+            // The seed IS the current setting, so it truthfully is what is applied now.
             config.ActiveProfileId = seed.Id;
 
             // The seed IS the current setting, so this is a baseline we know to be true — which means
@@ -311,7 +644,8 @@ namespace BetterMods.Profiles
         /// v1 → v2 added <see cref="BetterModsConfig.SavegameBindings"/>; v2 → v3 added
         /// <see cref="SavegameBinding.ModList"/>; v3 → v4 added
         /// <see cref="BetterModsConfig.LastAppliedClientDisabled"/> and the bare-<c>modid</c> disabled
-        /// entry; v4 → v5 added <see cref="BetterModsConfig.TrustedLinkHosts"/>. All are additive: the older file has no such key, so Newtonsoft leaves the field at
+        /// entry; v4 → v5 added <see cref="BetterModsConfig.TrustedLinkHosts"/>; v5 → v6 added
+        /// <see cref="ModProfile.GameVersion"/>. All are additive: the older file has no such key, so Newtonsoft leaves the field at
         /// its initialiser and there is nothing to convert. The only real work is tolerating an
         /// explicit <c>null</c> and dropping broken entries. Older files therefore keep working
         /// untouched — a v3 file simply has no baseline (so the first reconciliation only records one)
@@ -359,9 +693,22 @@ namespace BetterMods.Profiles
                 changed = true;
             }
 
-            if (config.Version != BetterModsConfig.CurrentVersion)
+            // v6 added ModProfile.GameVersion; v7 moved the profiles into their own files. Both are
+            // handled by LoadProfiles (legacy profiles are adopted for this client there), not here.
+
+            // Never LOWER the schema version: a file a newer BetterMods wrote keeps its number, so that
+            // build does not treat its own data as old. Unknown keys survive through [JsonExtensionData].
+            int version = ProfileGameVersionRules.SchemaVersionToWrite(config.Version, BetterModsConfig.CurrentVersion);
+            if (config.Version > BetterModsConfig.CurrentVersion)
             {
-                config.Version = BetterModsConfig.CurrentVersion;
+                BetterModsModSystem.Logger?.Notification(
+                    "[BetterMods] " + ConfigFileName + " was written by a newer BetterMods (schema v" + config.Version +
+                    ", this build writes v" + BetterModsConfig.CurrentVersion + "). Keys this build does not know are kept as they are.");
+            }
+
+            if (config.Version != version)
+            {
+                config.Version = version;
                 changed = true;
             }
 
@@ -438,6 +785,12 @@ namespace BetterMods.Profiles
         /// every version group, so without this a tab switch is several full rewrites of a file
         /// nothing changed in.
         /// </para>
+        /// <para>
+        /// Since schema v7 the profiles are separate files and are written FIRST, each only when its own
+        /// JSON changed (<see cref="SaveProfileFiles"/>) - so editing one profile writes that one file.
+        /// <c>bettermods.json</c> follows, carrying a legacy array only for profiles that still have no
+        /// file. False when anything failed to write.
+        /// </para>
         /// </summary>
         public static bool Save()
         {
@@ -449,6 +802,88 @@ namespace BetterMods.Profiles
                     return false;
                 }
 
+                bool filesWritten = SaveProfileFiles();
+                SyncLegacyArray();
+
+                return SaveConfigFile() && filesWritten;
+            }
+        }
+
+        /// <summary>
+        /// Writes every profile whose JSON differs from what its file holds, in its own file
+        /// (<see cref="ProfileFiles.Write"/>, atomic). A profile with no file yet gets
+        /// <see cref="ProfileFileRules.FileNameFor"/> its name; a renamed one whose file name no longer
+        /// fits (<see cref="ProfileFileRules.FileNameFits"/>) has its file MOVED first - if the move
+        /// fails it keeps its old name. False when any write failed; those are retried on the next save
+        /// and, until then, a profile with no file at all stays in <c>bettermods.json</c>'s legacy array.
+        /// Caller holds the lock.
+        /// </summary>
+        private static bool SaveProfileFiles()
+        {
+            bool ok = true;
+            List<string> taken = null;
+
+            foreach (ModProfile profile in profiles)
+            {
+                string json = ProfileFiles.Serialize(profile);
+                if (json == null)
+                {
+                    ok = false;
+                    continue;
+                }
+
+                fileOf.TryGetValue(profile.Id, out string name);
+                bool rename = name != null && !ProfileFileRules.FileNameFits(name, profile.Name);
+
+                if (name != null && !rename &&
+                    writtenJson.TryGetValue(profile.Id, out string onDisk) && string.Equals(onDisk, json, StringComparison.Ordinal))
+                {
+                    continue;
+                }
+
+                if (name == null || rename)
+                {
+                    taken ??= ProfileFiles.AllNames();
+                    string target = taken != null ? ProfileFileRules.FileNameFor(profile.Name, taken) : null;
+
+                    if (target != null && name == null)
+                    {
+                        name = target;
+                        taken.Add(target);
+                    }
+                    else if (target != null && ProfileFiles.Move(name, target))
+                    {
+                        BetterModsModSystem.Logger?.Notification("[BetterMods] Profile '" + profile.Name + "' renamed: its file " + name + " is now " + target + ".");
+                        taken.Add(target);
+                        name = target;
+                        fileOf[profile.Id] = target;
+                    }
+                }
+
+                if (name == null)
+                {
+                    ok = false;
+                    continue;
+                }
+
+                if (ProfileFiles.Write(name, json))
+                {
+                    fileOf[profile.Id] = name;
+                    writtenJson[profile.Id] = json;
+                }
+                else
+                {
+                    ok = false;
+                }
+            }
+
+            return ok;
+        }
+
+        /// <summary><c>bettermods.json</c> itself; the body <see cref="Save"/> always had. Caller holds the lock.</summary>
+        private static bool SaveConfigFile()
+        {
+            {
                 string path = ConfigFilePath;
 
                 try
@@ -592,8 +1027,9 @@ namespace BetterMods.Profiles
                 }
                 string finalName = string.IsNullOrWhiteSpace(name) ? NextAutoName() : name.Trim();
 
-                ModProfile created = new ModProfile(finalName, EffectiveDisabledMods(source));
-                config.Profiles.Add(created);
+                // A copy is a new profile made on this client, whatever the source was tagged.
+                ModProfile created = new ModProfile(finalName, EffectiveDisabledMods(source), ClientGameVersion);
+                profiles.Add(created);
                 Save();
                 return created;
             }
@@ -604,7 +1040,9 @@ namespace BetterMods.Profiles
         /// profile import, which plans the whole set itself (<see cref="ProfileImportRules.Plan"/>).
         /// Entries are trimmed and de-duplicated; any entry about BetterMods itself is dropped and
         /// replaced by the live ones, as for every profile (<see cref="SharedModRule"/>). A blank
-        /// <paramref name="name"/> auto-names it. Neither applied nor made active. Null when the
+        /// <paramref name="name"/> auto-names it. Stamped for the running game version
+        /// (<see cref="ClientGameVersion"/>) - also when it migrates a profile made for another one.
+        /// Neither applied nor made active. Null when the
         /// profile config is not being kept (<see cref="PersistenceSuspended"/>) - an imported profile
         /// that silently vanished on restart would be worse than none. For the same reason a failed
         /// save takes the new profile out again and returns null, with the reason in
@@ -635,15 +1073,79 @@ namespace BetterMods.Profiles
                     : own;
 
                 string finalName = string.IsNullOrWhiteSpace(name) ? NextAutoName() : name.Trim();
-                ModProfile created = new ModProfile(finalName, effective);
-                config.Profiles.Add(created);
-                if (Save()) return created;
+
+                // Imported or migrated: either way it is now a profile for this game version.
+                ModProfile created = new ModProfile(finalName, effective, ClientGameVersion);
+                profiles.Add(created);
+
+                // Kept means: it has its own file. A failure elsewhere in the same save (another
+                // profile's file, bettermods.json) does not make this one less kept.
+                Save();
+                if (fileOf.ContainsKey(created.Id)) return created;
 
                 // Not kept on disk, so not kept at all: anything installed into it would land in a
-                // profile that is gone after a restart.
-                config.Profiles.Remove(created);
+                // profile that is gone after a restart. Saved again so it leaves the legacy array too.
+                profiles.Remove(created);
+                Save();
                 NoteProblem(ProfileNotSaved);
                 return null;
+            }
+        }
+
+        /// <summary>
+        /// A deleted profile's file is renamed to <c>&lt;file&gt;.deleted</c> in the same folder
+        /// (<see cref="ProfileFiles.Retire"/>) - never removed - and is never read again. Nothing on disk
+        /// moves while persistence is suspended. If the rename fails the profile comes back after a
+        /// restart (noted), which is the safe direction. Caller holds the lock.
+        /// </summary>
+        private static void RetireProfileFile(ModProfile profile)
+        {
+            if (profile == null || PersistenceSuspended) return;
+            if (!fileOf.TryGetValue(profile.Id, out string file)) return;
+
+            fileOf.Remove(profile.Id);
+            writtenJson.Remove(profile.Id);
+
+            if (!ProfileFiles.Retire(file)) NoteProblem(ProfileFileNotRetired);
+        }
+
+        /// <summary>
+        /// Migrates a stored profile made for another game version WITHOUT downloading anything - the
+        /// world-start prompt's "copy for this version": the source's disabled set is turned into an
+        /// enabled list against <paramref name="installed"/>
+        /// (<see cref="ProfileImportRules.FromStoredProfile"/>), planned exactly like an import
+        /// (<see cref="ProfileImportRules.Plan"/>) and saved as a NEW profile with the same name, stamped
+        /// for this game version (<see cref="CreateProfileWithDisabled"/>). The source is left exactly
+        /// as it was, so the other install keeps it. Neither applied nor made active. Null (reason in
+        /// <see cref="TakeWriteProblem"/> when there is one) when the source is unknown or the copy
+        /// could not be kept.
+        /// </summary>
+        public static ModProfile CreateMigratedCopy(string sourceId, IEnumerable<InstalledModVersions> installed)
+        {
+            lock (Lock)
+            {
+                EnsureLoaded();
+
+                ModProfile source = Find(sourceId);
+                if (source == null)
+                {
+                    NoteProblem(NoProfile);
+                    return null;
+                }
+
+                SharedProfile shared = ProfileImportRules.FromStoredProfile(source.Name, source.DisabledMods, installed, source.GameVersion);
+                ImportPlan plan = ProfileImportRules.Plan(installed, shared);
+
+                ModProfile created = CreateProfileWithDisabled(source.Name, plan.Disabled);
+                if (created != null)
+                {
+                    BetterModsModSystem.Logger?.Notification(
+                        "[BetterMods] Migrated a copy of profile '" + source.Name + "' (" + ProfileGameVersionRules.Label(source.GameVersion) +
+                        ") to " + ProfileGameVersionRules.Label(ClientGameVersion) + ": " + plan.Installed.Count + " mods on, " +
+                        plan.TurnedOff.Count + " off. The original is unchanged.");
+                }
+
+                return created;
             }
         }
 
@@ -669,8 +1171,9 @@ namespace BetterMods.Profiles
         }
 
         /// <summary>
-        /// Deletes a profile. Refuses to delete the last remaining one, and the active one when the
-        /// profile replacing it cannot be applied.
+        /// Deletes a profile. Refuses to delete the last remaining one - and the last one for this
+        /// client's game version (<see cref="Profiles"/>) - and the active one when the profile
+        /// replacing it cannot be applied.
         /// <para>
         /// Deleting the ACTIVE profile promotes the first remaining one AND applies it, because the
         /// alternative is a game that boots the deleted profile's mod set while every surface shows
@@ -690,14 +1193,22 @@ namespace BetterMods.Profiles
             {
                 EnsureLoaded();
 
-                if (config.Profiles.Count <= 1) return false;
+                if (profiles.Count <= 1) return false;
 
                 ModProfile profile = Find(id);
                 if (profile == null) return false;
 
-                if (config.ActiveProfileId == profile.Id && !ApplyInternal(config.Profiles.First(p => p != profile))) return false;
+                // The last profile FOR THIS CLIENT stays too: hidden ones cannot stand in for it.
+                ModProfile replacement = profiles.FirstOrDefault(p => p != profile && Visible(p));
+                if (Visible(profile) && replacement == null) return false;
 
-                config.Profiles.Remove(profile);
+                if (config.ActiveProfileId == profile.Id)
+                {
+                    // Never promote (and apply) a profile for another game version.
+                    if (replacement == null || !ApplyInternal(replacement)) return false;
+                }
+
+                profiles.Remove(profile);
 
                 if (config.SavegameBindings != null)
                 {
@@ -706,6 +1217,7 @@ namespace BetterMods.Profiles
                 }
 
                 SaveSelection();
+                RetireProfileFile(profile);
                 return true;
             }
         }
@@ -783,6 +1295,17 @@ namespace BetterMods.Profiles
                 if (profile == null)
                 {
                     NoteProblem(NoProfile);
+                    return false;
+                }
+
+                // A profile made for another game version is never applied here - migrate a copy
+                // (Import on the main menu, or the world-start prompt) instead.
+                if (!Visible(profile))
+                {
+                    BetterModsModSystem.Logger?.Warning(
+                        "[BetterMods] Not applying profile '" + profile.Name + "': it is for " +
+                        ProfileGameVersionRules.Label(profile.GameVersion) + ".");
+                    NoteProblem(OtherVersionProfile);
                     return false;
                 }
 
@@ -1112,7 +1635,11 @@ namespace BetterMods.Profiles
                 ReconcileActiveFromClientSettingsInternal();
 
                 ModProfile viewed = Find(viewedProfileId);
-                ModProfile active = ResolveActive();
+
+                // The profile whose set ClientSettings holds - of any game version. A stand-in active
+                // profile (HiddenActiveProfile set) was never applied, so the live setting must not
+                // follow its selection.
+                ModProfile active = Applied();
                 bool clientKnown = TryReadClientDisabledMods(out List<string> client);
                 bool clientTouched = false;
                 string sharedInstall = null;
@@ -1152,7 +1679,7 @@ namespace BetterMods.Profiles
 
                     bool viewedOn = viewed != null && (enableInViewed || IsGroupOn(viewed, modId, existing));
 
-                    foreach (ModProfile profile in config.Profiles)
+                    foreach (ModProfile profile in profiles)
                     {
                         bool ignored = false;
                         if (profile == viewed && viewedOn) SetVersionSelectionInternal(profile, allKeys, newKey, ref ignored);
@@ -1251,7 +1778,7 @@ namespace BetterMods.Profiles
 
         private static bool ReconcileActiveFromClientSettingsInternal()
         {
-            ModProfile active = ResolveActive();
+            ModProfile active = Applied();
             if (active == null) return false;
 
             // Unreadable is not "nothing is disabled": reading it that way would switch every mod on.
@@ -1262,8 +1789,18 @@ namespace BetterMods.Profiles
             List<string> current = Clean(live);
             List<string> baseline = config.LastAppliedClientDisabled;
 
-            if (baseline == null)
+            // The applied profile is for another game version: changes made here are not folded into a
+            // profile this client neither shows nor may edit. The baseline still moves, so they are not
+            // attributed to the next profile applied either.
+            if (baseline == null || !Visible(active))
             {
+                if (baseline != null && !baseline.SequenceEqual(SortedClean(current), StringComparer.OrdinalIgnoreCase))
+                {
+                    BetterModsModSystem.Logger?.Notification(
+                        "[BetterMods] Mod enable/disable changes made outside BetterMods were not adopted into profile '" + active.Name +
+                        "': it is for " + ProfileGameVersionRules.Label(active.GameVersion) + ".");
+                }
+
                 SetBaseline(current);
                 Save();
                 return false;
@@ -1329,9 +1866,15 @@ namespace BetterMods.Profiles
         /// </summary>
         private static void SetBaseline(IEnumerable<string> entries)
         {
+            config.LastAppliedClientDisabled = SortedClean(entries);
+        }
+
+        /// <summary><see cref="Clean"/>, sorted the way the baseline is stored.</summary>
+        private static List<string> SortedClean(IEnumerable<string> entries)
+        {
             List<string> cleaned = Clean(entries);
             cleaned.Sort(StringComparer.OrdinalIgnoreCase);
-            config.LastAppliedClientDisabled = cleaned;
+            return cleaned;
         }
 
         // ---------------------------------------------------------------- shared BetterMods state
@@ -1514,7 +2057,7 @@ namespace BetterMods.Profiles
         {
             bool changed = false;
 
-            foreach (ModProfile profile in config.Profiles)
+            foreach (ModProfile profile in profiles)
             {
                 if (SharedModRule.InStep(profile.DisabledMods, live)) continue;
 
@@ -1818,29 +2361,46 @@ namespace BetterMods.Profiles
         private static ModProfile Find(string id)
         {
             if (string.IsNullOrEmpty(id)) return null;
-            return config.Profiles.FirstOrDefault(p => p.Id == id);
+            return profiles.FirstOrDefault(p => p.Id == id);
         }
 
         /// <summary>
-        /// Returns the active profile, repairing a dangling/blank active id in place. Null when there
-        /// is no profile yet (<see cref="SeedIfEmpty"/>).
+        /// The profile last applied - whose disabled set <c>ClientSettings</c> holds - of ANY game
+        /// version, repairing a dangling/blank active id in place by pointing it at the first profile
+        /// for this client (never at a hidden one). Null when there is no such profile yet
+        /// (<see cref="SeedIfEmpty"/>). Caller holds the lock.
+        /// </summary>
+        private static ModProfile Applied()
+        {
+            ModProfile applied = Find(config.ActiveProfileId);
+            if (applied != null) return applied;
+
+            ModProfile first = profiles.FirstOrDefault(Visible);
+            if (first == null) return null;
+
+            config.ActiveProfileId = first.Id;
+            return first;
+        }
+
+        /// <summary>
+        /// <see cref="ActiveProfile"/>: the applied profile when it is for this client, else the first
+        /// profile for this client as a stand-in. The stand-in is NOT written to
+        /// <see cref="BetterModsConfig.ActiveProfileId"/>: the other install still finds its own active
+        /// profile, and nothing claims a profile was applied that was not. Null when there is no profile
+        /// for this client yet. Caller holds the lock.
         /// </summary>
         private static ModProfile ResolveActive()
         {
-            ModProfile active = Find(config.ActiveProfileId);
-            if (active != null) return active;
+            ModProfile applied = Applied();
+            if (applied != null && Visible(applied)) return applied;
 
-            if (config.Profiles.Count == 0) return null;
-
-            active = config.Profiles[0];
-            config.ActiveProfileId = active.Id;
-            return active;
+            return profiles.FirstOrDefault(Visible);
         }
 
         private static string NextAutoName()
         {
             HashSet<int> taken = new HashSet<int>();
-            foreach (ModProfile p in config.Profiles)
+            foreach (ModProfile p in profiles)
             {
                 if (p.Name == null) continue;
                 if (!p.Name.StartsWith("Profile ", StringComparison.OrdinalIgnoreCase)) continue;
@@ -1890,6 +2450,8 @@ namespace BetterMods.Profiles
         private const string ProfilesUnsaved = "Changed, but the profile file could not be saved";
         private const string ProfileNotSaved = "Nothing changed - the profile file could not be saved";
         private const string NoProfile = "Nothing changed - there is no profile to save it in";
+        private const string OtherVersionProfile = "Nothing changed - that profile is for another game version";
+        private const string ProfileFileNotRetired = "Deleted, but its file could not be renamed - it returns after a restart";
 
         private static string writeProblem;
 

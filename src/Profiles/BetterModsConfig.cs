@@ -1,4 +1,6 @@
 using System.Collections.Generic;
+using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
 
 namespace BetterMods.Profiles
 {
@@ -18,6 +20,16 @@ namespace BetterMods.Profiles
         /// "every installed copy of this mod is off" — see
         /// <c>ProfileStore.SetVersionSelection</c>.</description></item>
         /// <item><description>5 — adds <see cref="TrustedLinkHosts"/>.</description></item>
+        /// <item><description>6 — adds <see cref="ModProfile.GameVersion"/> (major.minor; an empty
+        /// one is adopted for the running client on load), and every persisted type keeps keys it does
+        /// not know (<c>[JsonExtensionData]</c>). <c>ProfileStore.Migrate</c> never LOWERS
+        /// <see cref="Version"/>: a file from a newer build keeps its number
+        /// (<see cref="ProfileGameVersionRules.SchemaVersionToWrite"/>).</description></item>
+        /// <item><description>7 — profiles move OUT of this file, one file each, into
+        /// <c>&lt;ModConfig&gt;\BetterMods\Profiles\</c>. <see cref="Profiles"/> is only read (the v6
+        /// layout, or an older build that wrote it back) and is merged into the files on every load,
+        /// then stripped. The first migration keeps a copy of the v6 file as
+        /// <c>bettermods.v6.bak</c>.</description></item>
         /// </list>
         /// Every bump so far has been purely additive, so an older file simply has no key for the new
         /// field and Newtonsoft leaves it at its initialiser; <c>ProfileStore.Migrate</c> only has to
@@ -30,12 +42,21 @@ namespace BetterMods.Profiles
         /// (ModLoader.cs:325). Both directions therefore keep working.
         /// </para>
         /// </summary>
-        public const int CurrentVersion = 5;
+        public const int CurrentVersion = 7;
 
         /// <summary>Schema version, bumped when the on-disk shape changes.</summary>
         public int Version = CurrentVersion;
 
-        public List<ModProfile> Profiles = new List<ModProfile>();
+        /// <summary>
+        /// The LEGACY profile array (schema v1-v6). Since v7 profiles live in their own files and the
+        /// running store is <c>ProfileStore</c>'s list; this is only what was read from - and what is
+        /// written back to - <c>bettermods.json</c>: on load every entry is merged into the files
+        /// (<see cref="ProfileFileRules.PlanStaleArray"/>), and on save it holds only profiles that have
+        /// no file yet (normally none, so the key is omitted). Released builds read only this array, so
+        /// one may write it back; the next load merges it again.
+        /// </summary>
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+        public List<ModProfile> Profiles;
 
         /// <summary><see cref="ModProfile.Id"/> of the currently active profile.</summary>
         public string ActiveProfileId = "";
@@ -65,5 +86,12 @@ namespace BetterMods.Profiles
         /// (or the whole key) brings the confirmation back. Added in v5.
         /// </summary>
         public List<string> TrustedLinkHosts = new List<string>();
+
+        /// <summary>
+        /// Keys this build does not know (written by a newer BetterMods), kept so a load/save round
+        /// trip does not drop them. Never read.
+        /// </summary>
+        [JsonExtensionData]
+        public IDictionary<string, JToken> UnknownKeys;
     }
 }

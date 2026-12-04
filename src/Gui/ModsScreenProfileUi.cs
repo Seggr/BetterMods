@@ -128,13 +128,14 @@ namespace BetterMods.Gui
 
         /// <summary>
         /// Id of the profile currently being viewed/edited. Self-heals to the active profile when
-        /// it is unset or names a profile that no longer exists.
+        /// it is unset or names a profile that no longer exists - or one for another game version,
+        /// which is never shown here.
         /// </summary>
         public static string ViewedProfileId
         {
             get
             {
-                if (viewedProfileId != null && ProfileStore.FindProfile(viewedProfileId) != null) return viewedProfileId;
+                if (viewedProfileId != null && ProfileStore.IsVisibleProfile(viewedProfileId)) return viewedProfileId;
 
                 viewedProfileId = ProfileStore.ActiveProfile?.Id;
                 return viewedProfileId;
@@ -332,7 +333,8 @@ namespace BetterMods.Gui
                 return;
             }
 
-            if (profileId == null || profileId != ProfileStore.ActiveProfile?.Id) return;
+            // Only the profile whose set is live - not a stand-in for one made for another game version.
+            if (!ProfileStore.IsLiveProfile(profileId)) return;
 
             if (ProfileStore.PushGroupToClientSettings(group.Keys, group.Enabled ? group.SelectedKey : null)) MirrorLiveStatus(group);
         }
@@ -345,7 +347,7 @@ namespace BetterMods.Gui
         public static void MirrorToClientSettingsIfActive(string profileId, IReadOnlyList<ModVersionGroup> groups)
         {
             if (groups == null || groups.Count == 0) return;
-            if (profileId == null || profileId != ProfileStore.ActiveProfile?.Id) return;
+            if (!ProfileStore.IsLiveProfile(profileId)) return;
 
             List<KeyValuePair<List<string>, string>> pushes = new List<KeyValuePair<List<string>, string>>();
             foreach (ModVersionGroup group in groups)
@@ -868,7 +870,7 @@ namespace BetterMods.Gui
                 // button turning disabled says it.
                 bool readOnly = ProfileStore.PersistenceSuspended;
                 string shortcutFailed = Startup.StartupOffer.LastError != null ? ShortcutFailedNotice : null;
-                string notice = readOnly ? ReadOnlyNotice : shortcutFailed ?? RestartNotice();
+                string notice = readOnly ? ReadOnlyNotice : shortcutFailed ?? RestartNotice() ?? OtherVersionAppliedNotice();
                 double[] noticeColor = readOnly || shortcutFailed != null ? GuiStyle.ErrorTextColor : GuiStyle.WarningTextColor;
 
                 double tabRowHeight = shift - TabRowGap;
@@ -1059,6 +1061,16 @@ namespace BetterMods.Gui
         /// live state is unknown.
         /// </para>
         /// </summary>
+        private static string OtherVersionAppliedNotice()
+        {
+            ModProfile hidden = ProfileStore.HiddenActiveProfile;
+            if (hidden == null) return null;
+
+            // ASCII, one line in the 220-wide slot. The tab highlighted as active is a stand-in that
+            // was never applied; Apply Profile is what puts a profile for this version in place.
+            return "Mods set by a " + ModUpdateRules.AsciiLine(ProfileGameVersionRules.Tag(hidden.GameVersion), 10) + " profile";
+        }
+
         private static string RestartNotice()
         {
             return LoadedModVersions.ModIdsNeedingRestart(GroupsByModId.Values).Exists(id => !SharedModRule.IsShared(id))

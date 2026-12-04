@@ -43,6 +43,7 @@ namespace BetterMods.Gui
         public const string ImportButtonKey = "bettermods-importprofile";
 
         private const string FileHref = "bmimportfile:";
+        private const string StoredHref = "bmimportstored:";
         private const string ModPageHref = "bmmodpage:";
 
         /// <summary>Names listed per section of a confirmation before "and N more".</summary>
@@ -242,8 +243,14 @@ namespace BetterMods.Gui
 
             List<ProfileExportFile> files = ProfileExports.ListFiles();
 
+            // Stored profiles made for another game version - hidden from the tabs, offered here only,
+            // to migrate a copy for this version. Taken once, so an index in a link stays valid.
+            List<ModProfile> others = ProfileStore.OtherVersionProfiles;
+
             StringBuilder body = new StringBuilder();
-            body.Append("Paste a profile someone shared with you, or pick an exported file.\n\n");
+            body.Append(others.Count > 0
+                ? "Paste a profile someone shared with you, pick an exported file, or copy one of your profiles from another game version.\n\n"
+                : "Paste a profile someone shared with you, or pick an exported file.\n\n");
 
             if (files.Count == 0)
             {
@@ -256,6 +263,17 @@ namespace BetterMods.Gui
                 {
                     body.Append("<a href=\"").Append(FileHref).Append(i).Append("\">").Append(Vtml(files[i].FileName)).Append("</a>")
                         .Append("  <font opacity=\"0.6\">").Append(files[i].ModifiedUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm")).Append("</font>\n");
+                }
+            }
+
+            if (others.Count > 0)
+            {
+                body.Append("\n\n<strong>From another game version</strong> (migrated into a copy for ")
+                    .Append(Vtml(ProfileGameVersionRules.Label(ModUpdateService.GameVersionChecked))).Append("; the original stays):\n");
+                for (int i = 0; i < others.Count; i++)
+                {
+                    body.Append("<a href=\"").Append(StoredHref).Append(i).Append("\">").Append(Vtml(others[i].Name)).Append("</a>")
+                        .Append("  <font opacity=\"0.6\">").Append(Vtml(ProfileGameVersionRules.Label(others[i].GameVersion))).Append("</font>\n");
                 }
             }
 
@@ -289,7 +307,16 @@ namespace BetterMods.Gui
                     Post(() =>
                     {
                         Return(screen);
-                        if (href == null || !href.StartsWith(FileHref, StringComparison.Ordinal)) return;
+                        if (href == null) return;
+
+                        if (href.StartsWith(StoredHref, StringComparison.Ordinal))
+                        {
+                            if (!int.TryParse(href.Substring(StoredHref.Length), out int stored) || stored < 0 || stored >= others.Count) return;
+                            FromStoredProfile(screen, others[stored]);
+                            return;
+                        }
+
+                        if (!href.StartsWith(FileHref, StringComparison.Ordinal)) return;
                         if (!int.TryParse(href.Substring(FileHref.Length), out int index) || index < 0 || index >= files.Count) return;
 
                         SharedProfile shared = ProfileExports.Read(files[index].Path, out string error);
@@ -310,7 +337,32 @@ namespace BetterMods.Gui
             Continue(screen, shared, error, source);
         }
 
-        private static void Continue(GuiScreenMods screen, SharedProfile shared, string error, string source)
+        /// <summary>
+        /// A stored profile made for another game version, picked in the chooser: its disabled set is
+        /// turned into the same input a shared file gives (<see cref="ProfileImportRules.FromStoredProfile"/>),
+        /// against what is installed now, and goes through the ordinary import from there - name,
+        /// plan, confirmation, a NEW profile stamped for this version. The original is never changed.
+        /// </summary>
+        private static void FromStoredProfile(GuiScreenMods screen, ModProfile stored)
+        {
+            if (stored == null || ProfileStore.FindProfile(stored.Id) == null)
+            {
+                Message(screen, "Cannot import profile", "That profile no longer exists.");
+                return;
+            }
+
+            List<InstalledModVersions> installed = InstalledNow(out bool reliable);
+            if (!reliable)
+            {
+                Message(screen, "Cannot import profile", "The installed mod list could not be read, so BetterMods cannot tell which mods the profile uses. Press Reload Mods and try again.");
+                return;
+            }
+
+            SharedProfile shared = ProfileImportRules.FromStoredProfile(stored.Name, ProfileStore.GetDisabledMods(stored.Id), installed, stored.GameVersion);
+            Continue(screen, shared, null, "The profile " + ModUpdateRules.AsciiLine(stored.Name, 60), fromStored: true);
+        }
+
+        private static void Continue(GuiScreenMods screen, SharedProfile shared, string error, string source, bool fromStored = false)
         {
             if (shared == null)
             {
@@ -318,17 +370,42 @@ namespace BetterMods.Gui
                 return;
             }
 
-            AskName(screen, shared);
+            AskName(screen, shared, fromStored);
+        }
+
+        /// <summary>
+        /// True when <paramref name="shared"/> was made for another game version (major.minor) than the
+        /// running one - a shared file's <c>gameVersion</c>, or a stored profile's tag. Importing it is a
+        /// MIGRATION: the player is warned, and once the copy exists the Mod DB is asked for releases
+        /// tagged for this version.
+        /// </summary>
+        private static bool IsMigration(SharedProfile shared)
+        {
+            return shared != null && ProfileGameVersionRules.IsDifferentGameVersion(shared.GameVersion, ModUpdateService.GameVersionChecked);
         }
 
         // ---------------------------------------------------------------- import: name, plan, confirm
 
-        private static void AskName(GuiScreenMods screen, SharedProfile shared)
+        private static void AskName(GuiScreenMods screen, SharedProfile shared, bool fromStored)
         {
-            string intro = "\"" + shared.Name + "\" lists " + Plural(shared.Mods.Count, "mod") +
-                           (string.IsNullOrEmpty(shared.GameVersion) ? "" : ", exported on Vintage Story " + shared.GameVersion) +
-                           (string.IsNullOrEmpty(shared.ExportedBy) ? "" : " with " + shared.ExportedBy) +
-                           ". It becomes a new profile; your other profiles are not changed.";
+            string running = ProfileGameVersionRules.Label(ModUpdateService.GameVersionChecked);
+            string intro;
+
+            if (IsMigration(shared))
+            {
+                // Plain text, capped at 400 by the prompt.
+                string made = ProfileGameVersionRules.Label(shared.GameVersion);
+                intro = "\"" + shared.Name + "\" was made for " + made + ". It will be migrated to " + running +
+                        ": a NEW profile for this version is created" + (fromStored ? " and the original stays for " + made : "") +
+                        ". Mods are matched to what is installed here, and releases tagged for this version are offered where needed.";
+            }
+            else
+            {
+                intro = "\"" + shared.Name + "\" lists " + Plural(shared.Mods.Count, "mod") +
+                        (string.IsNullOrEmpty(shared.GameVersion) ? "" : ", exported on Vintage Story " + shared.GameVersion) +
+                        (string.IsNullOrEmpty(shared.ExportedBy) ? "" : " with " + shared.ExportedBy) +
+                        ". It becomes a new profile; your other profiles are not changed.";
+            }
 
             ShowModal(screen, manager => new GuiScreenBetterModsTextPrompt(
                 "Import profile",
@@ -344,13 +421,13 @@ namespace BetterMods.Gui
                 (confirmed, name, _) => Post(() =>
                 {
                     Return(screen);
-                    if (confirmed) ConfirmPlan(screen, shared, name);
+                    if (confirmed) ConfirmPlan(screen, shared, name, fromStored);
                 }),
                 manager,
                 screen));
         }
 
-        private static void ConfirmPlan(GuiScreenMods screen, SharedProfile shared, string name)
+        private static void ConfirmPlan(GuiScreenMods screen, SharedProfile shared, string name, bool fromStored)
         {
             string blocked = ImportBlocked();
             if (blocked != null)
@@ -367,11 +444,11 @@ namespace BetterMods.Gui
             }
 
             ImportPlan plan = ProfileImportRules.Plan(installed, shared);
-            string body = PlanBody(shared, name, plan);
+            string body = PlanBody(shared, name, plan, fromStored);
             string confirmLabel = plan.Downloads.Count > 0 ? "Create and download" : "Create profile";
 
             ShowModal(screen, manager => new GuiScreenBetterModsConfirm(
-                "Import profile", body, confirmLabel, null,
+                IsMigration(shared) ? "Migrate profile" : "Import profile", body, confirmLabel, null,
                 choice => Post(() =>
                 {
                     Return(screen);
@@ -380,9 +457,21 @@ namespace BetterMods.Gui
                 manager, screen));
         }
 
-        private static string PlanBody(SharedProfile shared, string name, ImportPlan plan)
+        private static string PlanBody(SharedProfile shared, string name, ImportPlan plan, bool fromStored)
         {
             StringBuilder body = new StringBuilder();
+            bool migration = IsMigration(shared);
+
+            if (migration)
+            {
+                string made = Vtml(ProfileGameVersionRules.Label(shared.GameVersion));
+                string running = Vtml(ProfileGameVersionRules.Label(ModUpdateService.GameVersionChecked));
+                body.Append("<strong>Made for ").Append(made).Append(" - migrating to ").Append(running).Append(".</strong> ")
+                    .Append("A new profile is created for this version")
+                    .Append(fromStored ? "; the original is not changed and stays available to " + made : "")
+                    .Append(". Afterwards each of its mods is looked up on the Mod DB, and a release tagged for this version is offered where the one in the profile is not.\n\n");
+            }
+
             body.Append("Create the profile <strong>").Append(Vtml(name)).Append("</strong>?");
             if (!string.IsNullOrEmpty(shared.Description)) body.Append("\n<font opacity=\"0.6\">").Append(Vtml(shared.Description)).Append("</font>");
             body.Append("\n\n");
@@ -415,7 +504,8 @@ namespace BetterMods.Gui
 
             if (plan.TurnedOff.Count > 0)
             {
-                body.Append("<strong>Off in the new profile (").Append(plan.TurnedOff.Count).Append(")</strong> - installed here but not in the file: ")
+                body.Append("<strong>Off in the new profile (").Append(plan.TurnedOff.Count).Append(")</strong> - ")
+                    .Append(fromStored ? "off in the original: " : "installed here but not in the file: ")
                     .Append(Vtml(NameList(plan.TurnedOff))).Append("\n\n");
             }
 
@@ -439,6 +529,9 @@ namespace BetterMods.Gui
             public string ProfileId;
             public string Name;
             public ImportPlan Plan;
+
+            /// <summary>The profile was made for another game version (<see cref="IsMigration"/>).</summary>
+            public bool Migrating;
         }
 
         private static void Execute(GuiScreenMods screen, SharedProfile shared, string name, ImportPlan plan)
@@ -463,10 +556,12 @@ namespace BetterMods.Gui
                 }
 
                 ModsScreenProfileUi.SetViewedProfile(created.Id);
-                ImportSession session = new ImportSession { ProfileId = created.Id, Name = created.Name, Plan = plan };
+                ImportSession session = new ImportSession { ProfileId = created.Id, Name = created.Name, Plan = plan, Migrating = IsMigration(shared) };
 
-                BetterModsModSystem.Logger?.Notification("[BetterMods] Imported profile '" + created.Name + "': " + plan.Installed.Count + " installed, " +
-                    plan.Downloads.Count + " to download, " + plan.Unavailable.Count + " unavailable, " + plan.TurnedOff.Count + " switched off.");
+                BetterModsModSystem.Logger?.Notification("[BetterMods] Imported profile '" + created.Name + "'" +
+                    (session.Migrating ? " (migrated from " + ProfileGameVersionRules.Label(shared.GameVersion) + ")" : "") + ": " +
+                    plan.Installed.Count + " installed, " + plan.Downloads.Count + " to download, " + plan.Unavailable.Count + " unavailable, " +
+                    plan.TurnedOff.Count + " switched off.");
 
                 if (plan.Downloads.Count == 0)
                 {
@@ -510,6 +605,12 @@ namespace BetterMods.Gui
             public ImportMod Mod;
             public string Reason;
 
+            /// <summary>
+            /// Not a failure: a migrated mod that IS installed, looked up to see whether a release tagged
+            /// for this game version should be offered instead (<see cref="ProfileImportRules.OffersTaggedRelease"/>).
+            /// </summary>
+            public bool Review;
+
             public bool NotOnDb;
             public string LookupError;
             public List<ModRelease> Releases;
@@ -543,27 +644,122 @@ namespace BetterMods.Gui
                     failures.Add(new ImportLookup { Mod = mod, Reason = "the Mod DB cannot be asked for version " + mod.Version });
                 }
 
+                // A migration also asks the Mod DB about every mod it did install, to offer a release
+                // tagged for this game version where the one in the profile is not.
+                List<ImportLookup> reviews = session.Migrating ? MigrationReviews(session, results) : new List<ImportLookup>();
+
                 List<string> parts = new List<string>();
                 if (downloaded > 0) parts.Add(downloaded + " downloaded");
                 if (session.Plan.Installed.Count > 0) parts.Add(session.Plan.Installed.Count + " already installed");
-                string head = "Imported \"" + ModUpdateRules.AsciiLine(session.Name, 40) + "\"" + (parts.Count > 0 ? " (" + string.Join(", ", parts) + ")" : "");
+                string head = (session.Migrating ? "Migrated \"" : "Imported \"") + ModUpdateRules.AsciiLine(session.Name, 40) + "\"" +
+                              (parts.Count > 0 ? " (" + string.Join(", ", parts) + ")" : "");
 
-                if (failures.Count == 0)
+                if (failures.Count == 0 && reviews.Count == 0)
                 {
-                    Report(writeProblem != null ? head + " - " + writeProblem : head + " - press Apply Profile to use it", writeProblem != null);
+                    ReportDone(session, head, writeProblem);
                     return;
                 }
 
                 if (writeProblem != null) head += " - " + writeProblem;
 
-                Report(head + " - " + failures.Count + " not installed, looking for their newest releases...", true);
-                LookUpLatest(screen, failures, head, () => ShowFailures(screen, session, failures, head));
+                Report(head + (failures.Count > 0 ? " - " + failures.Count + " not installed, looking for their newest releases..." : " - checking the Mod DB for releases for this game version..."),
+                    failures.Count > 0);
+
+                List<ImportLookup> all = failures.Concat(reviews).ToList();
+                LookUpLatest(screen, all, head, () =>
+                {
+                    List<ImportLookup> offered = KeptReviews(reviews);
+                    if (failures.Count == 0 && offered.Count == 0)
+                    {
+                        ReportDone(session, head, null);
+                        return;
+                    }
+
+                    ShowFailures(screen, session, failures, offered, head);
+                });
             }
             catch (Exception e)
             {
                 BetterModsModSystem.Logger?.Error("[BetterMods] Finishing a profile import failed.");
                 BetterModsModSystem.Logger?.Error(e);
                 Report("Imported \"" + ModUpdateRules.AsciiLine(session?.Name, 40) + "\", but its summary failed (see the log)", true);
+            }
+        }
+
+        /// <summary>
+        /// The success line of an import with nothing left to offer. A migration adds how many of the
+        /// new profile's mods have unmet dependencies (<see cref="DependencySummary"/>).
+        /// </summary>
+        private static void ReportDone(ImportSession session, string head, string writeProblem)
+        {
+            if (writeProblem != null)
+            {
+                Report(head + " - " + writeProblem, true);
+                return;
+            }
+
+            string dependencies = session.Migrating ? DependencySummary(session.ProfileId) : null;
+            Report(head + (dependencies != null ? " - " + dependencies : " - press Apply Profile to use it"), dependencies != null);
+        }
+
+        /// <summary>
+        /// One <see cref="ImportLookup.Review"/> per mod a migration switched on - selected because it
+        /// was installed, or just downloaded - except game-provided ones. Looked up after the failures,
+        /// so they never push a failure past <see cref="MaxLookups"/>.
+        /// </summary>
+        private static List<ImportLookup> MigrationReviews(ImportSession session, List<DependencyInstallResult> results)
+        {
+            List<ImportLookup> reviews = new List<ImportLookup>();
+            string reason = "not tagged for " + ModUpdateRules.AsciiLine(ModUpdateService.GameVersionChecked, 30);
+
+            foreach (ImportMod mod in session.Plan.Installed)
+            {
+                if (mod == null || ProfileShareFormat.IsReservedModId(mod.ModId)) continue;
+                reviews.Add(new ImportLookup { Mod = mod, Reason = reason, Review = true });
+            }
+
+            foreach (DependencyInstallResult result in results ?? new List<DependencyInstallResult>())
+            {
+                if (result?.InstalledKey == null || ProfileShareFormat.IsReservedModId(result.ModId)) continue;
+
+                ImportMod mod = session.Plan.Downloads.FirstOrDefault(d => string.Equals(d.ModId, result.ModId, StringComparison.OrdinalIgnoreCase))
+                                ?? new ImportMod { ModId = result.ModId, Version = result.Version };
+                reviews.Add(new ImportLookup { Mod = mod, Reason = reason, Review = true });
+            }
+
+            return reviews;
+        }
+
+        /// <summary>The reviews that ended with an offer (<see cref="ProfileImportRules.OffersTaggedRelease"/>). Main thread.</summary>
+        private static List<ImportLookup> KeptReviews(List<ImportLookup> reviews)
+        {
+            string running = ModUpdateService.GameVersionChecked;
+            return reviews.Where(r => r.Releases != null && ProfileImportRules.OffersTaggedRelease(r.Mod.Version, r.Releases, r.Pick, running)).ToList();
+        }
+
+        /// <summary>
+        /// "N mods with unmet dependencies" for <paramref name="profileId"/> - the cards' own check
+        /// (<see cref="DependencyFixService.BuildView"/>, <see cref="DependencyRules.Issues"/>) over the
+        /// installed mods - or null when there are none or it cannot be told. Never throws.
+        /// </summary>
+        private static string DependencySummary(string profileId)
+        {
+            try
+            {
+                List<ModContainer> mods = InstalledModScanner.MenuMods(ClientProgram.screenManager, out bool reliable);
+                if (!reliable) return null;
+
+                List<ModVersionGroup> groups = ModGrouping.Build(mods.Where(m => m?.Info != null).ToList(), profileId);
+                DependencyView view = DependencyFixService.BuildView(groups);
+                if (view == null) return null;
+
+                int count = groups.Count(g => g != null && view.IssuesFor(g).Count > 0);
+                return count == 0 ? null : Plural(count, "mod") + " with unmet dependencies - see their cards (Fix dependencies)";
+            }
+            catch (Exception e)
+            {
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not check the dependencies of a migrated profile: " + e.Message);
+                return null;
             }
         }
 
@@ -676,7 +872,8 @@ namespace BetterMods.Gui
                     // Late: the mods screen is gone (or under another dialog). No modal over whatever
                     // is open now - the results go to the log and the status line.
                     LogDroppedLookups(failures);
-                    Report(head + " - " + failures.Count + " not installed (see the log)", true);
+                    int notInstalled = failures.Count(f => !f.Review);
+                    Report(head + (notInstalled > 0 ? " - " + notInstalled + " not installed (see the log)" : " - its Mod DB check was not finished (see the log)"), true);
                     return;
                 }
 
@@ -689,6 +886,8 @@ namespace BetterMods.Gui
             BetterModsModSystem.Logger?.Notification("[BetterMods] The mods screen was closed before the Mod DB lookups for an imported profile finished; not installed:");
             foreach (ImportLookup failure in failures)
             {
+                if (failure.Review) continue;
+
                 string newest = failure.Pick != null ? "newest " + failure.Pick.Release.Version
                     : failure.NotOnDb ? "not on the Mod DB"
                     : failure.LookupError != null ? "lookup failed: " + failure.LookupError
@@ -698,16 +897,39 @@ namespace BetterMods.Gui
             }
         }
 
-        private static void ShowFailures(GuiScreenMods screen, ImportSession session, List<ImportLookup> failures, string head)
+        /// <summary>
+        /// The list after an import: <paramref name="failures"/> (not installed at the version asked
+        /// for) with their newest release, and - for a migration - <paramref name="reviews"/> (installed,
+        /// but at a version not tagged for this game version, with one that is). "Install latest" takes
+        /// every entry that has a pick.
+        /// </summary>
+        private static void ShowFailures(GuiScreenMods screen, ImportSession session, List<ImportLookup> failures, List<ImportLookup> reviews, string head)
         {
-            List<ImportLookup> candidates = failures.Where(f => f.Pick != null).ToList();
-            Report(head + " - " + failures.Count + " not installed" + (candidates.Count > 0 ? ", " + candidates.Count + " with a newer release to offer" : ""), true);
+            reviews ??= new List<ImportLookup>();
+            List<ImportLookup> candidates = failures.Where(f => f.Pick != null).Concat(reviews).ToList();
+
+            string dependencies = session.Migrating ? DependencySummary(session.ProfileId) : null;
+            List<string> line = new List<string>();
+            if (failures.Count > 0) line.Add(failures.Count + " not installed");
+            if (reviews.Count > 0) line.Add(Plural(reviews.Count, "release") + " for this game version to offer");
+            else if (candidates.Count > 0) line.Add(candidates.Count + " with a newer release to offer");
+            if (dependencies != null) line.Add(dependencies);
+            Report(head + " - " + string.Join(", ", line), true);
 
             if (screen == null || !screen.IsOpened) return;
 
             string running = ModUpdateRules.AsciiLine(ModUpdateService.GameVersionChecked, 30);
             StringBuilder body = new StringBuilder();
-            body.Append("Created <strong>").Append(Vtml(session.Name)).Append("</strong>, but these mods could not be installed at the version in the file:\n\n");
+
+            if (failures.Count > 0)
+            {
+                body.Append("Created <strong>").Append(Vtml(session.Name)).Append("</strong>, but these mods could not be installed at the version in the ")
+                    .Append(session.Migrating ? "profile" : "file").Append(":\n\n");
+            }
+            else
+            {
+                body.Append("Created <strong>").Append(Vtml(session.Name)).Append("</strong>.\n\n");
+            }
 
             foreach (ImportLookup failure in failures)
             {
@@ -739,14 +961,32 @@ namespace BetterMods.Gui
                 body.Append('\n');
             }
 
+            if (reviews.Count > 0)
+            {
+                body.Append(failures.Count > 0 ? "\n" : "")
+                    .Append("<strong>Not tagged for ").Append(Vtml(running)).Append(" (").Append(reviews.Count).Append("):</strong>\n");
+
+                foreach (ImportLookup review in reviews)
+                {
+                    ImportMod mod = review.Mod;
+                    body.Append("- <a href=\"").Append(ModPageHref).Append(Vtml(mod.ModId)).Append("\">").Append(Vtml(mod.Label)).Append("</a> ")
+                        .Append(Vtml(mod.Version)).Append(" <font opacity=\"0.6\">to</font> <strong>").Append(Vtml(review.Pick.Release.Version)).Append("</strong>\n");
+                }
+            }
+
+            if (dependencies != null)
+            {
+                body.Append("\n<font opacity=\"0.6\">").Append(Vtml(dependencies)).Append(".</font>\n");
+            }
+
             if (candidates.Count > 0)
             {
-                body.Append("\n<font opacity=\"0.6\">Install latest puts the newest release shown above into <strong>")
-                    .Append(Vtml(session.Name)).Append("</strong> for each mod that has one. A release not tagged for your game version may not work.</font>");
+                body.Append("\n<font opacity=\"0.6\">Install latest puts the release shown above into <strong>")
+                    .Append(Vtml(session.Name)).Append("</strong> for each mod that has one; other profiles keep their versions. A release not tagged for your game version may not work.</font>");
             }
 
             ShowModal(screen, manager => new GuiScreenBetterModsConfirm(
-                "Some mods were not installed", body.ToString(), "Install latest", null,
+                failures.Count > 0 ? "Some mods were not installed" : "Releases for " + running, body.ToString(), "Install latest", null,
                 choice => Post(() =>
                 {
                     Return(screen);
@@ -764,10 +1004,10 @@ namespace BetterMods.Gui
                         if (href == null || !href.StartsWith(ModPageHref, StringComparison.Ordinal)) return;
 
                         string modId = href.Substring(ModPageHref.Length);
-                        if (!failures.Any(f => string.Equals(f.Mod.ModId, modId, StringComparison.OrdinalIgnoreCase))) return;
+                        if (!failures.Concat(reviews).Any(f => string.Equals(f.Mod.ModId, modId, StringComparison.OrdinalIgnoreCase))) return;
 
                         // Comes back to this list after the page opened (or the question was answered).
-                        ModsScreenProfileUi.OpenModPage(screen, modId, () => ShowFailures(screen, session, failures, head));
+                        ModsScreenProfileUi.OpenModPage(screen, modId, () => ShowFailures(screen, session, failures, reviews, head));
                     });
                 }));
         }
@@ -819,7 +1059,7 @@ namespace BetterMods.Gui
                 if (selections.Count > 0)
                 {
                     ProfileStore.SetVersionSelections(session.ProfileId, selections);
-                    if (ProfileStore.ActiveProfile?.Id == session.ProfileId) ProfileStore.PushGroupsToClientSettings(selections);
+                    if (ProfileStore.IsLiveProfile(session.ProfileId)) ProfileStore.PushGroupsToClientSettings(selections);
                 }
 
                 string problem = ProfileStore.TakeWriteProblem();
@@ -855,32 +1095,7 @@ namespace BetterMods.Gui
         /// <summary>Every installed mod id with its keys newest first, as the planner wants them.</summary>
         private static List<InstalledModVersions> InstalledNow(out bool reliable)
         {
-            List<InstalledModVersions> result = new List<InstalledModVersions>();
-            Dictionary<string, InstalledModVersions> byId = new Dictionary<string, InstalledModVersions>(StringComparer.OrdinalIgnoreCase);
-
-            foreach (ModContainer mod in InstalledModScanner.MenuMods(ClientProgram.screenManager, out reliable))
-            {
-                string modId = InstalledModScanner.ModIdOf(mod);
-                string key = InstalledModScanner.EntryKey(mod);
-                if (string.IsNullOrEmpty(modId) || key == null) continue;
-
-                if (!byId.TryGetValue(modId, out InstalledModVersions entry))
-                {
-                    entry = new InstalledModVersions { ModId = modId };
-                    byId[modId] = entry;
-                    result.Add(entry);
-                }
-
-                if (!entry.Keys.Contains(key, StringComparer.OrdinalIgnoreCase)) entry.Keys.Add(key);
-                if (mod.Info.CoreMod) entry.Core = true;
-            }
-
-            foreach (InstalledModVersions entry in result)
-            {
-                entry.Keys.Sort((a, b) => ModGrouping.CompareNewestFirst(ProfileImportRules.VersionOf(a), ProfileImportRules.VersionOf(b)));
-            }
-
-            return result;
+            return InstalledModScanner.MenuModVersions(ClientProgram.screenManager, out reliable);
         }
 
         /// <summary>Puts <paramref name="make"/>'s screen over the mods screen on the next frame, if that is still the open screen.</summary>

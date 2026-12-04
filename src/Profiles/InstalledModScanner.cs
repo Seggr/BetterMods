@@ -191,6 +191,41 @@ namespace BetterMods.Profiles
             return info == null ? null : ModId(info);
         }
 
+        /// <summary>
+        /// Every installed mod id with its keys NEWEST FIRST, as the import planner wants them
+        /// (<see cref="ProfileImportRules.Plan"/>, <see cref="ProfileImportRules.FromStoredProfile"/>),
+        /// from the menu's mod list (<see cref="MenuMods"/>). <paramref name="reliable"/> as there.
+        /// </summary>
+        public static List<InstalledModVersions> MenuModVersions(ScreenManager screenManager, out bool reliable)
+        {
+            List<InstalledModVersions> result = new List<InstalledModVersions>();
+            Dictionary<string, InstalledModVersions> byId = new Dictionary<string, InstalledModVersions>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (ModContainer mod in MenuMods(screenManager, out reliable))
+            {
+                string modId = ModIdOf(mod);
+                string key = EntryKey(mod);
+                if (string.IsNullOrEmpty(modId) || key == null) continue;
+
+                if (!byId.TryGetValue(modId, out InstalledModVersions entry))
+                {
+                    entry = new InstalledModVersions { ModId = modId };
+                    byId[modId] = entry;
+                    result.Add(entry);
+                }
+
+                if (!entry.Keys.Contains(key, StringComparer.OrdinalIgnoreCase)) entry.Keys.Add(key);
+                if (mod.Info.CoreMod) entry.Core = true;
+            }
+
+            foreach (InstalledModVersions entry in result)
+            {
+                entry.Keys.Sort((a, b) => ModGrouping.CompareNewestFirst(ProfileImportRules.VersionOf(a), ProfileImportRules.VersionOf(b)));
+            }
+
+            return result;
+        }
+
         private static string DisplayName(ModContainer mod)
         {
             string name = mod?.Info?.Name;
