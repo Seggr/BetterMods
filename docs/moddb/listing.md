@@ -162,8 +162,8 @@ Notes for later edits:
   every `grid-area` end (the default pane's included) together. Spoilers inside a
   section use the lighter nested style (plain border, bold toggle). Text inside the grid inherits
   `line-height: 1.6` from its section, so its paragraphs and lists leave it out.
-- The file is **61,213 bytes with LF** and **61,629 bytes with CRLF** line endings (most of it inline
-  styling). The hard limit is 65,535 bytes, so **4,322** (LF) / **3,906** (CRLF) bytes are left. Check BOTH
+- The file is **61,211 bytes with LF** and **61,627 bytes with CRLF** line endings (most of it inline
+  styling). The hard limit is 65,535 bytes, so **4,324** (LF) / **3,908** (CRLF) bytes are left. Check BOTH
   counts after every edit, and keep at least 300 bytes free with CRLF. Image alt texts are short
   because the captions hold the full description; keep them short. Anything new needs an equal trim elsewhere -
   measure the byte count (not characters) after every edit.
