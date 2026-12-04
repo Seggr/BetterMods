@@ -27,6 +27,25 @@
     <Compile Include="..\..\src\Updates\SelfInstallRule.cs" Link="Updates\SelfInstallRule.cs" />
     <Compile Include="..\..\src\Updates\SelfUpdateRules.cs" Link="Updates\SelfUpdateRules.cs" />
     <Compile Include="..\..\src\Gui\ModDbBrowserUi.cs" Link="Gui\ModDbBrowserUi.cs" />
+    <Compile Include="..\..\src\Gui\LabelWrap.cs" Link="Gui\LabelWrap.cs" />
+    <!-- Config editor core: every src\Config file except ConfigCatalog.cs (the game edge). The IO
+         ones (discovery, declaration reader, file IO) take paths as parameters and use only
+         System.IO / System.IO.Compression. -->
+    <Compile Include="..\..\src\Config\ConfigPath.cs" Link="Config\ConfigPath.cs" />
+    <Compile Include="..\..\src\Config\ConfigDeclaration.cs" Link="Config\ConfigDeclaration.cs" />
+    <Compile Include="..\..\src\Config\ConfigDeclarationParser.cs" Link="Config\ConfigDeclarationParser.cs" />
+    <Compile Include="..\..\src\Config\ConfigJson.cs" Link="Config\ConfigJson.cs" />
+    <Compile Include="..\..\src\Config\ConfigDocument.cs" Link="Config\ConfigDocument.cs" />
+    <Compile Include="..\..\src\Config\ConfigValueRules.cs" Link="Config\ConfigValueRules.cs" />
+    <Compile Include="..\..\src\Config\ConfigDisplayModel.cs" Link="Config\ConfigDisplayModel.cs" />
+    <Compile Include="..\..\src\Config\ConfigDisplayBuilder.cs" Link="Config\ConfigDisplayBuilder.cs" />
+    <Compile Include="..\..\src\Config\ConfigDiscovery.cs" Link="Config\ConfigDiscovery.cs" />
+    <Compile Include="..\..\src\Config\ConfigFileMatcher.cs" Link="Config\ConfigFileMatcher.cs" />
+    <Compile Include="..\..\src\Config\ConfigFileIo.cs" Link="Config\ConfigFileIo.cs" />
+    <Compile Include="..\..\src\Config\ModDeclarationReader.cs" Link="Config\ModDeclarationReader.cs" />
+    <Compile Include="..\..\src\Config\ConfigSliderScale.cs" Link="Config\ConfigSliderScale.cs" />
+    <Compile Include="..\..\src\Config\ConfigSettingEdit.cs" Link="Config\ConfigSettingEdit.cs" />
+    <Compile Include="..\..\src\Config\ConfigListText.cs" Link="Config\ConfigListText.cs" />
   </ItemGroup>
 
   <ItemGroup>

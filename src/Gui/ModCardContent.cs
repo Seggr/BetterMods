@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Text;
+using BetterMods.Config;
 using BetterMods.Profiles;
 using BetterMods.Startup;
 using BetterMods.Updates;
@@ -36,6 +37,13 @@ namespace BetterMods.Gui
         /// and rebuilds (deferred) so the button shows its new state. Null for no button.
         /// </summary>
         public Action AddShortcut;
+
+        /// <summary>
+        /// Opens the config editor for a mod's files. The card shows "Settings" only when the session's
+        /// config list (<see cref="Config.ConfigCatalogCache"/>) has at least one file for the mod.
+        /// Null for no button.
+        /// </summary>
+        public Action<ConfigFileGroup> OpenConfig;
     }
 
     /// <summary>
@@ -163,6 +171,15 @@ namespace BetterMods.Gui
                     ModCard.AddButton(cell, StartupOffer.CanAdd
                         ? new ModCardButton(StartupOffer.ButtonLabel, ModCardButtonPriority.Normal, ModCardButtonStyle.Button, addShortcut)
                         : new ModCardButton(StartupOffer.ButtonLabel, ModCardButtonPriority.Normal, ModCardButtonStyle.DisabledButton));
+                }
+
+                // The mod's config files. Normal priority: it outlasts the mod page link and sits left of
+                // Fix dependencies, so the update action keeps the corner.
+                ConfigFileGroup configs = actions.OpenConfig != null ? ConfigCatalogCache.GroupFor(modId) : null;
+                if (configs != null)
+                {
+                    Action<ConfigFileGroup> openConfig = actions.OpenConfig;
+                    ModCard.AddButton(cell, new ModCardButton("Settings", ModCardButtonPriority.Normal, ModCardButtonStyle.Button, () => openConfig(configs)));
                 }
 
                 if (fixable && actions.FixDependencies != null && group != null)

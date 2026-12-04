@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
+using BetterMods.Config;
 using BetterMods.Profiles;
 using BetterMods.Startup;
 using BetterMods.Updates;
@@ -384,6 +385,11 @@ namespace BetterMods.Gui
                 string exportLabel = ExportLabelFor(listWidth, guiScale);
                 double exportOffset = ProfileShareUi.ButtonWidth(ApplyLabel, guiScale) + ButtonGap;
 
+                // The config files no installed mod claims, left of Close - only when there are some
+                // and the label clears the centred Browse button (BuildCells, above, refreshed the list).
+                string otherConfigsLabel = ConfigCatalogCache.OtherGroup != null ? OtherConfigsLabelFor(listWidth, guiScale) : null;
+                double otherConfigsOffset = -(ProfileShareUi.ButtonWidth(CloseLabel, guiScale) + ButtonGap);
+
                 SingleComposer?.Dispose();
                 GuiComposer composer = capi.Gui.CreateCompo(ComposerName, ElementStdBounds.AutosizedMainDialog)
                     .AddShadedDialogBG(bgBounds)
@@ -422,7 +428,11 @@ namespace BetterMods.Gui
                                 buttonBounds.FlatCopy().WithAlignment(EnumDialogArea.LeftFixed).WithFixedAlignmentOffset(exportOffset, 0.0))
                         .EndIf()
                         .AddSmallButton(BrowseLabel, OnBrowseOnline, buttonBounds.FlatCopy().WithAlignment(EnumDialogArea.CenterFixed))
-                        .AddSmallButton("Close", OnCloseButton, buttonBounds.FlatCopy().WithAlignment(EnumDialogArea.RightFixed))
+                        .AddIf(otherConfigsLabel != null)
+                            .AddSmallButton(otherConfigsLabel ?? "", OnOtherConfigs,
+                                buttonBounds.FlatCopy().WithAlignment(EnumDialogArea.RightFixed).WithFixedAlignmentOffset(otherConfigsOffset, 0.0))
+                        .EndIf()
+                        .AddSmallButton(CloseLabel, OnCloseButton, buttonBounds.FlatCopy().WithAlignment(EnumDialogArea.RightFixed))
                         // Added last and after EndClip: the picker draws over the rows, must not be
                         // scissored by the list, and must be the last element offered a mouse event.
                         .AddInteractiveElement(versionMenu, VersionMenuKey)
@@ -488,11 +498,16 @@ namespace BetterMods.Gui
                 groups.Add(group);
             }
 
+            // The config list the cards' "Settings" buttons and "Other configs" read. Cheap unless the
+            // installed mods or the ModConfig files changed since the last look; never throws.
+            ConfigCatalogCache.Refresh(installedMods);
+
             ModCardActions actions = new ModCardActions
             {
                 OpenPage = OpenModPage,
                 FixDependencies = FixDependencies,
                 AddShortcut = AddShortcut,
+                OpenConfig = configs => GuiDialogConfigEditor.Open(capi, configs),
                 CanDownload = false,
                 Dependencies = DependencyFixService.BuildView(groups)
             };
@@ -1304,7 +1319,28 @@ namespace BetterMods.Gui
 
         private const string ApplyLabel = "Apply Profile";
         private const string BrowseLabel = "Browse mods online";
+        private const string CloseLabel = "Close";
         private const double ButtonGap = 10.0;
+
+        /// <summary>
+        /// "Other configs", or "Configs" when only that fits between the centred Browse button and
+        /// Close, or null when neither does (the button is then left out).
+        /// </summary>
+        private static string OtherConfigsLabelFor(double listWidth, double guiScale)
+        {
+            double room = listWidth / 2.0 - ProfileShareUi.ButtonWidth(BrowseLabel, guiScale) / 2.0
+                          - ProfileShareUi.ButtonWidth(CloseLabel, guiScale) - 2.0 * ButtonGap;
+
+            if (ProfileShareUi.ButtonWidth("Other configs", guiScale) <= room) return "Other configs";
+            return ProfileShareUi.ButtonWidth("Configs", guiScale) <= room ? "Configs" : null;
+        }
+
+        /// <summary>Opens the config editor on the files no installed mod claims (deferred by the editor itself).</summary>
+        private bool OnOtherConfigs()
+        {
+            GuiDialogConfigEditor.Open(capi, ConfigCatalogCache.OtherGroup);
+            return true;
+        }
 
         /// <summary>
         /// "Export profile", or "Export" when only that fits between Apply Profile and the centred

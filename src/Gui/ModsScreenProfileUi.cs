@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using BetterMods.Config;
 using BetterMods.Profiles;
 using BetterMods.Updates;
 using HarmonyLib;
@@ -70,6 +71,8 @@ namespace BetterMods.Gui
         public const string UpdateStatusKey = "bettermods-updatestatus";
         public const string BrowseButtonKey = "bettermods-browseonline";
         public const string QueuedInstallButtonKey = "bettermods-queuedinstalls";
+        public const string OtherConfigsButtonKey = "bettermods-otherconfigs";
+        private const string OtherConfigsLabel = "Other configs";
 
         /// <summary>Clear space between the heading, the update status and the update button, unscaled.</summary>
         private const double HeaderGap = 10.0;
@@ -246,6 +249,11 @@ namespace BetterMods.Gui
 
             // Once per rebuild, before any card is dressed: every row reads the same snapshot.
             dependencyView = DependencyFixService.BuildView(GroupsByModId.Values);
+
+            // Same moment for the config list the cards' "Settings" buttons and the header's "Other
+            // configs" read. Cheap unless the installed mods or the ModConfig files changed (then it
+            // reads every zip once); never throws.
+            ConfigCatalogCache.Refresh(InstalledModScanner.MenuMods(ClientProgram.screenManager, out bool _));
         }
 
         /// <summary>The group a row belongs to, or null when the mod could not be grouped.</summary>
@@ -1270,6 +1278,33 @@ namespace BetterMods.Gui
                     rightOffset += queuedWidth + HeaderGap;
                 }
 
+                // The config files no installed mod claims. Only when there are some, and only where it
+                // still clears the heading on the left; a card's "Settings" covers every other file.
+                ConfigFileGroup otherConfigs = ConfigCatalogCache.OtherGroup;
+                if (otherConfigs != null)
+                {
+                    double otherWidth = CairoFont.SmallButtonText().GetTextExtents(OtherConfigsLabel).Width / guiScale + 1.0 + 2.0 * 8.0;
+                    if (statusRight - otherWidth - HeaderGap >= headingRight)
+                    {
+                        ElementBounds otherBounds = ElementBounds.FixedSize(0.0, 26.0)
+                            .WithFixedPadding(8.0, 2.0)
+                            .WithAlignment(EnumDialogArea.RightFixed)
+                            .WithFixedAlignmentOffset(-rightOffset, 0.0);
+                        otherBounds.fixedY = 0.0;
+
+                        GuiScreenMods otherTarget = screen;
+                        composer.AddSmallButton(OtherConfigsLabel, () =>
+                        {
+                            OpenConfigEditor(otherTarget, otherConfigs);
+                            return true;
+                        }, otherBounds, EnumButtonStyle.Normal, OtherConfigsButtonKey);
+                        added.Add(otherBounds);
+
+                        statusRight -= otherWidth + HeaderGap;
+                        rightOffset += otherWidth + HeaderGap;
+                    }
+                }
+
                 if (buttonLabel != null)
                 {
                     // AutoBoxSize grows a button to its text's width / scale + 1; padding on top.
@@ -1438,8 +1473,48 @@ namespace BetterMods.Gui
                 OpenPage = modId => OpenModPage(screen, modId),
                 FixDependencies = target => FixDependencies(screen, target),
                 AddShortcut = () => AddShortcut(screen),
+                OpenConfig = configs => OpenConfigEditor(screen, configs),
                 CanDownload = true,
                 Dependencies = dependencyView
+            });
+        }
+
+        /// <summary>
+        /// Opens the config editor (<see cref="GuiScreenConfigEditor"/>) for one mod's files, or the
+        /// "Other configs" group, on the next frame: callers are a card button (the row's mouse-up)
+        /// and a header button, both inside the composer's walk. Leaving the editor comes back here
+        /// as a re-entry, so the tab and scroll survive. Never throws.
+        /// </summary>
+        internal static void OpenConfigEditor(GuiScreenMods screen, ConfigFileGroup configs)
+        {
+            if (configs == null || configs.Files.Count == 0) return;
+
+            ScreenManager.EnqueueMainThreadTask(() =>
+            {
+                try
+                {
+                    if (screen == null || !screen.IsOpened) return;
+
+                    ScreenManager manager = screen.ScreenManager;
+                    manager.LoadScreen(new GuiScreenConfigEditor(manager, screen, configs, () =>
+                    {
+                        try
+                        {
+                            SuppressNextViewReset();
+                            manager.LoadScreen(screen);
+                        }
+                        catch (Exception e)
+                        {
+                            BetterModsModSystem.Logger?.Error("[BetterMods] Could not return to the mods screen.");
+                            BetterModsModSystem.Logger?.Error(e);
+                        }
+                    }));
+                }
+                catch (Exception e)
+                {
+                    BetterModsModSystem.Logger?.Error("[BetterMods] Could not open the config editor.");
+                    BetterModsModSystem.Logger?.Error(e);
+                }
             });
         }
 

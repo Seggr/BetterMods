@@ -1,0 +1,139 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/Seggr/BetterMods/main/docs/bettermods-config.schema.json",
+  "title": "BetterMods config declaration (bettermods-config.json), format 1",
+  "description": "Describes a mod's config files in ModConfig to the BetterMods config editor: titles, descriptions, limits, dropdowns and the control to use. Ship it at the mod root (next to modinfo.json) or at assets/<modid>/config/bettermods-config.json; the root file wins. Values the declaration does not mention are still shown, under \"Other\", with controls inferred from the JSON. Unknown fields are ignored.",
+  "type": "object",
+  "required": ["format", "configs"],
+  "properties": {
+    "$schema": {
+      "type": "string",
+      "description": "Editor hint only; BetterMods ignores it."
+    },
+    "format": {
+      "const": 1,
+      "description": "Declaration format version. BetterMods ignores a declaration whose format it does not read."
+    },
+    "configs": {
+      "type": "array",
+      "description": "One entry per config file in ModConfig.",
+      "items": { "$ref": "#/$defs/config" }
+    }
+  },
+  "$defs": {
+    "config": {
+      "type": "object",
+      "required": ["file"],
+      "properties": {
+        "file": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^[^/\\\\]+$",
+          "description": "The file name in ModConfig, without folders (\"mymod.json\"; \".json\" is added when there is no extension). Authoritative: this mod owns the file whatever it is called.",
+          "examples": ["mymod.json"]
+        },
+        "side": {
+          "enum": ["client", "server", "both"],
+          "default": "both",
+          "description": "Which side reads the file."
+        },
+        "applies": {
+          "enum": ["nextWorldLoad", "live"],
+          "default": "nextWorldLoad",
+          "description": "When an edit takes effect: the next time a world loads, or immediately because the mod re-reads the file while running."
+        },
+        "settings": {
+          "type": "array",
+          "description": "Headings and settings, shown in this order before any undeclared values.",
+          "items": {
+            "oneOf": [
+              { "$ref": "#/$defs/heading" },
+              { "$ref": "#/$defs/setting" }
+            ]
+          }
+        }
+      }
+    },
+    "heading": {
+      "type": "object",
+      "required": ["heading"],
+      "not": { "required": ["path"] },
+      "properties": {
+        "heading": {
+          "type": "string",
+          "minLength": 1,
+          "description": "A section title. A heading with no visible setting under it is not shown."
+        }
+      }
+    },
+    "setting": {
+      "type": "object",
+      "required": ["path"],
+      "not": { "required": ["heading"] },
+      "properties": {
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Where the value is in the file: dot-separated keys (loot.rates.copper); a key containing dots or other special characters in brackets and quotes ([\"a.b\"].c); array elements as [n] (drops[0].chance). A path that stops at a list edits the whole list: as comma-separated items when they are plain values, else as JSON text. Keys match case-insensitively when there is no exact match. A path that is not in the file is skipped.",
+          "examples": ["maxStackSize", "loot.rates.copper", "[\"key.with.dots\"].enabled", "drops[0].chance"]
+        },
+        "title": {
+          "type": "string",
+          "description": "Label shown for the setting. Defaults to the last key of the path."
+        },
+        "description": {
+          "type": "string",
+          "description": "Longer help text."
+        },
+        "min": {
+          "type": "number",
+          "description": "Lowest allowed value. With max, a number gets a slider."
+        },
+        "max": {
+          "type": "number",
+          "description": "Highest allowed value. With min, a number gets a slider."
+        },
+        "step": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "Slider increment, counted from min."
+        },
+        "default": {
+          "description": "The value the mod uses when the setting is absent, offered as a reset."
+        },
+        "options": {
+          "description": "Turns the setting into a dropdown. Either a list of names, or a list of value/label pairs. With a list of names the stored value follows the JSON type already in the file: text stores the name, a number stores the 0-based index.",
+          "oneOf": [
+            {
+              "type": "array",
+              "minItems": 1,
+              "items": { "type": "string" },
+              "examples": [["Off", "Sparse", "Dense"]]
+            },
+            {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "object",
+                "required": ["value"],
+                "properties": {
+                  "value": { "description": "The value written to the file. It is converted to the JSON type already in the file; an option that cannot be is left out." },
+                  "label": { "type": "string", "description": "Text shown in the dropdown. Defaults to the value." }
+                }
+              }
+            }
+          ]
+        },
+        "control": {
+          "enum": ["switch", "slider", "number", "text", "dropdown", "list"],
+          "description": "The editor control. Optional: true/false gets a switch, options a dropdown, a number with min and max a slider, other numbers a number field, text a text field, a list of plain values (all text, all numbers or all true/false) a comma-separated list field, and any other list a JSON text field. The list field shows items without brackets or quotes (a, b, c) and saves them as a JSON list of the same type; it cannot hold a text item containing a comma, so such a list keeps the JSON field. An empty list takes its item type from the default, else text. A control that does not fit the value is replaced by the inferred one."
+        },
+        "hidden": {
+          "type": "boolean",
+          "default": false,
+          "description": "Hide this setting from the editor (it is not shown under \"Other\" either)."
+        }
+      }
+    }
+  }
+}
