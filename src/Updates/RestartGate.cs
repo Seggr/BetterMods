@@ -17,9 +17,18 @@ namespace BetterMods.Updates
     /// popup, while one is being looked up or installed. <see cref="RestartGateRule"/> decides;
     /// this only reads the state, afresh every time, and handles the screens.
     /// <para>
-    /// <c>ScreenManager.StartGame</c> has four callers, and each is stopped before it changes
-    /// anything: <c>ConnectToSingleplayer</c>, <c>ConnectToMultiplayer</c>, and a running world's
-    /// <c>Reconnect</c> and <c>ReloadWorld</c>, both of which leave the world first.
+    /// In the 1.23.0 decompile, <c>ScreenManager.StartGame</c> has four callers, and each is stopped
+    /// before it changes anything: <c>ConnectToSingleplayer</c>, <c>ConnectToMultiplayer</c>, and a
+    /// running world's <c>Reconnect</c> and <c>ReloadWorld</c>, both of which leave the world first.
+    /// <c>AskForConnectToMultiplayer</c> (links and redirects) is stopped too, before it asks.
+    /// </para>
+    /// <para>
+    /// <b>A 1.23 redirect never opens the main menu.</b> It ends the world through <c>Reconnect</c>,
+    /// clears <c>runningGame</c> and asks about the new server from the ended world's screen
+    /// (<c>GuiScreenRunningGame.cs:240-250,290-298</c>). <c>Reconnect</c> must let it through, because
+    /// the client has already left that server. And a refusal has to open the menu itself: nothing
+    /// else does, and <c>ScreenManager.Render</c> reads the cleared field in the same frame
+    /// (<c>ScreenManager.cs:732-737</c>).
     /// </para>
     /// <para>
     /// A state that cannot be read lets the world load. Once a start is refused it stays refused,
@@ -74,6 +83,12 @@ namespace BetterMods.Updates
 
         /// <summary>Whether <see cref="AllowLeaveAndStart"/> can call a reconnect off.</summary>
         public static bool CanStopReconnect => CanBlock && RunningGameRef != null;
+
+        /// <summary>
+        /// Whether a redirect can be refused: that needs to know that its world has ended, and a way to
+        /// the menu.
+        /// </summary>
+        public static bool CanStopRedirect => CanStopReconnect && StartMainMenu != null;
 
         /// <summary>
         /// Whether a world is loaded, being loaded or being left, or the singleplayer server is running,
@@ -178,9 +193,10 @@ namespace BetterMods.Updates
 
         /// <summary>
         /// Whether a world start may go ahead. Otherwise it has been dealt with: a popup is up, or
-        /// follows as soon as it can. <paramref name="host"/> is given for a server, and only then.
+        /// follows as soon as it can. <paramref name="link"/> is for a server asked for from outside the
+        /// menu: a link, a second game started with -c, or a redirect.
         /// </summary>
-        public static bool AllowStart(ScreenManager screenManager, string host = null)
+        public static bool AllowStart(ScreenManager screenManager, bool server = false, bool link = false)
         {
             State state;
             WorldStartAnswer answer;
@@ -189,12 +205,27 @@ namespace BetterMods.Updates
             {
                 if (screenManager == null || !CanBlock) return true;
 
-                state = Read(forServer: host != null);
+                state = Read(forServer: server);
                 answer = RestartGateRule.WithInstalls(
                     state.Answer,
                     ModUpdateService.IsInstallingSelf || DependencyFixService.IsLookingUpSelf,
                     ModUpdateService.IsInstalling);
                 if (answer == WorldStartAnswer.Allow) return true;
+
+                if (Behind(CurrentScreenRef(screenManager)) is GuiScreenRunningGame running)
+                {
+                    // A running world and one that a redirect ended need opposite treatment.
+                    if (RunningGameRef == null) return true;
+
+                    if (RunningGameRef(running) == null)
+                    {
+                        GoBack(screenManager, null);
+                        link = false;
+
+                        // Still there: only the new server can replace it now.
+                        if (Behind(CurrentScreenRef(screenManager)) is GuiScreenRunningGame) return true;
+                    }
+                }
             }
             catch (Exception e)
             {
@@ -208,7 +239,7 @@ namespace BetterMods.Updates
 
             try
             {
-                Refuse(screenManager, state, answer, host != null && host.Contains("vintagestoryjoin://"));
+                Refuse(screenManager, state, answer, link);
             }
             catch (Exception e)
             {
@@ -246,10 +277,9 @@ namespace BetterMods.Updates
             }
 
             // The popup would replace a question that something may be waiting on, such as a dependency
-            // fix: an open one, when a second game is started with -c, or one under vanilla's own
-            // question, when a join is confirmed over it. Where Cancel leads may only open on the next
-            // frame, so the popup follows after that. Cancel can also start the installs that did not
-            // depend on the question, so what to show is decided again.
+            // fix: one under vanilla's own question, when a join is confirmed over it. Where Cancel leads
+            // may only open on the next frame, so the popup follows after that. Cancel can also start
+            // the installs that did not depend on the question, so what to show is decided again.
             if (CancelQuestion(current))
             {
                 ScreenManager.EnqueueMainThreadTask(() =>
@@ -284,6 +314,9 @@ namespace BetterMods.Updates
             try
             {
                 ClientMain game = RunningGameRef?.Invoke(screen);
+
+                // A redirect, not a reconnect. The new server is asked about, and refused, later.
+                if (reconnect && game?.GetRedirect() != null) return true;
 
                 State state = Read(forServer: game != null && !game.IsSingleplayer);
                 if (!state.Blocks) return true;
@@ -508,10 +541,11 @@ namespace BetterMods.Updates
         /// Opens a menu screen again after a popup, never as it was left:
         /// <list type="bullet">
         /// <item>Home only composes itself in <c>StartMainMenu</c>, which also rebuilds the sidebar.
-        /// The mod download screen disposes both (<c>GuiComposers.ClearCache</c>, 1.22.7
-        /// GuiScreenDownloadMods.cs:101), and it always leads back to Home.</item>
-        /// <item>The public server view composes itself when created or resized, so it is told it was
-        /// resized.</item>
+        /// The mod download screen disposes both (<c>GuiComposers.ClearCache</c>, 1.23
+        /// GuiScreenDownloadMods.cs:106), and it always leads back to Home.</item>
+        /// <item>The public server view composes itself when created or resized, and since 1.23 the
+        /// server list keeps what it composed before (GuiScreenMultiplayer.cs:118-130), so both are
+        /// told they were resized.</item>
         /// <item>Every other screen that starts a world, and the mods screen, rebuilds itself in
         /// <c>OnScreenLoaded</c>.</item>
         /// </list>
@@ -532,7 +566,7 @@ namespace BetterMods.Updates
 
                     screenManager.LoadScreen(backTo);
 
-                    if (backTo is GuiScreenPublicServerView)
+                    if (backTo is GuiScreenPublicServerView || backTo is GuiScreenMultiplayer)
                     {
                         backTo.OnWindowResized(screenManager.GamePlatform.WindowSize.Width, screenManager.GamePlatform.WindowSize.Height);
                     }
