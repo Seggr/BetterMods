@@ -1,4 +1,5 @@
 using System;
+using System.Threading.Tasks;
 using BetterMods.Updates;
 using HarmonyLib;
 using Vintagestory.Client;
@@ -10,9 +11,10 @@ namespace BetterMods.Patches
     // Prepare asks it whether it can block, so if it cannot even be set up the patch is skipped.
 
     /// <summary>
-    /// Every server: the server lists, direct connect, the server dashboard, join links (also one
-    /// handed to a running game), the command line, a redirect and the retry after a mod download. A
-    /// link is stopped before vanilla asks about it. Nothing is connected yet.
+    /// Every server: the server lists, direct connect, the server dashboard, the command line, the
+    /// retry after a mod download, and what <see cref="ScreenManager_AskForConnectToMultiplayer_Patch"/>
+    /// let through, once confirmed. Only the address lookup the caller has started is running; nothing
+    /// is connected yet.
     /// </summary>
     [HarmonyPatch(typeof(ScreenManager), "ConnectToMultiplayer")]
     public static class ScreenManager_ConnectToMultiplayer_Patch
@@ -21,11 +23,29 @@ namespace BetterMods.Patches
         public static bool Prepare()
         {
             return RestartGate.CanBlock
-                && PatchTarget.Exists(typeof(ScreenManager), "ConnectToMultiplayer", new[] { typeof(string), typeof(string) });
+                && PatchTarget.Exists(typeof(ScreenManager), "ConnectToMultiplayer", new[] { typeof(Task<ServerConnectData>), typeof(string) });
         }
 
         [HarmonyPrefix]
-        public static bool Prefix(ScreenManager __instance, string host) => RestartGate.AllowStart(__instance, host ?? "");
+        public static bool Prefix(ScreenManager __instance) => RestartGate.AllowStart(__instance, server: true);
+    }
+
+    /// <summary>
+    /// New in 1.23: join links, a second game started with -c, and redirects, before the question and
+    /// the address lookup. Without this patch they are stopped after the question instead.
+    /// </summary>
+    [HarmonyPatch(typeof(ScreenManager), "AskForConnectToMultiplayer")]
+    public static class ScreenManager_AskForConnectToMultiplayer_Patch
+    {
+        [HarmonyPrepare]
+        public static bool Prepare()
+        {
+            return RestartGate.CanStopRedirect
+                && PatchTarget.Exists(typeof(ScreenManager), "AskForConnectToMultiplayer", new[] { typeof(string), typeof(string) });
+        }
+
+        [HarmonyPrefix]
+        public static bool Prefix(ScreenManager __instance) => RestartGate.AllowStart(__instance, server: true, link: true);
     }
 
     /// <summary>
@@ -46,7 +66,10 @@ namespace BetterMods.Patches
         public static bool Prefix(GuiScreenRunningGame __instance) => RestartGate.AllowLeaveAndStart(__instance, reconnect: false);
     }
 
-    /// <summary>The <c>.reconnect</c> command, which also leaves the world first.</summary>
+    /// <summary>
+    /// The <c>.reconnect</c> command, which also leaves the world first. Since 1.23 a redirect comes
+    /// this way too, and is let through.
+    /// </summary>
     [HarmonyPatch(typeof(GuiScreenRunningGame), "Reconnect")]
     public static class GuiScreenRunningGame_Reconnect_Patch
     {
