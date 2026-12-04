@@ -894,8 +894,12 @@ namespace BetterMods.Updates
         /// started (another install running, the config unreadable, nothing to do, or in a world - the
         /// menu's mod list cannot be refreshed there). Main thread only. Never throws.
         /// </para>
+        /// <para>
+        /// <paramref name="label"/> is what the progress line says while it runs (profile import passes
+        /// its own); null keeps "Installing dependencies".
+        /// </para>
         /// </summary>
-        public static bool StartDependencyInstall(IEnumerable<DependencyRelease> releases, string viewedProfileId, Action<List<DependencyInstallResult>> onFinished)
+        public static bool StartDependencyInstall(IEnumerable<DependencyRelease> releases, string viewedProfileId, Action<List<DependencyInstallResult>> onFinished, string label = null)
         {
             try
             {
@@ -920,7 +924,7 @@ namespace BetterMods.Updates
 
                 if (jobs.Count == 0) return false;
 
-                StartJobs(jobs, viewedProfileId, "Installing dependencies", jobList =>
+                StartJobs(jobs, viewedProfileId, string.IsNullOrWhiteSpace(label) ? "Installing dependencies" : label, jobList =>
                 {
                     List<DependencyInstallResult> results = jobList.Select(j => new DependencyInstallResult
                     {

@@ -13,9 +13,10 @@ Shown on listing cards and link previews, not on the page itself. Pick one:
 | 2 | `Adds mod profiles, a version picker and mod DB update checks to the Mods screen. Client-side.` | 93 |
 | 3 | `Save sets of enabled mods as profiles; switch in one click from the menu or in game. Client-side.` | 97 |
 | 4 | `Switch mod profiles in one click, filter and toggle mods in bulk, and update them from the mod DB.` | 98 |
+| 5 | `Switch and share mod profiles in one click; importing one downloads its exact mod versions.` | 91 |
 
 Recommendation: **4** (the mod list toolbar shipped in 1.2.2 and 1.3.2) - it is **1** plus the toolbar (filter, switch all) - or
-**3** if the listing should lead with what it does for the player.
+**3** if the listing should lead with what it does for the player. **5** leads with profile sharing (Export / Import profile).
 
 ## Fields
 
@@ -93,6 +94,7 @@ so pick the one that matters most; a figure costs about 600 bytes, see the size 
 | BetterMods' shared state | BetterMods' own card, hovered so the tooltip shows that every profile shares its version and on/off switch. | "Profiles" |
 | Open mod page question | The first-click question: **Cancel / Always trust mods.vintagestory.at / Open**. | "Open mod page and trusted links" |
 | Mod list toolbar (1.3.2 / 1.2.2) | The toolbar between the tabs and the list with a filter typed in (e.g. `lib`): the filter box, the sort button, "K shown, N of M on" and the master checkbox part-ticked. | "Profiles" (the Toolbar bullet) |
+| Export / Import profile | The Import profile plan: "Create the profile ...?" with the Download from the Mod DB list, Already installed, and Off in the new profile. Or the Export / Import buttons bottom left of the Mods screen. | "Profiles" (the Export / Import bullet) |
 
 Take them at a GUI scale where text is easy to read, then crop to the feature with a little room
 around it (no upscaling).
@@ -116,8 +118,8 @@ Notes for later edits:
 - The editor strips `<script>`, `<style>` blocks, `<link>`, forms, `on*` attributes and most embeds.
   Keep styling inline, as the file does.
 - **Do not add HTML comments** - the site turns them into visible text.
-- The file is **64,174 bytes with LF** and **64,605 bytes with CRLF** line endings (most of it inline
-  styling). The hard limit is 65,535 bytes, so **1361** (LF) / **930** (CRLF) bytes are left. Check BOTH
+- The file is **64,651 bytes with LF** and **65,084 bytes with CRLF** line endings (most of it inline
+  styling). The hard limit is 65,535 bytes, so **884** (LF) / **451** (CRLF) bytes are left. Check BOTH
   counts after every edit, and keep at least 300 bytes free with CRLF. Image alt texts are short
   because the captions hold the full description; keep them short. Anything new needs an equal trim elsewhere -
   measure the byte count (not characters) after every edit.
@@ -158,9 +160,14 @@ version it is for. **None of this has been confirmed in the game yet:**
   steps for older hooks;
 - joining a server after a rollback with the newer copy still installed, and the workaround of moving
   its zip out of `Mods`;
-- a failed profile switch at world start, and the new error messages.
+- a failed profile switch at world start, and the new error messages;
+- Export profile (main menu and in game: the file, the clipboard, the folder opening, the chat line)
+  and Import profile (clipboard and file, the plan, the downloads switching on in the new profile
+  only, the "not installed" list with its mod page links, and Install latest).
 
-The description covers the required restart and its limits, waiting installs, startup mismatches,
+The description covers sharing profiles (Export / Import profile, in one Features line and one
+Profiles bullet; the details - file format, folder, what is left out, the size cap - are in the README),
+the required restart and its limits, waiting installs, startup mismatches,
 one-click installs, older-hook recovery, rollback, BetterMods' shared version and on/off state, and
 world checks that ignore BetterMods. It has one line on multiplayer after a rollback; the README has the details. It leaves out error-message details, such as a failed
 profile switch at world start: one chat message, and no changes to the world's profile or recorded

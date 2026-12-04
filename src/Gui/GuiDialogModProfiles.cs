@@ -379,6 +379,11 @@ namespace BetterMods.Gui
                     : updates != null ? CairoFont.WhiteDetailText().WithColor(GuiStyle.SuccessTextColor)
                     : CairoFont.WhiteDetailText();
 
+                // Export sits right of Apply Profile, only where it clears the centred Browse button.
+                // Import is main-menu only: it downloads, and the menu's mod list is what it reloads.
+                string exportLabel = ExportLabelFor(listWidth, guiScale);
+                double exportOffset = ProfileShareUi.ButtonWidth(ApplyLabel, guiScale) + ButtonGap;
+
                 SingleComposer?.Dispose();
                 GuiComposer composer = capi.Gui.CreateCompo(ComposerName, ElementStdBounds.AutosizedMainDialog)
                     .AddShadedDialogBG(bgBounds)
@@ -411,8 +416,12 @@ namespace BetterMods.Gui
                             .AddStaticText(selfText ?? "", ModUpdateUi.SelfNoticeFont(), selfBounds, SelfNoticeKey)
                         .EndIf()
                         .AddDynamicText(notice, noticeFont, noticeBounds, NoticeKey)
-                        .AddSmallButton("Apply Profile", OnApplyProfile, buttonBounds.FlatCopy().WithAlignment(EnumDialogArea.LeftFixed))
-                        .AddSmallButton("Browse mods online", OnBrowseOnline, buttonBounds.FlatCopy().WithAlignment(EnumDialogArea.CenterFixed))
+                        .AddSmallButton(ApplyLabel, OnApplyProfile, buttonBounds.FlatCopy().WithAlignment(EnumDialogArea.LeftFixed))
+                        .AddIf(exportLabel != null)
+                            .AddSmallButton(exportLabel ?? "", OnExportProfile,
+                                buttonBounds.FlatCopy().WithAlignment(EnumDialogArea.LeftFixed).WithFixedAlignmentOffset(exportOffset, 0.0))
+                        .EndIf()
+                        .AddSmallButton(BrowseLabel, OnBrowseOnline, buttonBounds.FlatCopy().WithAlignment(EnumDialogArea.CenterFixed))
                         .AddSmallButton("Close", OnCloseButton, buttonBounds.FlatCopy().WithAlignment(EnumDialogArea.RightFixed))
                         // Added last and after EndClip: the picker draws over the rows, must not be
                         // scissored by the list, and must be the last element offered a mouse event.
@@ -1291,6 +1300,55 @@ namespace BetterMods.Gui
             showShortcutResult = true;
             capi.Gui.PlaySound("menubutton");
             RecomposeDeferred();
+        }
+
+        private const string ApplyLabel = "Apply Profile";
+        private const string BrowseLabel = "Browse mods online";
+        private const double ButtonGap = 10.0;
+
+        /// <summary>
+        /// "Export profile", or "Export" when only that fits between Apply Profile and the centred
+        /// Browse button, or null when neither does (the button is then left out).
+        /// </summary>
+        private static string ExportLabelFor(double listWidth, double guiScale)
+        {
+            double room = listWidth / 2.0 - ProfileShareUi.ButtonWidth(BrowseLabel, guiScale) / 2.0
+                          - ProfileShareUi.ButtonWidth(ApplyLabel, guiScale) - 2.0 * ButtonGap;
+
+            if (ProfileShareUi.ButtonWidth("Export profile", guiScale) <= room) return "Export profile";
+            return ProfileShareUi.ButtonWidth("Export", guiScale) <= room ? "Export" : null;
+        }
+
+        /// <summary>
+        /// Exports the viewed profile to <c>&lt;data&gt;\ProfileExports</c> and the clipboard. The notice
+        /// line says what happened; the full path goes to chat, where it can be read in full. Deferred,
+        /// like every other button here.
+        /// </summary>
+        private bool OnExportProfile()
+        {
+            capi.Event.EnqueueMainThreadTask(() =>
+            {
+                try
+                {
+                    string status = ProfileShareUi.Export(ViewedProfileId, installedMods, capi, out string path, out bool copied, out bool isError);
+                    SingleComposer?.GetDynamicText(NoticeKey)?.SetNewText(status);
+
+                    if (path != null)
+                    {
+                        capi.ShowChatMessage("[BetterMods] Profile exported to " + path +
+                                             (copied ? " - also copied to the clipboard." : " - the clipboard could not be set."));
+                    }
+
+                    if (!isError) capi.Gui.PlaySound("menubutton");
+                }
+                catch (Exception e)
+                {
+                    BetterModsModSystem.Logger?.Error("[BetterMods] Exporting the profile from the in-game dialog failed.");
+                    BetterModsModSystem.Logger?.Error(e);
+                }
+            }, "bettermods-export-profile");
+
+            return true;
         }
 
         /// <summary>

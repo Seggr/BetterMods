@@ -358,7 +358,7 @@ namespace BetterMods
         /// are); that case is handled anyway, as "unknown".
         /// </para>
         /// </summary>
-        private static string RunningVersion()
+        internal static string RunningVersion()
         {
             if (runningVersionResolved) return runningVersion;
             runningVersionResolved = true;

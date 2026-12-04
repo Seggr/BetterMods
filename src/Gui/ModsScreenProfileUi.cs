@@ -63,6 +63,7 @@ namespace BetterMods.Gui
         public const string RenamePanelKey = "bettermods-renamepanel";
 
         public const string ApplyButtonKey = "bettermods-applyprofile";
+        public const string ApplyButtonLabel = "Apply Profile";
         public const string NoticeKey = "bettermods-readonlynotice";
         public const string SelfNoticeKey = "bettermods-selfnotice";
         public const string UpdateButtonKey = "bettermods-updatebutton";
@@ -772,8 +773,8 @@ namespace BetterMods.Gui
                 // "Browse mods online" button on the Installed-mods heading line, so the external one is
                 // redundant. Hidden rather than deleted - the element self-renders and self-handles mouse,
                 // so Visible=false fully removes it with no static-texture rebake. Reload Mods / Open Mods
-                // Folder keep their positions; the bottom-left slot is simply left empty.
-                HideVanillaBrowseButton(composer);
+                // Folder keep their positions; the bottom-left slot now holds Export / Import profile.
+                bool browseHidden = HideVanillaBrowseButton(composer);
 
                 ElementBounds clippingBounds = ClippingBoundsRef(screen);
                 ElementBounds listBounds = ListBoundsRef(screen);
@@ -887,7 +888,12 @@ namespace BetterMods.Gui
                 // Add* is a no-op on an already composed composer, so reopen it first.
                 composer.Composed = false;
                 composer.AddInteractiveElement(tabs, TabsElementKey);
-                composer.AddSmallButton("Apply Profile", () => OnApplyProfile(screen), applyBounds, EnumButtonStyle.Normal, ApplyButtonKey);
+                composer.AddSmallButton(ApplyButtonLabel, () => OnApplyProfile(screen), applyBounds, EnumButtonStyle.Normal, ApplyButtonKey);
+
+                // Vanilla's bottom-left slot, only once its own button is really gone.
+                List<ElementBounds> shareBounds = browseHidden
+                    ? ProfileShareUi.AddMenuButtons(screen, composer, insetBounds, ApplyButtonLabel)
+                    : null;
 
                 ElementBounds noticeBounds = null;
                 if (notice != null)
@@ -946,6 +952,10 @@ namespace BetterMods.Gui
                 // children with alignment disabled, which would drop our alignment and offsets.
                 ReParent(composer, tabBounds, contentBounds);
                 ReParent(composer, applyBounds, contentBounds);
+                if (shareBounds != null)
+                {
+                    foreach (ElementBounds bounds in shareBounds) ReParent(composer, bounds, contentBounds);
+                }
                 if (noticeBounds != null) ReParent(composer, noticeBounds, contentBounds);
                 if (selfBounds != null) ReParent(composer, selfBounds, contentBounds);
                 if (tooltipBounds != null) ReParent(composer, tooltipBounds, contentBounds);
@@ -962,6 +972,7 @@ namespace BetterMods.Gui
                 composer.Bounds.MarkDirtyRecursive();
                 composer.Bounds.CalcWorldBounds();
                 composer.Compose(focusFirstElement: false);
+                if (shareBounds != null && shareBounds.Count > 0) ProfileShareUi.AfterCompose(composer);
 
                 if (toolbarShown)
                 {
@@ -1163,14 +1174,15 @@ namespace BetterMods.Gui
         /// The button is a <c>GuiElementTextButton</c>, which renders itself and handles its own mouse in
         /// <c>RenderInteractiveElements</c>/<c>OnMouseDown*</c>, all guarded by <c>Visible</c> - so
         /// <c>Visible=false</c> removes it visually and as a click target with no composer rebake needed.
-        /// Never throws; on any failure the vanilla button simply stays.
+        /// Never throws; on any failure the vanilla button simply stays. True when it is hidden now - the
+        /// slot is then free for Export / Import profile.
         /// </summary>
-        private static void HideVanillaBrowseButton(GuiComposer composer)
+        private static bool HideVanillaBrowseButton(GuiComposer composer)
         {
             try
             {
                 System.Reflection.FieldInfo field = AccessTools.Field(typeof(GuiComposer), "interactiveElements");
-                if (!(field?.GetValue(composer) is System.Collections.IDictionary dict)) return;
+                if (!(field?.GetValue(composer) is System.Collections.IDictionary dict)) return false;
 
                 string label = Lang.Get("Browse Online Mods");
                 foreach (object value in dict.Values)
@@ -1178,7 +1190,7 @@ namespace BetterMods.Gui
                     if (value is GuiElementTextButton button && string.Equals(button.Text, label, StringComparison.Ordinal))
                     {
                         button.Visible = false;
-                        break;
+                        return true;
                     }
                 }
             }
@@ -1186,6 +1198,8 @@ namespace BetterMods.Gui
             {
                 BetterModsModSystem.Logger?.Warning("[BetterMods] Could not hide the vanilla Browse Online Mods button: " + e.Message);
             }
+
+            return false;
         }
 
         // ---------------------------------------------------------------- mod updates
@@ -1650,8 +1664,13 @@ namespace BetterMods.Gui
         /// Both questions return with <c>LoadScreen(this)</c> - a re-entry, so it must keep the tab and
         /// the scroll position like every other bounce through another screen. Dropped if the player
         /// has left this screen by the time the address arrives.
+        /// <para>
+        /// <paramref name="then"/> (optional) runs once the mods screen is back on top after a trusted
+        /// open or BetterMods' own question - the profile import's summary uses it to come back. It does
+        /// not run after vanilla's confirmation, whose return BetterMods does not see.
+        /// </para>
         /// </summary>
-        private static void OpenModPage(GuiScreenMods screen, string modId)
+        internal static void OpenModPage(GuiScreenMods screen, string modId, Action then = null)
         {
             ModPageLinks.Open(modId, url =>
             {
@@ -1661,10 +1680,11 @@ namespace BetterMods.Gui
                 {
                     case ModPageTrust.Trusted:
                         if (!ModPageLinks.OpenTrusted(url)) BetterModsModSystem.Logger?.Warning("[BetterMods] The mod page was not opened: " + url);
+                        then?.Invoke();
                         return;
 
                     case ModPageTrust.Untrusted:
-                        AskToOpenModPage(screen, url, host);
+                        AskToOpenModPage(screen, url, host, then);
                         return;
 
                     default:
@@ -1680,7 +1700,7 @@ namespace BetterMods.Gui
         /// on the main thread, outside any mouse handler (<see cref="ModPageLinks.Open"/> posts its
         /// callback), so the screen swap is safe here.
         /// </summary>
-        private static void AskToOpenModPage(GuiScreenMods screen, string url, string host)
+        private static void AskToOpenModPage(GuiScreenMods screen, string url, string host, Action then = null)
         {
             ScreenManager manager = screen.ScreenManager;
             string body = "Open this mod page in your browser?\n\n" + Vtml(url) +
@@ -1708,6 +1728,7 @@ namespace BetterMods.Gui
                 };
 
                 if (!opened) BetterModsModSystem.Logger?.Warning("[BetterMods] The mod page was not opened: " + url);
+                then?.Invoke();
             }, manager, screen));
         }
 

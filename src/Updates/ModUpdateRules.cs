@@ -312,11 +312,15 @@ namespace BetterMods.Updates
         /// <summary>
         /// A mod id that can travel in the comma-separated <c>ids</c> parameter unescaped and
         /// unambiguous. <c>ModInfo.ToModID</c> only ever produces letters, digits and underscores; a
-        /// hand-written id with a comma or an <c>@</c> would split into a different spec.
+        /// hand-written id with a comma or an <c>@</c> would split into a different spec. The id also
+        /// becomes a URL path segment (<c>api/mod/&lt;modid&gt;</c>), so it may not start or end with a
+        /// dot: <c>.</c> and <c>..</c> would be normalised away into a different endpoint. The game's
+        /// own <c>ModInfo.IsValidModID</c> allows no dot at all, so no real mod id is affected.
         /// </summary>
-        private static bool IsSpecModId(string modId)
+        public static bool IsSpecModId(string modId)
         {
             if (string.IsNullOrEmpty(modId) || modId.Length > 100) return false;
+            if (modId[0] == '.' || modId[modId.Length - 1] == '.') return false;
 
             foreach (char c in modId)
             {

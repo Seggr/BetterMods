@@ -56,6 +56,7 @@ straight from the mod DB - and update your mods from the mod DB - all inside the
     - [Linux and macOS](#linux-and-macos)
   - [Profiles](#profiles)
     - [The list toolbar: filter, sort, switch all](#the-list-toolbar-filter-sort-switch-all)
+    - [Sharing profiles: Export and Import](#sharing-profiles-export-and-import)
   - [The in-game Mod Profiles dialog](#the-in-game-mod-profiles-dialog)
     - [Mod cards](#mod-cards)
     - [Several versions of one mod](#several-versions-of-one-mod)
@@ -313,6 +314,35 @@ alike, sits one toolbar row:
   - It never touches BetterMods itself, the game's core mods or blocked mods.
   - Enabling uses the version each card already has selected, so it never needs a restart.
 
+### Sharing profiles: Export and Import
+
+Send a friend your exact mod list, and they get the same mods at the same versions in one go.
+
+- **Export profile** (bottom left of the Mods screen, and next to **Apply Profile** in the in-game
+  dialog) saves the profile you are viewing as a small text file in
+  `%APPDATA%\VintagestoryData\ProfileExports\` and copies the same text to the clipboard. It lists
+  the mods that are **on** in that profile, each at the version it uses. Game mods and BetterMods
+  itself are left out. On the main menu the folder opens; in game the full path goes to chat.
+  An existing file is never overwritten - a second export of the same name gets `-2`, `-3`, ...
+- **Import profile** (main menu only, because it downloads) asks where the profile comes from:
+  **Paste from clipboard**, or one of the files in `ProfileExports` (click its name; **Open folder**
+  is there to drop a file you received into it). You then name the new profile and see what will
+  happen before anything changes:
+  - mods you already have at that exact version are simply selected;
+  - the others are **downloaded from the mod DB** at exactly that version and switched on in the
+    new profile only - every other profile keeps what it has;
+  - mods you have installed that are not in the file are **off** in the new profile;
+  - game mods and BetterMods stay as they are.
+- The import always creates a **new** profile and does not apply it - press **Apply Profile** when
+  you want to play with it.
+- A mod that cannot be installed at the version in the file (not on the mod DB, retracted, blocked,
+  a download error) does not stop the import. When the downloads finish, BetterMods lists those mods
+  with their mod DB page and the newest release it can find for your game version, and
+  **Install latest** installs those into the new profile instead. Mods that are not on the mod DB
+  at all stay listed so you can get them yourself.
+- The file is plain JSON (`"format": "bettermods-profile"`). BetterMods reads only that shape and
+  refuses anything else, oversized files (over 256 KB) included, with the reason.
+
 ## The in-game Mod Profiles dialog
 
 The same tabs, cards, version picker and **Apply Profile**, inside a running world - so you never
@@ -335,6 +365,8 @@ game restart is needed, except in the version case under
 | Download and install updates | yes | no - the status line points you to the main menu |
 | Fix dependencies: switch on installed versions | yes | yes |
 | Fix dependencies: download missing ones | yes | no |
+| Export profile (file + clipboard) | yes | yes |
+| Import profile | yes | no - it downloads; use the main menu |
 | Open mod page | yes | yes |
 | Add Shortcut | yes | yes |
 | Prompt when starting a world with the wrong profile | yes | - |
@@ -708,6 +740,7 @@ All under `%APPDATA%\VintagestoryData\` on Windows (or your `--dataPath` folder)
 | `Logs\bettermods-hook.log` | The startup hook's own log |
 | Each singleplayer save (`Saves\*.vcdbs`) | A small record of its bound profile and mod list |
 | `Playstyles\*.vsplaystyle` | Saved playstyles (yours, and any other mod's) - created the first time you save one |
+| `ProfileExports\*.json` | Exported profiles, and the files Import profile lists - created the first time you export |
 | Desktop: `Vintage Story (BetterMods)` | The shortcut, if you made one |
 
 ## Uninstalling

@@ -600,6 +600,54 @@ namespace BetterMods.Profiles
         }
 
         /// <summary>
+        /// Creates a profile with exactly <paramref name="disabledMods"/> as its disabled set - the
+        /// profile import, which plans the whole set itself (<see cref="ProfileImportRules.Plan"/>).
+        /// Entries are trimmed and de-duplicated; any entry about BetterMods itself is dropped and
+        /// replaced by the live ones, as for every profile (<see cref="SharedModRule"/>). A blank
+        /// <paramref name="name"/> auto-names it. Neither applied nor made active. Null when the
+        /// profile config is not being kept (<see cref="PersistenceSuspended"/>) - an imported profile
+        /// that silently vanished on restart would be worse than none. For the same reason a failed
+        /// save takes the new profile out again and returns null, with the reason in
+        /// <see cref="TakeWriteProblem"/>.
+        /// </summary>
+        public static ModProfile CreateProfileWithDisabled(string name, IEnumerable<string> disabledMods)
+        {
+            lock (Lock)
+            {
+                EnsureLoaded();
+
+                // Both surfaces already say nothing is being saved; the caller checks first.
+                if (PersistenceSuspended) return null;
+
+                List<string> own = new List<string>();
+                HashSet<string> seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                foreach (string entry in disabledMods ?? Enumerable.Empty<string>())
+                {
+                    if (string.IsNullOrWhiteSpace(entry)) continue;
+
+                    string trimmed = entry.Trim();
+                    if (SharedModRule.IsSharedEntry(trimmed) || !seen.Add(trimmed)) continue;
+                    own.Add(trimmed);
+                }
+
+                List<string> effective = TryReadClientDisabledMods(out List<string> live)
+                    ? SharedModRule.Project(own, live)
+                    : own;
+
+                string finalName = string.IsNullOrWhiteSpace(name) ? NextAutoName() : name.Trim();
+                ModProfile created = new ModProfile(finalName, effective);
+                config.Profiles.Add(created);
+                if (Save()) return created;
+
+                // Not kept on disk, so not kept at all: anything installed into it would land in a
+                // profile that is gone after a restart.
+                config.Profiles.Remove(created);
+                NoteProblem(ProfileNotSaved);
+                return null;
+            }
+        }
+
+        /// <summary>
         /// Renames a profile. The name is trimmed; blank names are rejected. Duplicate names are
         /// allowed on purpose — the GUID is the identity.
         /// </summary>
@@ -1840,6 +1888,7 @@ namespace BetterMods.Profiles
         private const string SettingsNotUpdated = "Profile changed, but not the game settings - press Apply Profile to retry";
         private const string SettingsUnsaved = "Changed, but the game could not save its settings file yet";
         private const string ProfilesUnsaved = "Changed, but the profile file could not be saved";
+        private const string ProfileNotSaved = "Nothing changed - the profile file could not be saved";
         private const string NoProfile = "Nothing changed - there is no profile to save it in";
 
         private static string writeProblem;
