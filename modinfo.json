@@ -2,7 +2,7 @@
   "type": "code",
   "modid": "bettermods",
   "name": "BetterMods",
-  "version": "1.2.4",
+  "version": "1.3.3",
   "side": "client",
   "requiredOnServer": false,
   "description": "Mod profiles for the mod manager",
