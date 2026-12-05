@@ -88,6 +88,19 @@ namespace BetterMods.Profiles
         public List<string> TrustedLinkHosts = new List<string>();
 
         /// <summary>
+        /// "Allow other mods to load early": on a launch through the startup hook, BetterMods runs the
+        /// <c>earlyLoad</c> entry point of mods that declare one in their <c>modinfo.json</c>
+        /// (<c>Startup.EarlyLoader</c>, <c>docs\EARLY-LOAD.md</c>). <c>false</c> = BetterMods early-loads
+        /// nobody else; those mods then load at world load like any other. Default on. Read once, at the
+        /// hooked startup, so a change takes effect at the next launch.
+        /// <para>
+        /// Added WITHOUT a schema bump: a plain key with a default, absent in every older file (so on),
+        /// and kept by every v6+ build that does not know it (<see cref="UnknownKeys"/>).
+        /// </para>
+        /// </summary>
+        public bool AllowEarlyLoad = true;
+
+        /// <summary>
         /// Keys this build does not know (written by a newer BetterMods), kept so a load/save round
         /// trip does not drop them. Never read.
         /// </summary>

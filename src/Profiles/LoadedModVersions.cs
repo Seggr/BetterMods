@@ -30,6 +30,13 @@ namespace BetterMods.Profiles
     /// never cleared on world exit, and the FIRST version seen for a mod id wins, because that is the
     /// one that is resident and that no later load can displace.
     /// </para>
+    /// <para>
+    /// <b>Early-loaded mods</b> (<see cref="Startup.EarlyLoader"/>) are the one case where switching a
+    /// mod OFF needs a restart too: their startup code (main-menu patches) ran before any world and
+    /// stays in effect, which <c>!Enabled</c> at world load does not undo - unless the mod declared an
+    /// <c>earlyUnload</c> that ran. That is answered here as well, so this stays the only source of
+    /// the notice.
+    /// </para>
     /// </summary>
     public static class LoadedModVersions
     {
@@ -42,8 +49,17 @@ namespace BetterMods.Profiles
         /// </summary>
         public const string ShortNotice = "Restart needed - version changed";
 
+        /// <summary>
+        /// <see cref="ShortNotice"/> when every mod needing a restart is an early-loaded mod being
+        /// switched off, not a version change.
+        /// </summary>
+        public const string ShortNoticeTurnedOff = "Restart needed - mod turned off";
+
         /// <summary>What the in-game dialog says once a profile has been applied.</summary>
         public const string AppliedSuffix = " Restart the game to use the new version.";
+
+        /// <summary><see cref="AppliedSuffix"/> when only early-loaded mods being switched off need the restart.</summary>
+        public const string AppliedSuffixTurnedOff = " Restart the game to finish switching mods off.";
 
         /// <summary>
         /// Records the BetterMods version that is running. <c>PatchBootstrap</c> calls this before
@@ -52,6 +68,15 @@ namespace BetterMods.Profiles
         public static void RecordRunning(string version)
         {
             Resident.Record(SharedModRule.ModId, version);
+        }
+
+        /// <summary>
+        /// Records a mod whose assembly BetterMods' early load put into the process before any world
+        /// (<see cref="Startup.EarlyLoader"/>) - resident from then on, like <see cref="RecordRunning"/>.
+        /// </summary>
+        public static void RecordResident(string modId, string version)
+        {
+            Resident.Record(modId, version);
         }
 
         /// <summary>The version of <paramref name="modId"/> this process holds, or null when unknown.</summary>
@@ -111,7 +136,59 @@ namespace BetterMods.Profiles
         /// </summary>
         public static bool NeedsRestart(string modId, bool enabled, string selectedVersion)
         {
-            return Resident.NeedsRestart(modId, enabled, selectedVersion);
+            // Switched OFF is free for every mod but one BetterMods early-loaded whose early code is
+            // still in effect.
+            return Resident.NeedsRestart(modId, enabled, selectedVersion) || (!enabled && NeedsRestartToTurnOff(modId));
+        }
+
+        /// <summary>
+        /// True when <paramref name="modId"/> was early-loaded this session and switching it off cannot
+        /// take full effect without a restart: it declared no <c>earlyUnload</c>, or that call failed.
+        /// A declared unload that has not run yet counts as working - it runs as soon as the change
+        /// reaches the game's settings - so a profile that merely shows the mod off says nothing.
+        /// </summary>
+        public static bool NeedsRestartToTurnOff(string modId)
+        {
+            try
+            {
+                return Startup.EarlyLoader.TurnOffNeedsRestart(modId);
+            }
+            catch (Exception e)
+            {
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not check an early-loaded mod: " + e.Message);
+                return false;
+            }
+        }
+
+        /// <summary>
+        /// True when every id in <paramref name="modIds"/> needs its restart only because it is an
+        /// early-loaded mod switched off in <paramref name="groups"/> - no version changed - which picks
+        /// the "switched off" wording.
+        /// </summary>
+        public static bool OnlyTurnedOff(IEnumerable<ModVersionGroup> groups, List<string> modIds)
+        {
+            if (groups == null || modIds == null || modIds.Count == 0) return false;
+
+            foreach (ModVersionGroup group in groups)
+            {
+                if (group == null || !modIds.Contains(group.ModId)) continue;
+                if (group.Enabled) return false;
+            }
+
+            return true;
+        }
+
+        /// <summary>The narrow-slot notice for <paramref name="modIds"/> out of <paramref name="groups"/>, or null when there are none.</summary>
+        public static string ShortNoticeFor(IEnumerable<ModVersionGroup> groups, List<string> modIds)
+        {
+            if (modIds == null || modIds.Count == 0) return null;
+            return OnlyTurnedOff(groups, modIds) ? ShortNoticeTurnedOff : ShortNotice;
+        }
+
+        /// <summary>The "Applied ..." suffix when <paramref name="modIds"/> need a restart.</summary>
+        public static string AppliedSuffixFor(IEnumerable<ModVersionGroup> groups, List<string> modIds)
+        {
+            return OnlyTurnedOff(groups, modIds) ? AppliedSuffixTurnedOff : AppliedSuffix;
         }
 
         /// <summary>The mod ids in <paramref name="groups"/> that a restart is needed for, if any.</summary>
@@ -147,6 +224,20 @@ namespace BetterMods.Profiles
             return modIds.Count == 1
                 ? "Restart the game to use the new version of " + modIds[0] + "."
                 : "Restart the game to use the new versions of " + modIds.Count + " mods.";
+        }
+
+        /// <summary>
+        /// <see cref="Describe(List{string})"/>, worded for switching off when that is all
+        /// <paramref name="modIds"/> are (<see cref="OnlyTurnedOff"/>).
+        /// </summary>
+        public static string Describe(IEnumerable<ModVersionGroup> groups, List<string> modIds)
+        {
+            if (modIds == null || modIds.Count == 0) return null;
+            if (!OnlyTurnedOff(groups, modIds)) return Describe(modIds);
+
+            return modIds.Count == 1
+                ? "Restart the game to finish switching off " + modIds[0] + " (it was loaded at startup)."
+                : "Restart the game to finish switching off " + modIds.Count + " mods (they were loaded at startup).";
         }
     }
 }

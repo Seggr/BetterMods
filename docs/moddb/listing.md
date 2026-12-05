@@ -131,8 +131,8 @@ Notes for later edits:
 - The editor strips `<script>`, `<style>` blocks, `<link>`, forms, `on*` attributes and most embeds.
   Keep styling inline, as the file does.
 - **Do not add HTML comments** - the site turns them into visible text.
-- The file is **64,504 bytes with LF** and **64,921 bytes with CRLF** line endings (most of it inline
-  styling). The hard limit is 65,535 bytes, so **1,031** (LF) / **614** (CRLF) bytes are left. Check BOTH
+- The file is **64,715 bytes with LF** and **65,133 bytes with CRLF** line endings (most of it inline
+  styling). The hard limit is 65,535 bytes, so **820** (LF) / **402** (CRLF) bytes are left. Check BOTH
   counts after every edit, and keep at least 300 bytes free with CRLF. Image alt texts are short
   because the captions hold the full description; keep them short. Anything new needs an equal trim elsewhere -
   measure the byte count (not characters) after every edit.
@@ -190,7 +190,13 @@ version it is for. **None of this has been confirmed in the game yet:**
   list and Install latest, the unmet-dependency count), the world-start **Copy for x.y**, profile
   files renamed with their profile, deleted to `.deleted`, and copied in by hand, and going back to
   an older BetterMods and forward again (its new profile merged in, no profile file overwritten) - on
-  a data folder shared by a 1.22 and a 1.23 install too.
+  a data folder shared by a 1.22 and a 1.23 install too;
+- early load of other mods on a hooked start: a folder and a zip mod that opt in (the zip unpacked into
+  the game's own cache folder, then loaded again by the game at world load without
+  `ModError.ChangedVersion`), a chain of two that depend on each other, the skip reasons in
+  `client-main.log` and `bettermods-hook.log`, switching one off with and without `earlyUnload` (and
+  the "Restart needed - mod turned off" notice), picking another version of one, and
+  `"AllowEarlyLoad": false`.
 
 The description covers sharing profiles (Export / Import profile, in one Features line and one
 Profiles bullet; the details - file format, folder, what is left out, the size cap - are in the README),
@@ -218,6 +224,11 @@ the in-game dialog's menu-vs-game table became two bullets and repeated "BetterM
 version" lines were cut. The browser's in-game comment code is not wired to any screen in 1.2.5, so
 the page does not mention it; it also leaves out the browser's "Not installed" filter choice, which
 in 1.2.5 shows every mod.
+
+**Early load for other mods** (`docs/EARLY-LOAD.md`) has one bullet in "Load at startup": mods can
+opt in to start with BetterMods, and `AllowEarlyLoad` (plain text, not code, to save bytes) turns it
+off. It does not name the `modinfo.json` block or the rules; the README section and
+`docs/EARLY-LOAD.md` (for mod authors) have those, and the README's data table names the switch.
 
 The release notes are only a change summary, built by `.github/scripts/release-notes.sh` from the
 commit subjects since the previous tag: `feat:` commits under **New**, `fix:` under **Fixed**, other

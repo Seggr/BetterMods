@@ -37,6 +37,14 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- ...except the hook's framework-only scan, zip-unpack and path code, which BetterMods' early load
+         of other mods (src\Startup\EarlyLoader.cs) compiles in as well, so the "which copy does the game
+         load, and from which path" rules have one source. Linked, not referenced: the hook assembly
+         itself must never be loaded by the mod. -->
+    <Compile Include="BetterModsHook\HookPaths.cs;BetterModsHook\HookLog.cs;BetterModsHook\HookModLocator.cs;BetterModsHook\HookZipUnpacker.cs" Link="Hook\%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <ItemGroup>
     <Reference Include="VintagestoryAPI">
       <HintPath>$(VINTAGE_STORY)/VintagestoryAPI.dll</HintPath>
       <Private>false</Private>

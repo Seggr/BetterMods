@@ -68,6 +68,14 @@ namespace BetterMods.Hook
         private const string BootstrapTypeName = "BetterMods.PatchBootstrap";
         private const string ApplyPatchesMethodName = "ApplyPatches";
 
+        /// <summary>
+        /// BetterMods' early load of other mods that opted in (their <c>modinfo.json</c> names an
+        /// entry point). Only ever called from here: by the time a world loads, the game loads those
+        /// mods itself, so the mod never calls it on its own.
+        /// </summary>
+        private const string EarlyLoaderTypeName = "BetterMods.Startup.EarlyLoader";
+        private const string EarlyLoadMethodName = "RunFromStartupHook";
+
         private const int StateWaitingForGameLib = 0;
         private const int StateWaitingForStartup = 1;
         private const int StateFinished = 2;
@@ -209,6 +217,10 @@ namespace BetterMods.Hook
             Assembly mod = Assembly.UnsafeLoadFrom(modPath);
 
             InvokeApplyPatches(mod);
+
+            // Independent of how ApplyPatches went: BetterMods decides for itself whether it may
+            // early-load anybody (switched off, the player's "allow" setting, each mod's own checks).
+            InvokeEarlyLoad(mod);
         }
 
         /// <summary>
@@ -255,6 +267,42 @@ namespace BetterMods.Hook
             // BetterMods off in the mod manager, and that decision belongs to the mod, which has the
             // game's own parsed ClientSettings in hand. It logs its own line in that case.
             HookLog.Write("Loaded BetterMods from '" + DescribeLocation(mod) + "' and asked it to install its patches.");
+        }
+
+        /// <summary>
+        /// The second late-bound call: let BetterMods early-load the mods that asked for it, on this
+        /// thread (the game's main thread), right after its own patches. A BetterMods without the entry
+        /// point (older than this hook) is simply skipped.
+        /// </summary>
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static void InvokeEarlyLoad(Assembly mod)
+        {
+            try
+            {
+                MethodInfo run = mod.GetType(EarlyLoaderTypeName, throwOnError: false)?.GetMethod(
+                    EarlyLoadMethodName,
+                    BindingFlags.Public | BindingFlags.Static,
+                    null,
+                    Type.EmptyTypes,
+                    null);
+
+                if (run == null)
+                {
+                    HookLog.Write("No early load of other mods: this BetterMods has no " + EarlyLoaderTypeName + "." +
+                                  EarlyLoadMethodName + "().");
+                    return;
+                }
+
+                run.Invoke(null, null);
+            }
+            catch (TargetInvocationException e)
+            {
+                HookLog.Write("BetterMods threw while early-loading other mods.", e.InnerException ?? e);
+            }
+            catch (Exception e)
+            {
+                HookLog.Write("Could not ask BetterMods to early-load other mods.", e);
+            }
         }
 
         private static string DescribeLocation(Assembly mod)

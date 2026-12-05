@@ -366,7 +366,7 @@ namespace BetterMods.Gui
                 string restart = readOnly ? null : RestartNotice();
                 string fix = readOnly || fixSummary == null
                     ? null
-                    : fixSummary + (restart != null ? LoadedModVersions.AppliedSuffix : "");
+                    : fixSummary + (restart != null ? RestartSuffix() : "");
                 string updates = readOnly || restart != null || fix != null ? null : ModUpdateUi.InGameHint(groupsByModId.Values);
 
                 // Only where the card - and so the button and its tooltip the hint points at - is drawn.
@@ -1149,7 +1149,14 @@ namespace BetterMods.Gui
             List<string> modIds = LoadedModVersions.ModIdsNeedingRestart(groupsByModId.Values);
             modIds.RemoveAll(SharedModRule.IsShared);
 
-            return LoadedModVersions.Describe(modIds);
+            return LoadedModVersions.Describe(groupsByModId.Values, modIds);
+        }
+
+        /// <summary>The "restart" suffix for a confirmation, worded for what actually needs the restart.</summary>
+        private string RestartSuffix()
+        {
+            List<string> modIds = LoadedModVersions.ModIdsNeedingRestart(groupsByModId.Values);
+            return LoadedModVersions.AppliedSuffixFor(groupsByModId.Values, modIds);
         }
 
         /// <summary>
@@ -1286,14 +1293,15 @@ namespace BetterMods.Gui
                 // profile the player is editing is not being kept, and that is the more useful thing
                 // to have on screen than a confirmation. A restart requirement survives applying, so
                 // the confirmation carries it rather than replacing it.
-                bool needsRestart = LoadedModVersions.ModIdsNeedingRestart(groupsByModId.Values).Count > 0;
+                List<string> restartIds = LoadedModVersions.ModIdsNeedingRestart(groupsByModId.Values);
+                bool needsRestart = restartIds.Count > 0;
 
                 SingleComposer?.GetDynamicText(NoticeKey)?.SetNewText(
                     ProfileStore.PersistenceSuspended
                         ? ModsScreenProfileUi.ReadOnlyNotice
                         : "Applied \"" + (profile?.Name ?? "") + "\"." +
                           (needsRestart
-                              ? LoadedModVersions.AppliedSuffix
+                              ? LoadedModVersions.AppliedSuffixFor(groupsByModId.Values, restartIds)
                               : " It takes effect the next time you load a world."));
             }
             catch (Exception e)

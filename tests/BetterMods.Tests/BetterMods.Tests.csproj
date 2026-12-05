@@ -51,6 +51,14 @@
     <Compile Include="..\..\src\Config\ConfigSliderScale.cs" Link="Config\ConfigSliderScale.cs" />
     <Compile Include="..\..\src\Config\ConfigSettingEdit.cs" Link="Config\ConfigSettingEdit.cs" />
     <Compile Include="..\..\src\Config\ConfigListText.cs" Link="Config\ConfigListText.cs" />
+    <!-- Early load: the pure rules, plus the hook files they build on (PickNewest / IsDisabled in
+         HookModLocator, which needs the rest of the hook's framework-only sources to compile).
+         Nothing here calls the hook's IO paths. -->
+    <Compile Include="..\..\src\Startup\EarlyLoadRules.cs" Link="Startup\EarlyLoadRules.cs" />
+    <Compile Include="..\..\BetterModsHook\HookModLocator.cs" Link="Hook\HookModLocator.cs" />
+    <Compile Include="..\..\BetterModsHook\HookPaths.cs" Link="Hook\HookPaths.cs" />
+    <Compile Include="..\..\BetterModsHook\HookLog.cs" Link="Hook\HookLog.cs" />
+    <Compile Include="..\..\BetterModsHook\HookZipUnpacker.cs" Link="Hook\HookZipUnpacker.cs" />
   </ItemGroup>
 
   <ItemGroup>

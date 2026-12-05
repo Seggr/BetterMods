@@ -56,6 +56,7 @@
 <li style="margin: 6px 0;"><strong>Nothing to copy by hand:</strong> BetterMods writes the hook to <code style="background: #efe8da; padding: 1px 5px; border-radius: 4px; overflow-wrap: anywhere;">ModConfig\BetterMods\BetterModsHook.dll</code> and keeps it matching the installed version, even after updates.</li>
 <li style="margin: 6px 0;">The button greys out once the shortcut exists - hover the card to see which shortcut it found. If creating it fails, the Mods screen says "Add Shortcut failed" and the card's tooltip gives the reason.</li>
 <li style="margin: 6px 0;"><strong>Off means off:</strong> switch BetterMods off in the mod manager and the hook does nothing either, from the next launch.</li>
+<li style="margin: 6px 0;"><strong>Other mods can opt in</strong> to start with BetterMods, so their menu changes show on the first screen too. To stop that, set AllowEarlyLoad to false in bettermods.json.</li>
 </ul>
 <div style="background: #fff4ec; border: 1px solid #efc9b4; border-left: 5px solid #c2562f; border-radius: 8px; padding: 12px 16px; margin: 14px 0;">
 <p style="line-height: 1.6; margin: 0 0 8px 0;"><strong>Never set <code style="background: #efe8da; padding: 1px 5px; border-radius: 4px;">DOTNET_STARTUP_HOOKS</code> globally.</strong> If it points at a file that is missing or not a valid startup hook, <strong>the game does not start at all</strong> - no error dialog, no log. Already set it? Remove it and use the shortcut.</p>

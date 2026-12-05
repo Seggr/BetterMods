@@ -730,6 +730,24 @@ namespace BetterMods.Profiles
             return cleaned;
         }
 
+        // ---------------------------------------------------------------- early load of other mods
+
+        /// <summary>
+        /// The player's "Allow other mods to load early" setting (<see cref="BetterModsConfig.AllowEarlyLoad"/>,
+        /// default on). Only <c>Startup.EarlyLoader</c> asks, once, at a hooked startup.
+        /// </summary>
+        public static bool AllowEarlyLoad
+        {
+            get
+            {
+                lock (Lock)
+                {
+                    EnsureLoaded();
+                    return config == null || config.AllowEarlyLoad;
+                }
+            }
+        }
+
         // ---------------------------------------------------------------- trusted link hosts
 
         /// <summary>
@@ -1784,6 +1802,10 @@ namespace BetterMods.Profiles
             // Unreadable is not "nothing is disabled": reading it that way would switch every mod on.
             if (!TryReadClientDisabledMods(out List<string> live)) return false;
 
+            // Something else (vanilla's own switch, the mod DB) may have switched an early-loaded mod
+            // on or off; its earlyUnload/earlyLoad runs next frame, outside this lock. Free otherwise.
+            Startup.EarlyLoader.ScheduleSync();
+
             MirrorSharedState(live);
 
             List<string> current = Clean(live);
@@ -2539,6 +2561,11 @@ namespace BetterMods.Profiles
             {
                 Updates.SelfUpdate.NoteChange();
             }
+
+            // An early-loaded mod switched off (or on again) gets its earlyUnload (earlyLoad) next frame,
+            // outside this lock; a no-op when nothing was early-loaded. Queued before the write so even a
+            // write that half-failed is looked at: Sync reads the live value itself.
+            Startup.EarlyLoader.ScheduleSync();
 
             try
             {

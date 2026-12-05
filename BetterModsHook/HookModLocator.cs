@@ -57,7 +57,11 @@ namespace BetterMods.Hook
         private const string ShortGameVersionFieldName = "ShortGameVersion";
         private const string SemVerTypeName = "ProperVersion.SemVer";
 
-        /// <summary>One installed copy of BetterMods, as the game would see it.</summary>
+        /// <summary>
+        /// One installed folder or zip mod, as the game would see it. The locator only needs the first
+        /// four fields; the rest are what BetterMods' early load of other mods reads from the same scan
+        /// (this file is compiled into BetterMods.dll too, so there is one scanner, not two).
+        /// </summary>
         internal sealed class ModSource
         {
             public string Path;
@@ -66,6 +70,30 @@ namespace BetterMods.Hook
 
             /// <summary>The <c>"game"</c> dependency's version string; null when there is none.</summary>
             public string GameDependency;
+
+            /// <summary><c>modid</c>, or <c>ModInfo.ToModID(name)</c> when it has none.</summary>
+            public string ModId;
+
+            /// <summary>The raw <c>type</c> value (<c>"code"</c>, <c>"content"</c>, <c>"theme"</c>, any case); null when missing.</summary>
+            public string ModType;
+
+            /// <summary>The raw <c>side</c> value; null when missing (the game's default is Universal).</summary>
+            public string Side;
+
+            /// <summary>Every dependency, keyed by its exact name; a repeated name keeps the last value, as Newtonsoft does.</summary>
+            public List<KeyValuePair<string, string>> Dependencies = new List<KeyValuePair<string, string>>();
+
+            /// <summary>The whole <c>modinfo.json</c> text, for fields only BetterMods reads.</summary>
+            public string ModInfoJson;
+
+            /// <summary>For a zip: every file entry's <c>FullName</c> (directories left out). Null for a folder.</summary>
+            public List<string> ZipFiles;
+
+            /// <summary>
+            /// The folder or zip name starts with <c>.</c>: 1.23's <c>CollectMods</c> skips it, 1.22's does
+            /// not. Only listed when the caller asks (<see cref="FindAll"/>).
+            /// </summary>
+            public bool DotName;
 
             public override string ToString()
             {
@@ -99,7 +127,7 @@ namespace BetterMods.Hook
             List<ModSource> enabled = new List<ModSource>();
             foreach (ModSource mod in installed)
             {
-                if (!disabled.Contains(ModId + "@" + mod.Version) && !disabled.Contains(ModId)) enabled.Add(mod);
+                if (!IsDisabled(disabled, ModId, mod.Version)) enabled.Add(mod);
             }
 
             if (enabled.Count == 0)
@@ -158,6 +186,20 @@ namespace BetterMods.Hook
         [MethodImpl(MethodImplOptions.NoInlining)]
         internal static List<ModSource> FindInstalled(List<string> roots)
         {
+            return FindAll(roots, ModId, includeDotNames: false);
+        }
+
+        /// <summary>
+        /// Every folder (with a root <c>modinfo.json</c>) or <c>.zip</c> (any case, <c>modinfo.json</c>
+        /// at the archive root) directly in <paramref name="roots"/>, in the roots' order, whose
+        /// <c>modinfo.json</c> parses - only those with mod id <paramref name="onlyModId"/> (ordinal)
+        /// when it is not null. Loose <c>.dll</c>/<c>.cs</c> mods are not read. Never throws; an
+        /// unreadable entry is skipped. Names starting with <c>.</c> are left out unless
+        /// <paramref name="includeDotNames"/> (then flagged <see cref="ModSource.DotName"/>).
+        /// </summary>
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        internal static List<ModSource> FindAll(List<string> roots, string onlyModId, bool includeDotNames)
+        {
             List<ModSource> found = new List<ModSource>();
 
             foreach (string root in roots)
@@ -176,13 +218,16 @@ namespace BetterMods.Hook
 
                 foreach (FileSystemInfo entry in entries)
                 {
-                    // CollectMods skips dot-names on 1.23; nobody installs BetterMods as one anyway.
-                    if (entry.Name.StartsWith('.')) continue;
+                    // CollectMods skips dot-names on 1.23 (not on 1.22); nobody installs BetterMods as one
+                    // anyway. The early load of other mods asks for them, to refuse a mod that has one.
+                    bool dotName = entry.Name.StartsWith('.');
+                    if (dotName && !includeDotNames) continue;
 
                     try
                     {
                         string modInfo;
                         bool isZip;
+                        List<string> zipFiles = null;
 
                         if (entry is DirectoryInfo folder)
                         {
@@ -194,7 +239,7 @@ namespace BetterMods.Hook
                         }
                         else if (string.Equals(Path.GetExtension(entry.Name), ".zip", StringComparison.OrdinalIgnoreCase))
                         {
-                            modInfo = ReadModInfoFromZip(entry.FullName);
+                            modInfo = ReadModInfoFromZip(entry.FullName, out zipFiles);
                             if (modInfo == null) continue;
                             isZip = true;
                         }
@@ -203,16 +248,15 @@ namespace BetterMods.Hook
                             continue;
                         }
 
-                        if (!TryParseModInfo(modInfo, out string modId, out string version, out string gameDependency)) continue;
-                        if (!string.Equals(modId, ModId, StringComparison.Ordinal)) continue;
+                        ModSource source = ParseModInfo(modInfo);
+                        if (source == null) continue;
+                        if (onlyModId != null && !string.Equals(source.ModId, onlyModId, StringComparison.Ordinal)) continue;
 
-                        found.Add(new ModSource
-                        {
-                            Path = entry.FullName,
-                            IsZip = isZip,
-                            Version = version,
-                            GameDependency = gameDependency
-                        });
+                        source.Path = entry.FullName;
+                        source.IsZip = isZip;
+                        source.ZipFiles = zipFiles;
+                        source.DotName = dotName;
+                        found.Add(source);
                     }
                     catch (Exception)
                     {
@@ -228,16 +272,30 @@ namespace BetterMods.Hook
         /// <c>modinfo.json</c> from the archive root, as <c>ZipArchive.GetEntry("modinfo.json")</c>
         /// finds it (exact name, as ModContainer.LoadModInfo does), or null.
         /// </summary>
-        private static string ReadModInfoFromZip(string zipPath)
+        private static string ReadModInfoFromZip(string zipPath, out List<string> files)
         {
+            files = null;
+
             using FileStream stream = new FileStream(zipPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
             using ZipArchive archive = new ZipArchive(stream, ZipArchiveMode.Read, leaveOpen: false);
 
             ZipArchiveEntry entry = archive.GetEntry(ModInfoFileName);
             if (entry == null || entry.Length > MaxModInfoBytes) return null;
 
-            using StreamReader reader = new StreamReader(entry.Open(), Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
-            return reader.ReadToEnd();
+            string text;
+            using (StreamReader reader = new StreamReader(entry.Open(), Encoding.UTF8, detectEncodingFromByteOrderMarks: true))
+            {
+                text = reader.ReadToEnd();
+            }
+
+            // The central directory is already in memory, so the listing costs nothing extra.
+            files = new List<string>(archive.Entries.Count);
+            foreach (ZipArchiveEntry item in archive.Entries)
+            {
+                if (!item.FullName.EndsWith('/')) files.Add(item.FullName);
+            }
+
+            return text;
         }
 
         /// <summary>
@@ -248,10 +306,21 @@ namespace BetterMods.Hook
         /// </summary>
         internal static bool TryParseModInfo(string json, out string modId, out string version, out string gameDependency)
         {
-            modId = null;
-            version = "";
-            gameDependency = null;
+            ModSource parsed = ParseModInfo(json);
 
+            modId = parsed?.ModId;
+            version = parsed?.Version ?? "";
+            gameDependency = parsed?.GameDependency;
+            return parsed != null;
+        }
+
+        /// <summary>
+        /// <see cref="TryParseModInfo"/> plus the fields only the early load of other mods needs
+        /// (<c>type</c>, <c>side</c>, every dependency, the raw text). Null when the text is not a JSON
+        /// object or yields no mod id. Never throws.
+        /// </summary>
+        internal static ModSource ParseModInfo(string json)
+        {
             try
             {
                 using JsonDocument document = JsonDocument.Parse(
@@ -259,8 +328,9 @@ namespace BetterMods.Hook
                     new JsonDocumentOptions { AllowTrailingCommas = true, CommentHandling = JsonCommentHandling.Skip });
 
                 JsonElement root = document.RootElement;
-                if (root.ValueKind != JsonValueKind.Object) return false;
+                if (root.ValueKind != JsonValueKind.Object) return null;
 
+                ModSource source = new ModSource { Version = "", ModInfoJson = json };
                 string name = null;
                 JsonElement? dependencies = null;
 
@@ -268,15 +338,23 @@ namespace BetterMods.Hook
                 {
                     if (property.Name.Equals("modid", StringComparison.OrdinalIgnoreCase))
                     {
-                        modId = AsString(property.Value);
+                        source.ModId = AsString(property.Value);
                     }
                     else if (property.Name.Equals("version", StringComparison.OrdinalIgnoreCase))
                     {
-                        version = AsString(property.Value) ?? "";
+                        source.Version = AsString(property.Value) ?? "";
                     }
                     else if (property.Name.Equals("name", StringComparison.OrdinalIgnoreCase))
                     {
                         name = AsString(property.Value);
+                    }
+                    else if (property.Name.Equals("type", StringComparison.OrdinalIgnoreCase))
+                    {
+                        source.ModType = AsString(property.Value);
+                    }
+                    else if (property.Name.Equals("side", StringComparison.OrdinalIgnoreCase))
+                    {
+                        source.Side = AsString(property.Value);
                     }
                     else if (property.Name.Equals("dependencies", StringComparison.OrdinalIgnoreCase))
                     {
@@ -284,23 +362,37 @@ namespace BetterMods.Hook
                     }
                 }
 
-                if (modId == null) modId = ToModId(name);
-                if (modId == null) return false;
+                if (source.ModId == null) source.ModId = ToModId(name);
+                if (source.ModId == null) return null;
 
                 if (dependencies.HasValue && dependencies.Value.ValueKind == JsonValueKind.Object)
                 {
                     foreach (JsonProperty dependency in dependencies.Value.EnumerateObject())
                     {
-                        if (dependency.Name == "game") gameDependency = AsString(dependency.Value) ?? "";
+                        string required = AsString(dependency.Value) ?? "";
+                        if (dependency.Name == "game") source.GameDependency = required;
+
+                        source.Dependencies.RemoveAll(existing => existing.Key == dependency.Name);
+                        source.Dependencies.Add(new KeyValuePair<string, string>(dependency.Name, required));
                     }
                 }
 
-                return true;
+                return source;
             }
             catch (Exception)
             {
-                return false;
+                return null;
             }
+        }
+
+        /// <summary>
+        /// <c>ModLoader.DisableMods</c>' test: <c>"modid@version"</c> or the bare <c>"modid"</c> is in the
+        /// set (the caller builds it ordinal, as the game does).
+        /// </summary>
+        internal static bool IsDisabled(ICollection<string> disabled, string modId, string version)
+        {
+            if (disabled == null || disabled.Count == 0) return false;
+            return disabled.Contains(modId + "@" + version) || disabled.Contains(modId ?? "");
         }
 
         private static string AsString(JsonElement value)
@@ -342,17 +434,27 @@ namespace BetterMods.Hook
         /// </summary>
         internal static ModSource PickNewest(List<ModSource> enabled)
         {
+            return PickNewest(enabled, mod => mod.Version);
+        }
+
+        /// <summary>
+        /// <see cref="PickNewest(List{ModSource})"/> for any copy type: the one rule for "which enabled
+        /// copy of a mod id the game keeps", shared with BetterMods' early load of other mods.
+        /// </summary>
+        internal static T PickNewest<T>(List<T> enabled, Func<T, string> versionOf) where T : class
+        {
+            if (enabled == null || enabled.Count == 0) return null;
             if (enabled.Count == 1) return enabled[0];
 
             try
             {
-                foreach (ModSource candidate in enabled)
+                foreach (T candidate in enabled)
                 {
                     bool newest = true;
-                    foreach (ModSource other in enabled)
+                    foreach (T other in enabled)
                     {
                         if (ReferenceEquals(other, candidate)) continue;
-                        if (!IsNewerVersionThan(candidate.Version, other.Version))
+                        if (!IsNewerVersionThan(versionOf(candidate), versionOf(other)))
                         {
                             newest = false;
                             break;

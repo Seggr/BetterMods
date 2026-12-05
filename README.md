@@ -52,6 +52,7 @@ straight from the mod DB - and browse, install and update mods from the mod DB -
     - [The easy way: Add Shortcut (Windows)](#the-easy-way-add-shortcut-windows)
     - [What the shortcut does](#what-the-shortcut-does)
     - [BetterMods installs and updates the hook itself](#bettermods-installs-and-updates-the-hook-itself)
+    - [Other mods can load early too](#other-mods-can-load-early-too)
     - [Making the shortcut by hand (Windows)](#making-the-shortcut-by-hand-windows)
     - [Linux and macOS](#linux-and-macos)
   - [Profiles](#profiles)
@@ -128,6 +129,22 @@ makes sure `%APPDATA%\VintagestoryData\ModConfig\BetterMods\BetterModsHook.dll` 
 writing it if missing, replacing it after an update or downgrade. This works even on a hooked
 launch: the running hook cannot be overwritten, so it is renamed to `BetterModsHook.dll.old-1` and
 removed on a later start. With `--dataPath`, the file lives under that data folder instead.
+
+### Other mods can load early too
+
+A mod can opt in to run its startup code through the same hook, right after BetterMods' own. Its
+main-menu changes then show on the first screen too, not only after the first world. A mod opts in
+in its `modinfo.json`, so you don't need to do anything. BetterMods checks each such mod strictly:
+if anything about it could differ from what the game will load later, it is skipped, and it loads at
+world load like any other mod. `client-main.log` gives the reason.
+
+- **On by default.** To turn it off, close the game and set `"AllowEarlyLoad": false` in
+  `ModConfig\bettermods.json`. BetterMods then early-loads no other mod. Read once per launch.
+- **Switching such a mod off** during the session may show "Restart needed - mod turned off": its
+  startup code is still active. Mods that can undo it themselves need no restart. Picking another
+  version of one always needs a restart.
+- **For mod authors:** the `modinfo.json` block, the entry-point contract and the exact rules are in
+  [docs/EARLY-LOAD.md](docs/EARLY-LOAD.md).
 
 ### Making the shortcut by hand (Windows)
 
@@ -837,7 +854,7 @@ All under `%APPDATA%\VintagestoryData\` on Windows (or your `--dataPath` folder)
 
 | Path | What |
 |---|---|
-| `ModConfig\bettermods.json` (+ `.bak`) | The active profile, world bindings and recorded mod lists, trusted link sites |
+| `ModConfig\bettermods.json` (+ `.bak`) | The active profile, world bindings and recorded mod lists, trusted link sites, the "Allow other mods to load early" switch (`AllowEarlyLoad`) |
 | `ModConfig\BetterMods\Profiles\*.json` | One file per profile; a deleted one is kept as `*.json.deleted` |
 | `ModConfig\bettermods.v6.bak` | A copy of `bettermods.json` from before its profiles moved into their own files (made once) |
 | `ModConfig\BetterMods\BetterModsHook.dll` | The startup hook (written by BetterMods itself) |

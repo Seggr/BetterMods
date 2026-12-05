@@ -253,6 +253,10 @@ namespace BetterMods
                 BetterModsModSystem.Logger?.Error("[BetterMods] The restart check is not available.");
                 BetterModsModSystem.Logger?.Error(e);
             }
+
+            // An early-loaded mod switched off while the world ran gets its earlyUnload now that no world
+            // is using it. A no-op when nothing was early-loaded; never throws.
+            Startup.EarlyLoader.SyncAfterWorld();
         }
 
         // ---------------------------------------------------------------- disabled check

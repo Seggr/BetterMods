@@ -1081,9 +1081,10 @@ namespace BetterMods.Gui
 
         private static string RestartNotice()
         {
-            return LoadedModVersions.ModIdsNeedingRestart(GroupsByModId.Values).Exists(id => !SharedModRule.IsShared(id))
-                ? LoadedModVersions.ShortNotice
-                : null;
+            List<string> modIds = LoadedModVersions.ModIdsNeedingRestart(GroupsByModId.Values);
+            modIds.RemoveAll(SharedModRule.IsShared);
+
+            return LoadedModVersions.ShortNoticeFor(GroupsByModId.Values, modIds);
         }
 
         /// <summary>

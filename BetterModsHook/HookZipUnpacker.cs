@@ -89,8 +89,18 @@ namespace BetterMods.Hook
         /// unpacking it first when it is missing and <paramref name="allowUnpack"/> is set. Null, with
         /// the reason logged, when there is none to use. Never throws.
         /// </summary>
-        [MethodImpl(MethodImplOptions.NoInlining)]
         public static string Resolve(string zipPath, string unpackRoot, bool allowUnpack)
+        {
+            return Resolve(zipPath, unpackRoot, allowUnpack, HookPaths.ModAssemblyFileName);
+        }
+
+        /// <summary>
+        /// <see cref="Resolve(string, string, bool)"/> for any mod: the root <paramref name="assemblyFileName"/>
+        /// (exactly as archived) inside the game's extraction. BetterMods' early load of other mods
+        /// uses this, so the cache folder rules live in one place.
+        /// </summary>
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        public static string Resolve(string zipPath, string unpackRoot, bool allowUnpack, string assemblyFileName)
         {
             string folder = null;
 
@@ -100,12 +110,12 @@ namespace BetterMods.Hook
                 if (bytes == null)
                 {
                     HookLog.Write("Did not unpack '" + zipPath + "': larger than " + MaxArchiveBytes / (1024 * 1024) +
-                                  " MB, which BetterMods never is.");
+                                  " MB, the most this hook unpacks.");
                     return null;
                 }
 
                 folder = Path.GetFullPath(Path.Combine(unpackRoot, FolderName(Path.GetFileName(zipPath), bytes)));
-                string dll = Path.Combine(folder, HookPaths.ModAssemblyFileName);
+                string dll = Path.Combine(folder, assemblyFileName);
 
                 using ZipArchive archive = new ZipArchive(new MemoryStream(bytes, writable: false), ZipArchiveMode.Read, leaveOpen: false);
 
@@ -139,9 +149,9 @@ namespace BetterMods.Hook
                     return null;
                 }
 
-                if (!HasRootFile(plan, HookPaths.ModAssemblyFileName))
+                if (!HasRootFile(plan, assemblyFileName))
                 {
-                    HookLog.Write("Did not unpack '" + zipPath + "': it has no " + HookPaths.ModAssemblyFileName + " at its root.");
+                    HookLog.Write("Did not unpack '" + zipPath + "': it has no " + assemblyFileName + " at its root.");
                     return null;
                 }
 
@@ -161,7 +171,7 @@ namespace BetterMods.Hook
 
                 HookLog.Write((repair ? "Re-unpacked '" : "Unpacked '") + zipPath + "' into '" + folder + "' (" + plan.Count +
                               " entries) - the folder the game unpacks this archive to at world load, which it will now " +
-                              "reuse as-is. BetterMods is loaded from there on this launch already.");
+                              "reuse as-is. " + assemblyFileName + " is loaded from there on this launch already.");
 
                 return UseExisting(folder, dll);
             }
@@ -177,7 +187,7 @@ namespace BetterMods.Hook
         {
             if (File.Exists(dll)) return dll;
 
-            if (Directory.Exists(folder)) HookLog.Write("Did nothing: '" + folder + "' has no " + HookPaths.ModAssemblyFileName + ".");
+            if (Directory.Exists(folder)) HookLog.Write("Did nothing: '" + folder + "' has no " + Path.GetFileName(dll) + ".");
             return null;
         }
 
