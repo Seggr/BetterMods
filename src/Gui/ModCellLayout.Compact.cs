@@ -95,7 +95,7 @@ namespace BetterMods.Gui
         /// The icon draw for the row being composed. A compact row draws its icon (fitted) inside a well at its own place, ignoring
         /// the position vanilla computed; anything else gets the classic card's fitted draw.
         /// </summary>
-        internal static void DrawIconForComposing(ImageSurface surface, BitmapRef bmp, int xPos, int yPos, int width, int height)
+        internal static void DrawIconForComposing(ImageSurface surface, BitmapExternal bmp, int xPos, int yPos, int width, int height)
         {
             GuiElementModCell element = composing;
             if (element == null || !IsCompact(element.cell))
