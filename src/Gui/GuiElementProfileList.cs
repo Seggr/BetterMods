@@ -266,8 +266,10 @@ namespace BetterMods.Gui
 
             args.SetHandled();
 
-            // deltaPrecise: the wheel delta vanilla's continuous scrollers read on 1.22. Positive is wheel up.
-            SetScroll(scrollOffset - (double)args.deltaPrecise * scaled(20.0));
+            // DeltaY is the continuous wheel delta - on 1.23 the obsolete deltaPrecise is assigned the very same value
+            // (ClientPlatformWindows.Mouse_WheelChanged) - and is what vanilla's own continuous scrollers (GuiElementScrollbar,
+            // GuiElementHorizontalTabs) read. Positive is wheel up.
+            SetScroll(scrollOffset - (double)args.DeltaY * scaled(20.0));
         }
 
         public override void Dispose()
