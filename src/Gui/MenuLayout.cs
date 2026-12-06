@@ -1,5 +1,6 @@
 using System;
 using Vintagestory.API.Client;
+using Vintagestory.API.Common;
 
 namespace BetterMods.Gui
 {
@@ -44,6 +45,23 @@ namespace BetterMods.Gui
             return ElementBounds.Fixed(EnumDialogArea.LeftTop, rect.X, rect.Y,
                     Math.Max(1.0, rect.Width - 2.0 * padX), Math.Max(1.0, rect.Height - 2.0 * padY))
                 .WithFixedPadding(padX, padY);
+        }
+
+        /// <summary>
+        /// A screen's primary action as vanilla's own small button (<c>GuiElementTextButton</c>, drawn by the engine), its label
+        /// bold in <c>GuiStyle.ActiveButtonTextColor</c> - the colour vanilla uses for a pressed / hovered button label - so it stands
+        /// out from the plain buttons around it without any new drawing. The composer must be open.
+        /// </summary>
+        internal static void AddPrimaryButton(GuiComposer composer, string text, ActionConsumable onClick, ElementBounds bounds, string key)
+        {
+            CairoFont font = CairoFont.SmallButtonText().WithWeight(Cairo.FontWeight.Bold);
+            font.Color = (double[])GuiStyle.ActiveButtonTextColor.Clone();
+            CairoFont hover = CairoFont.SmallButtonText().WithWeight(Cairo.FontWeight.Bold);
+            hover.Color = (double[])GuiStyle.DialogDefaultTextColor.Clone();
+
+            GuiElementTextButton button = new GuiElementTextButton(composer.Api, text, font, hover, onClick, bounds, EnumButtonStyle.Normal);
+            button.SetOrientation(font.Orientation);
+            composer.AddInteractiveElement(button, key);
         }
 
         /// <summary>The sidebar's width in screen pixels at the current GUI scale.</summary>

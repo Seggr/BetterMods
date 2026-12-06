@@ -586,9 +586,10 @@ namespace BetterMods.Gui
             composer.AddDropDown(vals, names, selIdx, OnReleaseSelected,
                 ElementBounds.Fixed(EnumDialogArea.LeftTop, ddX, y, ddW, 28.0), ModDbBrowserUi.InstallVersionKey);
 
-            composer.AddSmallButton(installing ? "Installing..." : "Install", OnInstallSelected,
+            // The primary action: vanilla's button, its label bold in the active-button colour.
+            MenuLayout.AddPrimaryButton(composer, installing ? "Installing..." : "Install", OnInstallSelected,
                 ElementBounds.Fixed(EnumDialogArea.LeftTop, btnX, y, btnW, 28.0).WithFixedPadding(8.0, 2.0),
-                EnumButtonStyle.Normal, ModDbBrowserUi.InstallKey);
+                ModDbBrowserUi.InstallKey);
 
             ModRelease selected = sorted[selIdx];
             if (!installing && !ModReleaseRules.IsTaggedFor(selected, running))

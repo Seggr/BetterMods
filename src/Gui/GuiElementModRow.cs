@@ -108,9 +108,10 @@ namespace BetterMods.Gui
             meta = ModDbBrowserUi.RowMeta(item);
             subline = ModDbBrowserUi.RowSubline(item);
 
-            titleFont = CairoFont.WhiteSmallishText().WithWeight(FontWeight.Bold);
-            metaFont = CairoFont.WhiteDetailText();
-            sublineFont = CairoFont.WhiteDetailText();
+            // Title in the normal text colour, the meta (downloads) and the subline muted, the author in the link colour.
+            titleFont = CairoFont.WhiteSmallishText().WithWeight(FontWeight.Bold).WithColor(GuiStyle.DialogDefaultTextColor);
+            metaFont = CairoFont.WhiteDetailText().WithColor(ModCellLayout.Muted(GuiStyle.DialogDefaultTextColor, 0.6));
+            sublineFont = CairoFont.WhiteDetailText().WithColor(ModCellLayout.Muted(GuiStyle.DialogDefaultTextColor, 0.6));
 
             // The author name is clickable only when the surface wired a filter callback and the item has
             // an author; otherwise the subline draws as one plain run (its summary, or nothing).
@@ -118,8 +119,9 @@ namespace BetterMods.Gui
             hasAuthorLink = onAuthor != null
                 && ModDbBrowserUi.RowSublineSpans(item, out authorPrefix, out authorText, out summarySpan);
 
-            authorFont = CairoFont.WhiteDetailText().WithColor(GuiStyle.ActiveButtonTextColor);
-            authorLinkArgb = ToArgb(GuiStyle.ActiveButtonTextColor, 1.0);
+            double[] link = GuiStyle.LinkTextColor ?? GuiStyle.ActiveButtonTextColor;
+            authorFont = CairoFont.WhiteDetailText().WithColor(link);
+            authorLinkArgb = ToArgb(link, 1.0);
         }
 
         /// <summary>Packs an RGBA colour (0..1 components) into the 0xAARRGGBB int that <c>RenderRectangle</c> takes.</summary>
@@ -154,7 +156,22 @@ namespace BetterMods.Gui
                 double logoSide = scaled(LogoBox);
                 double pad = scaled(Pad);
 
-                // The logo box placeholder (a neutral sunken square); the real logo renders over it.
+                // A subtle card behind the whole row, so the results read as a list of cards.
+                RoundRectangle(ctx, x0 + 0.5, y0 + 0.5, w - 1.0, Bounds.OuterHeight - 1.0, scaled(3.0));
+                ctx.SetSourceRGBA(0.0, 0.0, 0.0, 0.16);
+                ctx.FillPreserve();
+                ctx.SetSourceRGBA(1.0, 1.0, 1.0, 0.06);
+                ctx.LineWidth = 1.0;
+                ctx.Stroke();
+
+                // The logo well: a frame one unit larger than the logo box all round (40 + 2), the box sunk inside it; the real
+                // logo renders over it.
+                RoundRectangle(ctx, x0 + pad - scaled(1.0), y0 + pad - scaled(1.0), logoSide + scaled(2.0), logoSide + scaled(2.0), 3.0);
+                ctx.SetSourceRGBA(0.0, 0.0, 0.0, 0.35);
+                ctx.FillPreserve();
+                ctx.SetSourceRGBA(1.0, 1.0, 1.0, 0.08);
+                ctx.LineWidth = 1.0;
+                ctx.Stroke();
                 RoundRectangle(ctx, x0 + pad, y0 + pad, logoSide, logoSide, 2.0);
                 ctx.SetSourceRGBA(0.0, 0.0, 0.0, 0.3);
                 ctx.Fill();

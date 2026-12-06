@@ -565,9 +565,10 @@ namespace BetterMods.Gui
             composer.AddDropDown(vals, names, selIdx, OnReleaseSelected,
                 ElementBounds.Fixed(EnumDialogArea.LeftTop, ddX, y, ddW, 28.0), ModDbBrowserUi.InstallVersionKey);
 
-            composer.AddSmallButton("Queue install", OnQueueSelected,
+            // The primary action: vanilla's button, its label bold in the active-button colour.
+            MenuLayout.AddPrimaryButton(composer, "Queue install", OnQueueSelected,
                 ElementBounds.Fixed(EnumDialogArea.LeftTop, btnX, y, btnW, 28.0).WithFixedPadding(8.0, 2.0),
-                EnumButtonStyle.Normal, ModDbBrowserUi.InstallKey);
+                ModDbBrowserUi.InstallKey);
 
             composer.AddStaticText("Installing happens on the main menu; queued here while a world is open.",
                 CairoFont.WhiteDetailText(),
