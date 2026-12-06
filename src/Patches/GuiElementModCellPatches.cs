@@ -107,7 +107,8 @@ namespace BetterMods.Patches
         {
             if (!Enabled) return unchecked((int)vanillaSize);
 
-            return ModCellLayout.LockedIconSize(vanillaSize);
+            // The compact row's icon while a compact row is composing; the classic card's otherwise.
+            return ModCellLayout.IconSizeForComposing(vanillaSize);
         }
 
         /// <summary>
@@ -136,7 +137,7 @@ namespace BetterMods.Patches
         {
             if (Enabled)
             {
-                ModCellLayout.DrawIconFitted(surface, bmp, xPos, yPos, width, height);
+                ModCellLayout.DrawIconForComposing(surface, bmp, xPos, yPos, width, height);
                 return;
             }
 
@@ -499,6 +500,13 @@ namespace BetterMods.Patches
 
         private static readonly string[] BaseGameModIds = { "game", "creative", "survival" };
 
+        /// <summary>
+        /// The cell's version-mismatch SVG, drawn 35 below the switch - inside a classic card, past the bottom of a 52-unit compact
+        /// row. A compact row drops it for a badge instead. Optional: without the field the icon is simply drawn (clipped).
+        /// </summary>
+        private static readonly AccessTools.FieldRef<GuiElementModCell, IAsset> WarningIconRef =
+            GameFields.Ref<GuiElementModCell, IAsset>("warningIcon", "a compact row's version warning icon is drawn clipped");
+
         [HarmonyPrepare]
         public static bool Prepare()
         {
@@ -535,6 +543,13 @@ namespace BetterMods.Patches
                     if (GameVersion.IsCompatibleApiVersion(dependency.Version)) continue;
 
                     ModCardContent.AppendTooltipWarning(__instance.cell, Lang.Get("mod-versionmismatch", dependency.Version, ModUpdateService.GameVersionChecked));
+
+                    // A compact row has no room under the switch for the warning icon: a badge says it instead.
+                    if (ModCellLayout.IsCompact(__instance.cell) && WarningIconRef != null)
+                    {
+                        WarningIconRef(__instance) = null;
+                        ModCard.SetVersionWarning(__instance.cell, "For " + ModUpdateRules.AsciiLine(dependency.Version, 16));
+                    }
                 }
             }
             catch (Exception e)
@@ -550,6 +565,24 @@ namespace BetterMods.Patches
     {
         [HarmonyPrepare]
         public static bool Prepare() => PatchTarget.Exists(typeof(GuiElementModCell), "Compose", Type.EmptyTypes);
+
+        /// <summary>
+        /// Tells <see cref="ModIconGate.IconSize"/> and <see cref="ModIconGate.DrawIcon"/> - the two rewritten calls that get no cell -
+        /// which row is composing, so a compact row (<see cref="ModCellLayout.IsCompact"/>) gets its own icon. Not an IL edit:
+        /// it touches no instruction, and with the gate off both hooks ignore it.
+        /// </summary>
+        [HarmonyPrefix]
+        public static void Prefix(GuiElementModCell __instance)
+        {
+            ModCellLayout.BeginCompose(__instance);
+        }
+
+        /// <summary>Clears what <see cref="Prefix"/> set, whether or not <c>Compose</c> threw (a finalizer, not a postfix).</summary>
+        [HarmonyFinalizer]
+        public static void Finalizer()
+        {
+            ModCellLayout.EndCompose();
+        }
 
         [HarmonyTranspiler]
         public static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions)
@@ -633,7 +666,8 @@ namespace BetterMods.Patches
 
             try
             {
-                if (__instance?.Bounds != null) __instance.Bounds.fixedHeight = ModCellLayout.MinUnscaledRowHeight();
+                // The compact row's height for a compact row (ModCellLayout.IsCompact), the card's otherwise.
+                if (__instance?.Bounds != null) __instance.Bounds.fixedHeight = ModCellLayout.RowFixedHeight(__instance);
             }
             catch (Exception e)
             {

@@ -169,8 +169,8 @@ namespace BetterMods.Gui
                 {
                     Action addShortcut = actions.AddShortcut;
                     ModCard.AddButton(cell, StartupOffer.CanAdd
-                        ? new ModCardButton(StartupOffer.ButtonLabel, ModCardButtonPriority.Normal, ModCardButtonStyle.Button, addShortcut)
-                        : new ModCardButton(StartupOffer.ButtonLabel, ModCardButtonPriority.Normal, ModCardButtonStyle.DisabledButton));
+                        ? new ModCardButton(StartupOffer.ButtonLabel, ModCardButtonPriority.Normal, ModCardButtonStyle.Button, addShortcut, ModCardActionKind.AddShortcut)
+                        : new ModCardButton(StartupOffer.ButtonLabel, ModCardButtonPriority.Normal, ModCardButtonStyle.DisabledButton, null, ModCardActionKind.AddShortcut));
                 }
 
                 // The mod's config files. Normal priority: it outlasts the mod page link and sits left of
@@ -179,14 +179,14 @@ namespace BetterMods.Gui
                 if (configs != null)
                 {
                     Action<ConfigFileGroup> openConfig = actions.OpenConfig;
-                    ModCard.AddButton(cell, new ModCardButton("Settings", ModCardButtonPriority.Normal, ModCardButtonStyle.Button, () => openConfig(configs)));
+                    ModCard.AddButton(cell, new ModCardButton("Settings", ModCardButtonPriority.Normal, ModCardButtonStyle.Button, () => openConfig(configs), ModCardActionKind.Settings));
                 }
 
                 if (fixable && actions.FixDependencies != null && group != null)
                 {
                     ModCard.AddButton(cell, string.Equals(DependencyFixService.RunningModId, group.ModId, StringComparison.OrdinalIgnoreCase)
-                        ? new ModCardButton("Fixing...", ModCardButtonPriority.Normal, ModCardButtonStyle.Info)
-                        : new ModCardButton("Fix dependencies", ModCardButtonPriority.Normal, ModCardButtonStyle.WarningButton, () => actions.FixDependencies(group)));
+                        ? new ModCardButton("Fixing...", ModCardButtonPriority.Normal, ModCardButtonStyle.Info, null, ModCardActionKind.FixDependencies)
+                        : new ModCardButton("Fix dependencies", ModCardButtonPriority.Normal, ModCardButtonStyle.WarningButton, () => actions.FixDependencies(group), ModCardActionKind.FixDependencies));
                 }
 
                 // The mod's DB page. Only for mods the check found on the DB, which also rules out core
@@ -195,7 +195,7 @@ namespace BetterMods.Gui
                 if (actions.OpenPage != null && !string.IsNullOrEmpty(modId) && ModUpdateService.IsKnownToModDb(modId) && ModPageLinks.Available())
                 {
                     Action<string> openPage = actions.OpenPage;
-                    ModCard.AddButton(cell, new ModCardButton("Open mod page", ModCardButtonPriority.Optional, ModCardButtonStyle.Button, () => openPage(modId)));
+                    ModCard.AddButton(cell, new ModCardButton("Open mod page", ModCardButtonPriority.Optional, ModCardButtonStyle.Button, () => openPage(modId), ModCardActionKind.OpenPage));
                 }
 
                 // Last, so rightmost: the update action, or what there is to know about updates.
@@ -203,7 +203,7 @@ namespace BetterMods.Gui
 
                 if (offer.Installing)
                 {
-                    ModCard.AddButton(cell, new ModCardButton("Updating...", ModCardButtonPriority.Essential, ModCardButtonStyle.Info));
+                    ModCard.AddButton(cell, new ModCardButton("Updating...", ModCardButtonPriority.Essential, ModCardButtonStyle.Info, null, ModCardActionKind.Update));
                 }
                 else if (target != null && offer.IsOlderGameVersionOffer)
                 {
@@ -214,16 +214,18 @@ namespace BetterMods.Gui
                     // tells the player it is not their own.
                     string olderShort = ModUpdateRules.GameVersionLabel(offer.OlderGameVersion, ModUpdateService.GameVersionChecked);
                     string label = target + " (" + ModUpdateRules.AsciiLine(olderShort, 12) + ")";
+                    ModCard.SetUpdateBadge(cell, "Update " + label, warning: true);
                     ModCard.AddButton(cell, canInstall && actions.InstallOlderRelease != null
-                        ? new ModCardButton("Update to " + label, ModCardButtonPriority.Essential, ModCardButtonStyle.WarningButton, () => actions.InstallOlderRelease(group))
-                        : new ModCardButton(label + " available", ModCardButtonPriority.Essential, ModCardButtonStyle.Warning));
+                        ? new ModCardButton("Update to " + label, ModCardButtonPriority.Essential, ModCardButtonStyle.WarningButton, () => actions.InstallOlderRelease(group), ModCardActionKind.Update)
+                        : new ModCardButton(label + " available", ModCardButtonPriority.Essential, ModCardButtonStyle.Warning, null, ModCardActionKind.Update));
                 }
                 else if (target != null)
                 {
                     Action<ModVersionGroup> install = actions.Install;
+                    ModCard.SetUpdateBadge(cell, "Update " + target, warning: false);
                     ModCard.AddButton(cell, canInstall
-                        ? new ModCardButton("Update to " + target, ModCardButtonPriority.Essential, ModCardButtonStyle.Button, () => install(group))
-                        : new ModCardButton(target + " available", ModCardButtonPriority.Essential, ModCardButtonStyle.Info));
+                        ? new ModCardButton("Update to " + target, ModCardButtonPriority.Essential, ModCardButtonStyle.Button, () => install(group), ModCardActionKind.Update)
+                        : new ModCardButton(target + " available", ModCardButtonPriority.Essential, ModCardButtonStyle.Info, null, ModCardActionKind.Update));
                 }
             }
             catch (Exception e)

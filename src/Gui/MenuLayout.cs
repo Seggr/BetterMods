@@ -33,6 +33,19 @@ namespace BetterMods.Gui
         /// <summary>Clearance kept between a dialog and the window's right edge, unscaled.</summary>
         internal const double UnscaledWindowMargin = 15.0;
 
+        /// <summary>
+        /// Bounds for a small text button that fills <paramref name="rect"/> (unscaled, content-box coordinates): the rect less the
+        /// padding as the fixed size, the padding on top - <c>GuiElementTextButton</c> draws over the outer box. Its label box is
+        /// copied from these when the button is constructed and only ever grows (<c>AutoBoxSize(onlyGrow)</c>), so a rect sized with
+        /// <see cref="ModManagerLayoutRules.ButtonWidth"/> keeps its width.
+        /// </summary>
+        internal static ElementBounds ButtonBoundsAt(ModRect rect, double padX = 6.0, double padY = 2.0)
+        {
+            return ElementBounds.Fixed(EnumDialogArea.LeftTop, rect.X, rect.Y,
+                    Math.Max(1.0, rect.Width - 2.0 * padX), Math.Max(1.0, rect.Height - 2.0 * padY))
+                .WithFixedPadding(padX, padY);
+        }
+
         /// <summary>The sidebar's width in screen pixels at the current GUI scale.</summary>
         internal static double SidebarWidthPx()
         {

@@ -14,6 +14,7 @@
          so the tests run anywhere the SDK does. -->
     <Compile Include="..\..\src\Profiles\BetterModsConfig.cs" Link="Profiles\BetterModsConfig.cs" />
     <Compile Include="..\..\src\Profiles\ModListView.cs" Link="Profiles\ModListView.cs" />
+    <Compile Include="..\..\src\Profiles\ModListChips.cs" Link="Profiles\ModListChips.cs" />
     <Compile Include="..\..\src\Profiles\ModProfile.cs" Link="Profiles\ModProfile.cs" />
     <Compile Include="..\..\src\Profiles\ProfileFileRules.cs" Link="Profiles\ProfileFileRules.cs" />
     <Compile Include="..\..\src\Profiles\ProfileGameVersionRules.cs" Link="Profiles\ProfileGameVersionRules.cs" />
@@ -33,6 +34,7 @@
     <Compile Include="..\..\src\Updates\SelfUpdateRules.cs" Link="Updates\SelfUpdateRules.cs" />
     <Compile Include="..\..\src\Gui\ModDbBrowserUi.cs" Link="Gui\ModDbBrowserUi.cs" />
     <Compile Include="..\..\src\Gui\LabelWrap.cs" Link="Gui\LabelWrap.cs" />
+    <Compile Include="..\..\src\Gui\ModManagerLayoutRules.cs" Link="Gui\ModManagerLayoutRules.cs" />
     <!-- Config editor core: every src\Config file except ConfigCatalog.cs (the game edge). The IO
          ones (discovery, declaration reader, file IO) take paths as parameters and use only
          System.IO / System.IO.Compression. -->

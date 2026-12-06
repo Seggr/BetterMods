@@ -238,6 +238,14 @@ namespace BetterMods.Patches
                 // label there is consumed, whether or not it did anything. The buttons sit below the
                 // version slot, so the two never compete.
                 ICoreClientAPI api = screen.ElementComposer?.Api;
+
+                // A compact row's "..." button: the card's buttons, as a menu (native layout).
+                if (api != null && ModCellLayout.IsInMenuZone(element, api.Input.MouseX, api.Input.MouseY))
+                {
+                    ModsScreenProfileUi.OpenRowMenu(screen, element);
+                    return;
+                }
+
                 if (api != null && ModCard.TryClick(element, api.Input.MouseX, api.Input.MouseY)) return;
 
                 if (TryOpenVersionMenu(screen, element)) return;

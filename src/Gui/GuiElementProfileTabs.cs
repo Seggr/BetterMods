@@ -354,7 +354,7 @@ namespace BetterMods.Gui
         /// where it really is, and it is up to the caller to keep whatever it anchors on screen.
         /// </para>
         /// </summary>
-        public bool TryGetTabRect(int index, out double x, out double y, out double width, out double height)
+        public virtual bool TryGetTabRect(int index, out double x, out double y, out double width, out double height)
         {
             x = 0.0;
             y = 0.0;

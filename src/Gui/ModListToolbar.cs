@@ -162,6 +162,77 @@ namespace BetterMods.Gui
         }
 
         /// <summary>
+        /// The sort button's outer width, unscaled, sized once for its widest label (so cycling the sort moves nothing) - what the
+        /// native layout's toolbar (<see cref="ModManagerLayoutRules.Toolbar"/>) is given. Never throws.
+        /// </summary>
+        public static double SortButtonWidth(double guiScale)
+        {
+            try
+            {
+                if (!(guiScale > 0.01)) guiScale = 1.0;
+
+                double width = 0.0;
+                foreach (string label in ModListView.AllSortLabels())
+                {
+                    width = Math.Max(width, CairoFont.SmallButtonText().GetTextExtents(label).Width / guiScale + 1.0);
+                }
+
+                return Math.Ceiling(width + 2.0 * ButtonPaddingX);
+            }
+            catch (Exception)
+            {
+                return 160.0;
+            }
+        }
+
+        /// <summary>
+        /// The native layout's toolbar: the same four elements as <see cref="Add"/>, under the same keys and with the same handlers,
+        /// at the rectangles <see cref="ModManagerLayoutRules.Toolbar"/> computed (unscaled, content-box coordinates). A count slot
+        /// narrower than <see cref="MinCountWidth"/> is left out. Returns the bounds it added, for the caller to re-parent.
+        /// </summary>
+        public static List<ElementBounds> AddAt(
+            GuiComposer composer, ModToolbarLayout layout,
+            string sortLabel, Action<string> onFilterChanged, ActionConsumable onSort,
+            Action onToggle, Func<bool> blocked)
+        {
+            List<ElementBounds> added = new List<ElementBounds>();
+
+            ModRect filter = layout.Filter;
+            ElementBounds filterBounds = ElementBounds.Fixed(EnumDialogArea.LeftTop, filter.X, filter.Y, filter.Width, filter.Height);
+            composer.AddInteractiveElement(new GatedTextInput(composer.Api, filterBounds, onFilterChanged, CairoFont.TextInput(), blocked), FilterKey);
+            added.Add(filterBounds);
+
+            ModRect sortRect = layout.Sort;
+            ElementBounds sortBounds = ElementBounds.Fixed(EnumDialogArea.LeftTop, sortRect.X, sortRect.Y,
+                    Math.Max(1.0, sortRect.Width - 2.0 * ButtonPaddingX), Math.Max(1.0, sortRect.Height - 2.0 * ButtonPaddingY))
+                .WithFixedPadding(ButtonPaddingX, ButtonPaddingY);
+            CairoFont sortFont = CairoFont.SmallButtonText();
+            CairoFont sortHover = CairoFont.SmallButtonText();
+            sortHover.Color = (double[])GuiStyle.ActiveButtonTextColor.Clone();
+            GatedTextButton sort = new GatedTextButton(composer.Api, sortLabel, sortFont, sortHover, onSort, sortBounds, blocked);
+            sort.SetOrientation(sortFont.Orientation);
+            composer.AddInteractiveElement(sort, SortKey);
+            added.Add(sortBounds);
+
+            ModRect count = layout.Count;
+            if (count.Width >= MinCountWidth)
+            {
+                ElementBounds countBounds = ElementBounds.Fixed(
+                    EnumDialogArea.LeftTop, count.X, count.Y + (count.Height - CountHeight) / 2.0, count.Width, CountHeight);
+                CairoFont countFont = CairoFont.WhiteDetailText().WithOrientation(EnumTextOrientation.Right);
+                composer.AddInteractiveElement(new GuiElementDynamicText(composer.Api, "", countFont, countBounds), CountKey);
+                added.Add(countBounds);
+            }
+
+            ModRect bulk = layout.Bulk;
+            ElementBounds toggleBounds = ElementBounds.Fixed(EnumDialogArea.LeftTop, bulk.X, bulk.Y, bulk.Width, bulk.Height);
+            composer.AddInteractiveElement(new GuiElementBulkToggle(composer.Api, toggleBounds, onToggle, blocked), ToggleKey);
+            added.Add(toggleBounds);
+
+            return added;
+        }
+
+        /// <summary>
         /// True when the filter box and the sort button fit between <paramref name="x"/> and the master
         /// checkbox at <paramref name="boxX"/> (unscaled) - what <see cref="Add"/> needs. Checked BEFORE
         /// the list is moved down for the row, so a row that cannot be shown costs no height. Never throws.

@@ -28,7 +28,7 @@ namespace BetterMods.Gui
     /// that write cannot affect the running world - it decides what loads next time.
     /// </para>
     /// </summary>
-    public class GuiDialogModProfiles : GuiDialog
+    public partial class GuiDialogModProfiles : GuiDialog
     {
         public const string HotkeyCode = "bettermodsprofiles";
 
@@ -198,6 +198,7 @@ namespace BetterMods.Gui
             // Every open starts with the whole list, in name order.
             filterText = "";
             sortMode = ModListSort.Name;
+            chipFilter = ModListChip.All;
 
             RefreshInstalledMods();
 
@@ -237,9 +238,7 @@ namespace BetterMods.Gui
         {
             if (!IsOpened()) return;
 
-            GuiComposer composer = SingleComposer;
-            if (composer?.GetElement(VersionMenuKey) is GuiElementVersionMenu menu && menu.IsOpened) return;
-            if (composer?.GetElement(RenamePanelKey) is GuiElementRenamePanel panel && panel.IsOpen) return;
+            if (PopupOpen()) return;
 
             RecomposeDeferred();
         }
@@ -279,6 +278,10 @@ namespace BetterMods.Gui
 
                 // Raised again below once the new composer actually carries the row.
                 toolbarShown = false;
+
+                // The native mod manager layout when the screen is large enough for it; the classic one below otherwise.
+                if (TryComposeNative(scroll, focusFilter)) return;
+                LeaveNativeLayout();
 
                 List<ModProfile> profiles = ProfileStore.Profiles;
                 string viewedId = ViewedProfileId;
@@ -348,38 +351,7 @@ namespace BetterMods.Gui
                 // Built here rather than inline so nothing is constructed when the card is off.
                 GuiElementModCardTooltip tooltip = ModCellLayout.CardLayoutAvailable ? CreateTooltip() : null;
 
-                // Seven things the one notice line can say, most severe first. Read-only means
-                // nothing the player does reaches the disk at all; the outcome of a "Fix dependencies"
-                // the player just pressed is the direct answer to a click (it carries the restart
-                // sentence when the fix left a resident mod at another version - the same
-                // LoadedModVersions test, not a second one); a restart notice means the profile is fine
-                // but the game cannot act on part of it until it is restarted; the update hint points
-                // at the main-menu screen, the only place updates are installed from. Add Shortcut's
-                // outcome is a direct answer to a click, like the fix summary; the startup hint is the
-                // least important thing there is to say, so it only ever replaces the default line
-                // (BuildCells, above, refreshed the shortcut state it reads).
-                bool readOnly = ProfileStore.PersistenceSuspended;
-                string shortcut = !showShortcutResult ? null
-                    : StartupOffer.LastError != null ? "Add Shortcut failed: " + StartupOffer.LastError
-                    : StartupOffer.LastSucceeded ? "Created \"" + DesktopShortcut.ShortcutName + "\" on your desktop. Start the game from it to have profiles on the main menu."
-                    : null;
-                string restart = readOnly ? null : RestartNotice();
-                string fix = readOnly || fixSummary == null
-                    ? null
-                    : fixSummary + (restart != null ? RestartSuffix() : "");
-                string updates = readOnly || restart != null || fix != null ? null : ModUpdateUi.InGameHint(groupsByModId.Values);
-
-                // Only where the card - and so the button and its tooltip the hint points at - is drawn.
-                string hint = ModCellLayout.CardLayoutAvailable && StartupOffer.ShowHint ? StartupOffer.Hint : null;
-
-                string notice = readOnly ? ModsScreenProfileUi.ReadOnlyNotice : shortcut ?? fix ?? restart ?? updates ?? hint ?? DefaultNotice;
-                CairoFont noticeFont =
-                    readOnly ? CairoFont.WhiteDetailText().WithColor(GuiStyle.ErrorTextColor)
-                    : shortcut != null ? CairoFont.WhiteDetailText().WithColor(StartupOffer.LastError != null ? GuiStyle.ErrorTextColor : GuiStyle.SuccessTextColor)
-                    : fix != null ? CairoFont.WhiteDetailText().WithColor(fixSummaryIsError || restart != null ? GuiStyle.WarningTextColor : GuiStyle.SuccessTextColor)
-                    : restart != null ? CairoFont.WhiteDetailText().WithColor(GuiStyle.WarningTextColor)
-                    : updates != null ? CairoFont.WhiteDetailText().WithColor(GuiStyle.SuccessTextColor)
-                    : CairoFont.WhiteDetailText();
+                string notice = NoticeText(out CairoFont noticeFont);
 
                 // Export sits right of Apply Profile, only where it clears the centred Browse button.
                 // Import is main-menu only: it downloads, and the menu's mod list is what it reloads.
@@ -477,6 +449,48 @@ namespace BetterMods.Gui
         }
 
         /// <summary>
+        /// What the dialog's one notice line says, and in which colour. Reads the groups <see cref="BuildCells"/> published, so call
+        /// it after that.
+        /// </summary>
+        private string NoticeText(out CairoFont noticeFont)
+        {
+            // Seven things the one notice line can say, most severe first. Read-only means
+            // nothing the player does reaches the disk at all; the outcome of a "Fix dependencies"
+            // the player just pressed is the direct answer to a click (it carries the restart
+            // sentence when the fix left a resident mod at another version - the same
+            // LoadedModVersions test, not a second one); a restart notice means the profile is fine
+            // but the game cannot act on part of it until it is restarted; the update hint points
+            // at the main-menu screen, the only place updates are installed from. Add Shortcut's
+            // outcome is a direct answer to a click, like the fix summary; the startup hint is the
+            // least important thing there is to say, so it only ever replaces the default line
+            // (BuildCells, above, refreshed the shortcut state it reads).
+            bool readOnly = ProfileStore.PersistenceSuspended;
+            string shortcut = !showShortcutResult ? null
+                : StartupOffer.LastError != null ? "Add Shortcut failed: " + StartupOffer.LastError
+                : StartupOffer.LastSucceeded ? "Created \"" + DesktopShortcut.ShortcutName + "\" on your desktop. Start the game from it to have profiles on the main menu."
+                : null;
+            string restart = readOnly ? null : RestartNotice();
+            string fix = readOnly || fixSummary == null
+                ? null
+                : fixSummary + (restart != null ? RestartSuffix() : "");
+            string updates = readOnly || restart != null || fix != null ? null : ModUpdateUi.InGameHint(groupsByModId.Values);
+
+            // Only where the card - and so the button and its tooltip the hint points at - is drawn.
+            string hint = ModCellLayout.CardLayoutAvailable && StartupOffer.ShowHint ? StartupOffer.Hint : null;
+
+            string notice = readOnly ? ModsScreenProfileUi.ReadOnlyNotice : shortcut ?? fix ?? restart ?? updates ?? hint ?? DefaultNotice;
+            noticeFont =
+                readOnly ? CairoFont.WhiteDetailText().WithColor(GuiStyle.ErrorTextColor)
+                : shortcut != null ? CairoFont.WhiteDetailText().WithColor(StartupOffer.LastError != null ? GuiStyle.ErrorTextColor : GuiStyle.SuccessTextColor)
+                : fix != null ? CairoFont.WhiteDetailText().WithColor(fixSummaryIsError || restart != null ? GuiStyle.WarningTextColor : GuiStyle.SuccessTextColor)
+                : restart != null ? CairoFont.WhiteDetailText().WithColor(GuiStyle.WarningTextColor)
+                : updates != null ? CairoFont.WhiteDetailText().WithColor(GuiStyle.SuccessTextColor)
+                : CairoFont.WhiteDetailText();
+
+            return notice;
+        }
+
+        /// <summary>
         /// One cell per installed MOD ID - every installed version of the same mod shares a row -
         /// switched on when the VIEWED profile does not disable all of them.
         /// Mirrors <c>GuiScreenMods.LoadModCells</c> minus the blocklist round trip: in-game the
@@ -548,6 +562,9 @@ namespace BetterMods.Gui
                 // pick keeps the plain label vanilla would have drawn.
                 if (hasMenu) ModCellLayout.MarkVersionPicker(entry);
 
+                // A compact row in the native layout, the classic card otherwise.
+                ModCellLayout.SetCompactRow(entry, nativeLayout);
+
                 // Same card as the menu screen, minus the Update buttons: nothing is installed in game,
                 // and "Fix dependencies" only switches on what is already installed.
                 ModCardContent.Apply(entry, group, actions);
@@ -567,7 +584,10 @@ namespace BetterMods.Gui
             try
             {
                 List<ModListRow<ModVersionGroup>> rows = GroupRows(groups, sortMode == ModListSort.UpdatesFirst);
-                return ModListView.Apply(rows, filterText, sortMode).Select(row => row.Item).ToList();
+                List<ModVersionGroup> shown = ModListView.Apply(rows, filterText, sortMode).Select(row => row.Item).ToList();
+
+                // The chips narrow what the filter and the sort returned (native layout only).
+                return nativeLayout && chipFilter != ModListChip.All ? ModListChips.Apply(shown, ChipFacts, chipFilter) : shown;
             }
             catch (Exception e)
             {
@@ -625,10 +645,7 @@ namespace BetterMods.Gui
         private bool TooltipSuppressed()
         {
             if (!IsOpened()) return true;
-
-            GuiComposer composer = SingleComposer;
-            if (composer?.GetElement(VersionMenuKey) is GuiElementVersionMenu menu && menu.IsOpened) return true;
-            if (composer?.GetElement(RenamePanelKey) is GuiElementRenamePanel panel && panel.IsOpen) return true;
+            if (PopupOpen()) return true;
 
             List<GuiDialog> opened = capi.Gui.OpenedGuis;
             if (opened == null) return false;
@@ -808,10 +825,7 @@ namespace BetterMods.Gui
         private bool ToolbarBlocked()
         {
             if (!IsOpened()) return true;
-
-            GuiComposer composer = SingleComposer;
-            if (composer?.GetElement(VersionMenuKey) is GuiElementVersionMenu menu && menu.IsOpened) return true;
-            return composer?.GetElement(RenamePanelKey) is GuiElementRenamePanel panel && panel.IsOpen;
+            return PopupOpen();
         }
 
         /// <summary>Clears the filter and the sort; true if either was in force.</summary>
@@ -849,6 +863,9 @@ namespace BetterMods.Gui
         /// </summary>
         private void RefreshToolbar()
         {
+            // The status bar and the chip counts (native layout), which follow every toggle too.
+            RefreshNative();
+
             try
             {
                 if (!toolbarShown) return;
@@ -907,8 +924,9 @@ namespace BetterMods.Gui
                 GuiElementScrollbar scrollbar = composer?.GetScrollbar(ScrollbarKey);
                 if (list == null || scrollbar == null || listBounds == null || clipBounds == null) return;
 
-                // The picker is anchored to a cell that is about to be disposed.
+                // The picker (and the row menu) is anchored to a cell that is about to be disposed.
                 (composer.GetElement(VersionMenuKey) as GuiElementVersionMenu)?.CloseMenu();
+                (composer.GetElement(RowMenuKey) as GuiElementVersionMenu)?.CloseMenu();
 
                 // Rebuilt from the profile rather than re-filtering the last build: a row switched
                 // since then is drawn from what the profile now says.
@@ -1028,6 +1046,13 @@ namespace BetterMods.Gui
                 // button did anything (an "x available" label is information, not a control) - the
                 // whole left half toggles here, so a click aimed at a button must not also switch
                 // the mod.
+                // A compact row's "..." button: the card's buttons, as a menu (native layout).
+                if (ModCellLayout.IsInMenuZone(cell, capi.Input.MouseX, capi.Input.MouseY))
+                {
+                    ModsScreenProfileUi.OpenRowMenu(SingleComposer, SingleComposer?.GetElement(RowMenuKey) as GuiElementVersionMenu, cell);
+                    return;
+                }
+
                 if (ModCard.TryClick(cell, capi.Input.MouseX, capi.Input.MouseY)) return;
 
                 // Only consulted for rows that got the trigger (ModCellLayout.HasVersionPicker - what
@@ -1265,6 +1290,7 @@ namespace BetterMods.Gui
             // The tab strip is added before the version picker, so the picker never saw the click
             // that opened this panel and would otherwise stay hanging over the list.
             (composer.GetElement(VersionMenuKey) as GuiElementVersionMenu)?.CloseMenu();
+            (composer.GetElement(RowMenuKey) as GuiElementVersionMenu)?.CloseMenu();
 
             panel.OpenFor(tabs, index, profile.Id, profile.Name, () =>
             {

@@ -120,6 +120,34 @@ namespace BetterMods.Gui
         }
 
         /// <summary>
+        /// The native layout's Export / Import: the same two buttons under the same keys and handlers, at the sidebar rectangles
+        /// (unscaled, content-box coordinates), with their full labels. Returns the bounds it added, for the caller to re-parent.
+        /// The composer must be open. Never throws.
+        /// </summary>
+        public static List<ElementBounds> AddMenuButtonsAt(GuiScreenMods screen, GuiComposer composer, ModRect exportRect, ModRect importRect)
+        {
+            List<ElementBounds> added = new List<ElementBounds>();
+
+            try
+            {
+                ElementBounds exportBounds = MenuLayout.ButtonBoundsAt(exportRect);
+                ElementBounds importBounds = MenuLayout.ButtonBoundsAt(importRect);
+
+                composer.AddSmallButton(ModManagerLayoutRules.ExportProfileLabel, () => OnExportClicked(screen), exportBounds, EnumButtonStyle.Normal, ExportButtonKey);
+                composer.AddSmallButton(ModManagerLayoutRules.ImportProfileLabel, () => OnImportClicked(screen), importBounds, EnumButtonStyle.Normal, ImportButtonKey);
+
+                added.Add(exportBounds);
+                added.Add(importBounds);
+            }
+            catch (Exception e)
+            {
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not add Export / Import profile: " + e.Message);
+            }
+
+            return added;
+        }
+
+        /// <summary>
         /// A small button's outer width, unscaled, the way <c>GuiElementTextButton</c> sizes itself
         /// (ink width / GUIScale + 1) plus its padding on both sides.
         /// </summary>

@@ -58,13 +58,17 @@ namespace BetterMods.Gui
     /// </summary>
     public sealed class ModCardButton
     {
-        public ModCardButton(string label, ModCardButtonPriority priority, ModCardButtonStyle style, Action onClick = null)
+        public ModCardButton(string label, ModCardButtonPriority priority, ModCardButtonStyle style, Action onClick = null, ModCardActionKind kind = ModCardActionKind.Other)
         {
             Label = label;
             Priority = priority;
             Style = style;
             OnClick = onClick;
+            Kind = kind;
         }
+
+        /// <summary>What the button does - where it goes in a compact row's overflow menu (<see cref="ModManagerLayoutRules.MenuOrder"/>).</summary>
+        public ModCardActionKind Kind { get; }
 
         public string Label { get; }
 
@@ -127,6 +131,9 @@ namespace BetterMods.Gui
         private sealed class State
         {
             public bool UpdateMarker;
+            public string UpdateBadge;
+            public bool UpdateBadgeWarning;
+            public string VersionWarning;
             public string VersionNote;
             public readonly List<ModCardButton> Buttons = new List<ModCardButton>();
         }
@@ -179,6 +186,97 @@ namespace BetterMods.Gui
         public static string VersionNote(ModCellEntry cell)
         {
             return ModCellLayout.CardLayoutAvailable && cell != null && States.TryGetValue(cell, out State state) ? state.VersionNote : null;
+        }
+
+        /// <summary>
+        /// Sets (or, with null, clears) the update badge a compact row shows after the name ("Update 1.2.7"); a warning-toned one is a
+        /// release made for another game version. ASCII. Call before the cell is composed.
+        /// </summary>
+        public static void SetUpdateBadge(ModCellEntry cell, string text, bool warning)
+        {
+            if (cell == null) return;
+
+            try
+            {
+                State state = States.GetValue(cell, _ => new State());
+                state.UpdateBadge = string.IsNullOrWhiteSpace(text) ? null : text;
+                state.UpdateBadgeWarning = warning;
+            }
+            catch (Exception e)
+            {
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not set a mod card's update badge: " + e.Message);
+            }
+        }
+
+        /// <summary>
+        /// Sets the warning badge a compact row shows for a mod made for another game version ("For 1.21.0") - in place of
+        /// vanilla's warning icon, which does not fit the compact row. ASCII.
+        /// </summary>
+        public static void SetVersionWarning(ModCellEntry cell, string text)
+        {
+            if (cell == null) return;
+
+            try
+            {
+                States.GetValue(cell, _ => new State()).VersionWarning = string.IsNullOrWhiteSpace(text) ? null : text;
+            }
+            catch (Exception e)
+            {
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not set a mod card's version warning: " + e.Message);
+            }
+        }
+
+        /// <summary>The row's version warning badge, or null. Null whenever the card is unavailable.</summary>
+        public static string VersionWarning(ModCellEntry cell)
+        {
+            return ModCellLayout.CardLayoutAvailable && cell != null && States.TryGetValue(cell, out State state) ? state.VersionWarning : null;
+        }
+
+        /// <summary>The row's update badge text, or null. Null whenever the card is unavailable.</summary>
+        public static string UpdateBadge(ModCellEntry cell, out bool warning)
+        {
+            warning = false;
+            if (!ModCellLayout.CardLayoutAvailable || cell == null || !States.TryGetValue(cell, out State state)) return null;
+
+            warning = state.UpdateBadgeWarning;
+            return state.UpdateBadge;
+        }
+
+        /// <summary>Every button the row was given, in add order. Empty when the card is unavailable.</summary>
+        public static IReadOnlyList<ModCardButton> Buttons(ModCellEntry cell)
+        {
+            if (!ModCellLayout.CardLayoutAvailable || cell == null || !States.TryGetValue(cell, out State state)) return Array.Empty<ModCardButton>();
+            return state.Buttons;
+        }
+
+        /// <summary>
+        /// A compact row's overflow menu: the row's framed buttons (unframed labels are badges), essential actions first
+        /// (<see cref="ModManagerLayoutRules.MenuEntries"/>). Empty when the card is unavailable. Never throws.
+        /// </summary>
+        public static IReadOnlyList<ModCardButton> MenuButtons(ModCellEntry cell)
+        {
+            try
+            {
+                IReadOnlyList<ModCardButton> buttons = Buttons(cell);
+                if (buttons.Count == 0) return buttons;
+
+                List<ModCardActionKind> kinds = new List<ModCardActionKind>();
+                List<bool> framed = new List<bool>();
+                foreach (ModCardButton button in buttons)
+                {
+                    kinds.Add(button.Kind);
+                    framed.Add(button.IsFramed);
+                }
+
+                List<ModCardButton> menu = new List<ModCardButton>();
+                foreach (int index in ModManagerLayoutRules.MenuEntries(kinds, framed)) menu.Add(buttons[index]);
+                return menu;
+            }
+            catch (Exception e)
+            {
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not list a mod card's menu: " + e.Message);
+                return Array.Empty<ModCardButton>();
+            }
         }
 
         /// <summary>Appends a button to the row. Call before the cell is composed.</summary>
@@ -235,6 +333,9 @@ namespace BetterMods.Gui
             List<PlacedButton> placed = new List<PlacedButton>();
 
             if (!ModCellLayout.CardLayoutAvailable || element?.Bounds == null || element.cell == null) return placed;
+
+            // A compact row has no button row: its buttons are in the overflow menu.
+            if (ModCellLayout.IsCompact(element.cell)) return placed;
             if (!TryGetRowBand(element, out rowTop, out rowHeight)) return placed;
             if (!States.TryGetValue(element.cell, out State state) || state.Buttons.Count == 0) return placed;
 
@@ -451,6 +552,11 @@ namespace BetterMods.Gui
                 Vec2d local = element.Bounds.PositionInside(mouseX, mouseY);
                 if (local == null) return false;
                 if (local.X > ModCellLayout.ClickSplit(element.Bounds)) return true;
+
+                if (ModCellLayout.IsCompact(element.cell))
+                {
+                    return ModCellLayout.IsInMenuZone(element, mouseX, mouseY) || ModCellLayout.IsInVersionZone(element, mouseX, mouseY);
+                }
 
                 // A disabled button is not a control: hovering it is exactly when the player wants
                 // the tooltip that says why it is disabled.

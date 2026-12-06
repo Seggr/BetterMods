@@ -27,7 +27,7 @@ namespace BetterMods.Gui
     /// keeps vanilla's layout authoritative and leaves room for other mods to patch the same method.
     /// </para>
     /// </summary>
-    public static class ModsScreenProfileUi
+    public static partial class ModsScreenProfileUi
     {
         /// <summary>Height of the tab row, unscaled.</summary>
         public const double TabRowHeight = 30.0;
@@ -447,6 +447,7 @@ namespace BetterMods.Gui
         {
             filterText = "";
             sortMode = ModListSort.Name;
+            chipFilter = ModListChip.All;
             focusFilterOnce = false;
             scrollToTopOnce = false;
         }
@@ -475,6 +476,9 @@ namespace BetterMods.Gui
                 if (entry != null) AllEntries.Add(entry);
             }
 
+            // Compact rows while the screen shows the native layout; Decorate re-marks them for the build it decides.
+            ModCellLayout.SetCompactRows(AllEntries, nativeLayout);
+
             return ShownEntries();
         }
 
@@ -484,7 +488,10 @@ namespace BetterMods.Gui
             try
             {
                 List<ModListRow<ModCellEntry>> rows = BuildRows(AllEntries, sortMode == ModListSort.UpdatesFirst);
-                return ModListView.Apply(rows, filterText, sortMode).Select(row => row.Item).ToList();
+                List<ModCellEntry> shown = ModListView.Apply(rows, filterText, sortMode).Select(row => row.Item).ToList();
+
+                // The chips narrow what the filter and the sort returned (native layout only - nowhere else are they shown).
+                return nativeLayout && chipFilter != ModListChip.All ? ModListChips.Apply(shown, ChipFacts, chipFilter) : shown;
             }
             catch (Exception e)
             {
@@ -537,6 +544,9 @@ namespace BetterMods.Gui
         /// </summary>
         public static void RefreshToolbar(GuiScreenMods screen)
         {
+            // The status bar and the chip counts, which follow every toggle too.
+            RefreshNative(screen);
+
             try
             {
                 if (!toolbarShown) return;
@@ -654,8 +664,9 @@ namespace BetterMods.Gui
                 ElementBounds listBounds = ListBoundsRef(screen);
                 if (list == null || scrollbar == null || clippingBounds == null || listBounds == null) return;
 
-                // The picker is anchored to a cell that is about to be disposed.
+                // The picker (and the row menu) is anchored to a cell that is about to be disposed.
                 (composer.GetElement(VersionMenuKey) as GuiElementVersionMenu)?.CloseMenu();
+                (composer.GetElement(RowMenuKey) as GuiElementVersionMenu)?.CloseMenu();
 
                 list.ReloadCells(ShownEntries());
 
@@ -815,6 +826,11 @@ namespace BetterMods.Gui
                 currentScreen = screen;
                 InstallUpdateListener();
                 ModUpdateService.EnsureChecked();
+
+                // The native mod manager layout when the window is large enough for it (and vanilla's own Browse button is out of
+                // the way); otherwise the classic arrangement below. Decided on every build, so a resize can switch either way.
+                if (browseHidden && TryDecorateNative(screen, composer, contentBounds, insetBounds, clippingBounds, listBounds, scrollbar)) return;
+                bool wasNative = LeaveNativeLayout(composer);
 
                 // Free a row above the list. The inset keeps its bottom edge, so the vanilla button
                 // row - which was positioned relative to it at compose time - does not move.
@@ -998,6 +1014,9 @@ namespace BetterMods.Gui
                     composer.GetCellList<ModCellEntry>(CellListKey)?.ReloadCells(ShownEntries());
                 }
 
+                // The cells were built as compact rows, perhaps through a chip (a resize from the native layout): build them again.
+                if (wasNative) composer.GetCellList<ModCellEntry>(CellListKey)?.ReloadCells(ShownEntries());
+
                 // Same tail as vanilla InitGui: the list moved, so the scrollbar needs new heights.
                 listBounds.CalcWorldBounds();
                 clippingBounds.CalcWorldBounds();
@@ -1008,6 +1027,7 @@ namespace BetterMods.Gui
                 BetterModsModSystem.Logger?.Error("[BetterMods] Could not decorate the mods screen; falling back to vanilla.");
                 BetterModsModSystem.Logger?.Error(e);
                 toolbarShown = false;
+                AbandonNativeLayout(screen?.ElementComposer);
 
                 // We may have died between reopening the composer and re-composing it. Leaving it
                 // half open would leave the screen unrendered, so put it back together.
@@ -1034,6 +1054,7 @@ namespace BetterMods.Gui
             try
             {
                 toolbarShown = false;
+                AbandonNativeLayout(screen?.ElementComposer);
                 if (!ResetListViewIfActive()) return;
 
                 GuiComposer composer = screen?.ElementComposer;
@@ -1914,6 +1935,7 @@ namespace BetterMods.Gui
             if (composer == null) return false;
 
             if (composer.GetElement(VersionMenuKey) is GuiElementVersionMenu menu && menu.IsOpened) return true;
+            if (composer.GetElement(RowMenuKey) is GuiElementVersionMenu rowMenu && rowMenu.IsOpened) return true;
             return composer.GetElement(RenamePanelKey) is GuiElementRenamePanel panel && panel.IsOpen;
         }
 
@@ -1981,6 +2003,7 @@ namespace BetterMods.Gui
             // The tab strip is added before the version picker, so the picker never saw the click
             // that opened this panel and would otherwise stay hanging over the list.
             (composer.GetElement(VersionMenuKey) as GuiElementVersionMenu)?.CloseMenu();
+            (composer.GetElement(RowMenuKey) as GuiElementVersionMenu)?.CloseMenu();
 
             panel.OpenFor(tabs, index, profile.Id, profile.Name, () =>
             {

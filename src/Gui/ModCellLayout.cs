@@ -38,7 +38,7 @@ namespace BetterMods.Gui
     /// constant and a static field, on the hot path of every row's compose.
     /// </para>
     /// </summary>
-    public static class ModCellLayout
+    public static partial class ModCellLayout
     {
         /// <summary>
         /// Side of the icon box, unscaled, so it tracks <c>ClientSettings.GUIScale</c> like the rest
@@ -383,6 +383,8 @@ namespace BetterMods.Gui
         /// </summary>
         internal static double TextIndent(GuiElementModCell element)
         {
+            if (IsCompact(element.cell)) return GuiElement.scaled(ModManagerLayoutRules.RowPadLeft + ModManagerLayoutRules.RowIconSize + ModManagerLayoutRules.RowColumnGap);
+
             double indent = element.Bounds.absPaddingX;
             if (element.cell?.Mod?.Icon != null) indent += LockedIconSize(0.0) + UnscaledIconTextGap;
             return indent;
@@ -512,6 +514,7 @@ namespace BetterMods.Gui
 
             try
             {
+                if (IsCompact(element?.cell)) return TryGetCompactVersionZone(element, out x, out y, out width, out height);
                 if (!TryGetVersionSlot(element, out VersionSlot slot) || !slot.HasBox) return false;
 
                 x = element.Bounds.absX + slot.BoxX;
@@ -560,6 +563,7 @@ namespace BetterMods.Gui
             try
             {
                 if (ctx == null || element?.Bounds == null) return 0.0;
+                if (IsCompact(element.cell)) return DrawCompactTitle(element, ctx, text);
 
                 CairoFont titleFont = font ?? CairoFont.WhiteSmallishText();
                 double x = TextIndent(element);
@@ -593,6 +597,12 @@ namespace BetterMods.Gui
         internal static void DrawCardBody(GuiElementModCell element, Context ctx)
         {
             if (ctx == null || element?.Bounds == null || element.cell == null) return;
+
+            if (IsCompact(element.cell))
+            {
+                DrawCompactBody(element, ctx);
+                return;
+            }
 
             bool hasSlot = false;
             VersionSlot slot = default;

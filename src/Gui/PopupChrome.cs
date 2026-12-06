@@ -151,6 +151,12 @@ namespace BetterMods.Gui
                     // Not inverse: the popup sits ON what it overlaps, it is not cut into it.
                     owner.EmbossRoundRectangleElement(ctx, 2.0, 2.0, width - 4.0, height - 4.0, inverse: false, depth: 2);
 
+                    // A light hairline just inside the dark outline, so the edge reads over a dark row as well as a light one.
+                    GuiElement.RoundRectangle(ctx, 2.5, 2.5, width - 5.0, height - 5.0, GuiStyle.ElementBGRadius);
+                    ctx.SetSourceRGBA(1.0, 1.0, 1.0, 0.12);
+                    ctx.LineWidth = 1.0;
+                    ctx.Stroke();
+
                     // GuiElement.generateTexture is protected, so this is its one-line body. Same
                     // call, same linear magnification default.
                     api.Gui.LoadOrUpdateCairoTexture(surface, true, ref texture);

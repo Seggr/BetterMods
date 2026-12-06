@@ -37,6 +37,12 @@ namespace BetterMods.Gui
         public int SelectedIndex = -1;
     }
 
+    /// <summary>
+    /// Where on a row a popup hangs from, in absolute screen pixels - <see cref="ModCellLayout.TryGetVersionZone"/> for the version
+    /// picker, <see cref="ModCellLayout.TryGetMenuZone"/> for a compact row's overflow menu. False when the row has no such control.
+    /// </summary>
+    public delegate bool PopupAnchor(GuiElementModCell cell, out double x, out double y, out double width, out double height);
+
     /// <summary>What a pick does to the popup: close it, or keep it open and re-read the content.</summary>
     public enum VersionMenuPick
     {
@@ -119,6 +125,9 @@ namespace BetterMods.Gui
 
         /// <summary>The row the popup hangs off, for re-laying it out when the content changes while open.</summary>
         private GuiElementModCell anchorCell;
+
+        /// <summary>Which control of <see cref="anchorCell"/> the popup hangs from.</summary>
+        private PopupAnchor anchorZone;
 
         /// <summary>Where the rows come from. Re-read on every <see cref="Refresh"/>.</summary>
         private Func<VersionMenuContent> contentSource;
@@ -256,13 +265,23 @@ namespace BetterMods.Gui
         /// </summary>
         public bool OpenFor(GuiElementModCell cell, Func<VersionMenuContent> content, Func<int, VersionMenuPick> picked, Func<int> stamp = null)
         {
+            return OpenFor(cell, content, picked, stamp, ModCellLayout.TryGetVersionZone);
+        }
+
+        /// <summary>
+        /// <see cref="OpenFor(GuiElementModCell, Func{VersionMenuContent}, Func{int, VersionMenuPick}, Func{int})"/> hanging from
+        /// <paramref name="anchor"/> instead of the version trigger - a compact row's overflow menu is this same popup, opened from its
+        /// "..." button.
+        /// </summary>
+        public bool OpenFor(GuiElementModCell cell, Func<VersionMenuContent> content, Func<int, VersionMenuPick> picked, Func<int> stamp, PopupAnchor anchor)
+        {
             try
             {
-                if (cell == null || content == null) return false;
+                if (cell == null || content == null || anchor == null) return false;
 
                 // The very rectangle the trigger was drawn as, so the popup hangs off the control
                 // rather than off the glyphs inside it.
-                if (!ModCellLayout.TryGetVersionZone(cell, out double triggerX, out double triggerY, out double triggerWidth, out double triggerHeight)) return false;
+                if (!anchor(cell, out double triggerX, out double triggerY, out double triggerWidth, out double triggerHeight)) return false;
 
                 contentSource = content;
                 stampSource = stamp;
@@ -275,6 +294,7 @@ namespace BetterMods.Gui
 
                 onPicked = picked;
                 anchorCell = cell;
+                anchorZone = anchor;
                 anchorBounds = cell.Bounds;
                 anchorAbsY = cell.Bounds.absY;
 
@@ -320,6 +340,7 @@ namespace BetterMods.Gui
             contentSource = null;
             stampSource = null;
             anchorCell = null;
+            anchorZone = null;
             expanded = false;
         }
 
@@ -335,7 +356,8 @@ namespace BetterMods.Gui
             {
                 composedStamp = ReadStamp();
 
-                if (!ModCellLayout.TryGetVersionZone(anchorCell, out double triggerX, out double triggerY, out double triggerWidth, out double triggerHeight)
+                PopupAnchor anchor = anchorZone ?? ModCellLayout.TryGetVersionZone;
+                if (!anchor(anchorCell, out double triggerX, out double triggerY, out double triggerWidth, out double triggerHeight)
                     || !ApplyContent())
                 {
                     CloseMenu();
