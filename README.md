@@ -15,12 +15,12 @@ a normal launch the Mods screen stays vanilla until you have loaded a world once
 
 The fix is a small **.NET startup hook**, `BetterModsHook.dll`, which the .NET runtime itself runs
 before the game starts. It waits for the game to finish starting, then loads BetterMods' patches,
-so the profile tabs are there from the very first screen. It does nothing else, and it changes
+so the profiles are there from the very first screen. It does nothing else, and it changes
 nothing once a world is loaded.
 
 The catch: .NET only runs a startup hook when the `DOTNET_STARTUP_HOOKS` environment variable names
 it, and a mod has no way to set that for the game. So BetterMods makes a **custom desktop shortcut**,
-*Vintage Story (BetterMods)*, from the **Add Shortcut** button on its own mod card. The shortcut sets
+*Vintage Story (BetterMods)*, from **Add Shortcut** on its own row in the mod list. The shortcut sets
 that variable for that one launch only - and only if the hook file is actually there - then starts
 the game. Launch from the shortcut and the hook runs; launch the game normally and everything stays
 vanilla until a world loads. Nothing on your system is changed globally. See
@@ -32,7 +32,7 @@ Mod **profiles** for Vintage Story's mod manager + custom "Playstyles". Keep nam
 switch between them with one click, pick which version of a mod each profile uses - installed or
 straight from the mod DB - and browse, install and update mods from the mod DB - all inside the game's own Mods screen.
 
-![Main-menu Mods screen: profile tabs above the mod list, mod cards with update buttons, the update status with Update all, and Apply Profile](docs/moddb/screenshots/01-mods-screen.png)
+![Main-menu Mods screen: the Profiles sidebar with New profile, Apply, Export and Import profile; the filter box, sort, count and filter chips; compact mod rows with type and update badges, the ... menu and version drop-downs; the update status with Update all and Find New Mods; and the status bar with Open Mods Folder and Reload Mods](docs/moddb/screenshots/01-mods-screen.png)
 
 | | |
 |---|---|
@@ -53,6 +53,7 @@ straight from the mod DB - and browse, install and update mods from the mod DB -
     - [What the shortcut does](#what-the-shortcut-does)
     - [BetterMods installs and updates the hook itself](#bettermods-installs-and-updates-the-hook-itself)
     - [Other mods can load early too](#other-mods-can-load-early-too)
+    - [For mod authors: loading before a world](#for-mod-authors-loading-before-a-world)
     - [Making the shortcut by hand (Windows)](#making-the-shortcut-by-hand-windows)
     - [Linux and macOS](#linux-and-macos)
   - [Profiles](#profiles)
@@ -60,7 +61,7 @@ straight from the mod DB - and browse, install and update mods from the mod DB -
     - [Sharing profiles: Export and Import](#sharing-profiles-export-and-import)
     - [Profiles and game versions](#profiles-and-game-versions)
   - [The in-game Mod Profiles dialog](#the-in-game-mod-profiles-dialog)
-    - [Mod cards](#mod-cards)
+    - [Mod rows](#mod-rows)
     - [Several versions of one mod](#several-versions-of-one-mod)
     - [Update checking](#update-checking)
     - [Updating or rolling back BetterMods](#updating-or-rolling-back-bettermods)
@@ -86,7 +87,7 @@ straight from the mod DB - and browse, install and update mods from the mod DB -
 1. Click the one-click link thing
 2. Confirm
 3. Open a world, then exit back to the main menu. BetterMods can't do anything until a world has loaded once - that's the hack.
-4. In **Mods**, click **Add Shortcut** on BetterMods' own card (Windows; on Linux/macOS see [Linux and macOS](#linux-and-macos)).
+4. In **Mods**, open the **`...`** menu on BetterMods' own row and click **Add Shortcut** (Windows; on Linux/macOS see [Linux and macOS](#linux-and-macos)).
 5. Close the app and open using the new desktop link or whatever abortion you produce to open the game.
    1. OR TECHNICALLY you don't have to restart right now - after step 3 the menu already works for the rest of this session... but you would still need to use the link next time, it's really not that hard.
 6. Manage your mods.
@@ -98,14 +99,15 @@ Why this is needed: see [Why is this a hack?](#why-is-this-a-hack-because-it-req
 ### The easy way: Add Shortcut (Windows)
 
 1. Load any world once with BetterMods installed (the button is also in the in-game dialog).
-2. On **BetterMods' own card** in the mod list, click **Add Shortcut**.
+2. On **BetterMods' own row** in the mod list, open the **`...`** menu and click **Add Shortcut**.
 3. From now on, start the game from the new desktop shortcut **`Vintage Story (BetterMods)`**.
 
-![BetterMods' own card with the Add Shortcut button, greyed out once the shortcut exists](docs/moddb/screenshots/07-add-shortcut.png)
+![BetterMods' own card in the classic layout, with the Add Shortcut button greyed out once the shortcut exists](docs/moddb/screenshots/07-add-shortcut.png)
 
-Starting the game any other way gives the normal behaviour (tabs after the first world). The button
-greys out once the shortcut exists - hover the card to see which shortcut it found. If creating it
-fails, the Mods screen says "Add Shortcut failed" and the card's tooltip gives the reason.
+Starting the game any other way gives the normal behaviour (profiles after the first world). The
+entry greys out once the shortcut exists - hover the row to see which shortcut it found. If creating
+it fails, the Mods screen says "Add Shortcut failed" and the row's tooltip gives the reason. (In the
+[classic layout](#profiles) Add Shortcut is a button on the card itself.)
 
 ### What the shortcut does
 
@@ -143,8 +145,59 @@ world load like any other mod. `client-main.log` gives the reason.
 - **Switching such a mod off** during the session may show "Restart needed - mod turned off": its
   startup code is still active. Mods that can undo it themselves need no restart. Picking another
   version of one always needs a restart.
-- **For mod authors:** the `modinfo.json` block, the entry-point contract and the exact rules are in
-  [docs/EARLY-LOAD.md](docs/EARLY-LOAD.md).
+- **For mod authors:** see [the next section](#for-mod-authors-loading-before-a-world).
+
+### For mod authors: loading before a world
+
+Your mod's code normally first runs when a world loads, so a Harmony patch on a main-menu screen does
+nothing on the first menu after a launch. Through BetterMods' hook it can run at game start instead,
+before the main menu appears. You need no reference to BetterMods.
+
+1. Put a public static, parameterless method in your mod's dll that installs your patches, and make
+   it safe to call twice (Harmony runs a patch twice if you apply it twice).
+2. Name it in your `modinfo.json`, as `Namespace.Type.Method`:
+
+   ```json
+   "betterMods": { "earlyLoad": "MyMod.EarlyEntry.Load" }
+   ```
+
+   An optional `"earlyUnload"` names a method that undoes it, so a player can switch your mod off
+   without a restart.
+3. Call the same method from your `ModSystem`'s `StartClientSide`. That covers every player who
+   does not launch through the hook, and every launch where BetterMods skipped your mod; when it
+   already ran, the second call does nothing.
+
+```csharp
+public static class EarlyEntry
+{
+    private static bool patched;
+
+    public static void Load() // modinfo.json "earlyLoad"; also called from StartClientSide
+    {
+        if (patched && HarmonyLib.Harmony.HasAnyPatches("mymod")) return;
+        new HarmonyLib.Harmony("mymod").PatchAll(typeof(EarlyEntry).Assembly);
+        patched = true;
+    }
+}
+```
+
+What to know:
+
+- **Only on a hooked launch.** It happens only when the player starts the game through BetterMods'
+  startup hook (the **Add Shortcut** shortcut), with BetterMods on and early load allowed. Otherwise
+  your mod loads at world load as usual, which is why step 3 matters.
+- **No game API yet.** There is no world, no `ICoreAPI` and no `ModSystem`; assets, translations and
+  the game's mod list are not loaded. Install patches and hooks, and leave anything else to your mod
+  system. Use only your own dll and the game's assemblies.
+- **Strict checks.** A client-side code mod with exactly one dll at its root, installed as a folder or
+  zip, switched on and with its dependencies met; code dependencies must be early-loaded too. A mod
+  that does not qualify is skipped, with the reason in `client-main.log`, and loads normally.
+- **Failures stay contained.** An exception from your method is caught and logged, and your mod
+  then loads at world load - but any patches it applied before throwing stay in place.
+- **Check it ran:** `AppContext.GetData("BetterMods.EarlyLoaded.mymod") is bool b && b` (your mod id).
+
+The full reference - every rule, `earlyUnload`, dependencies, zips and a complete example - is in
+[docs/EARLY-LOAD.md](docs/EARLY-LOAD.md).
 
 ### Making the shortcut by hand (Windows)
 
@@ -285,25 +338,32 @@ steps for the script (1-9 above) work the same in Terminal.app, except paste is 
 A profile is a named list of which mods are on and which are off. **Profile 1** is created from
 whatever was enabled when BetterMods first ran, so nothing changes until you change it.
 
-- **Tabs** - one per profile, above the mod list (the strip scrolls when they do not fit).
-  Left-click a tab to view and edit that profile.
-- **`+`** (the last tab) - creates "Profile N" as a **copy of the profile you are viewing** and
-  switches to it.
-- **Right-click a tab** - rename it (**Enter** saves, **Esc** cancels) or **Delete** it (click a
-  second time to confirm). The last profile for your game version cannot be deleted. Names need not
-  be unique.
+The Mods screen is laid out like a mod manager: **Installed mods** along the top with the update
+status and its buttons, the **Profiles** sidebar on the left, the
+[toolbar and filter chips](#the-list-toolbar-filter-sort-switch-all) and the [mod rows](#mod-rows)
+on the right, and a status bar along the bottom. The in-game dialog looks the same.
 
-  ![Right-clicking a tab opens the rename panel under it: name field, Delete, Enter saves, Esc cancels](docs/moddb/screenshots/02-rename-panel.png)
-
-- **Viewed vs active.** The selected tab is the *viewed* profile - the one your clicks edit. The
-  *active* profile is the one the game actually loads. The Mods screen always opens on the active one.
+- **Profiles sidebar** - one entry per profile (the list scrolls with the mouse wheel when they do
+  not fit). The one you are viewing is highlighted; a green dot marks the applied one. Left-click a
+  profile to view and edit it.
+- **+ New profile** (under the list) - creates "Profile N" as a **copy of the profile you are
+  viewing** and switches to it.
+- **Right-click a profile** - opens a panel under it to rename it (**Enter** saves, **Esc** cancels)
+  or **Delete** it (click a second time to confirm). The last profile for your game version cannot
+  be deleted. Names need not be unique.
+- **Apply Profile**, **Export profile** and **Import profile** sit at the bottom of the sidebar,
+  under a line that says what your clicks do: "Viewing the applied profile: changes apply at once."
+  or "Viewing Profile 2: changes apply on Apply Profile."
+- **Viewed vs active.** The highlighted profile is the *viewed* profile - the one your clicks edit.
+  The *active* (applied) profile is the one the game actually loads. The Mods screen always opens on
+  the active one.
 - **Toggling a mod** edits the viewed profile only (except BetterMods itself, see below). On the main menu, if the viewed profile is also
   the active one, the change goes straight to the game, exactly like vanilla; otherwise nothing
   reaches the game until you apply it.
 - **Apply Profile** makes the viewed profile active: it writes its on/off list into the game's own
   settings and reloads the mod list. The game then boots with that set on every launch, with or
   without BetterMods.
-- **Deleting the active profile** applies the first remaining one, so the game and the tabs always
+- **Deleting the active profile** applies the first remaining one, so the game and the sidebar always
   agree.
 - **Mods the game changes itself** (for example one it installs when you join a server) are folded
   into the active profile, so the next Apply Profile does not silently undo them.
@@ -312,6 +372,15 @@ whatever was enabled when BetterMods first ran, so nothing changes until you cha
   Changing either applies to every profile at once, without **Apply Profile**, and switching profiles
   never changes them. After its version changes, you must
   [restart the game](#updating-or-rolling-back-bettermods) before loading another world or server.
+
+**Small windows: the classic layout.** When the window is too small for the sidebar at your GUI
+scale, the Mods screen and the in-game dialog keep BetterMods' older arrangement instead (decided
+each time the screen is built): one **tab** per profile above the list (left-click to view,
+right-click to rename or delete, the last tab **`+`** is New profile), the toolbar between the tabs
+and the list, taller [mod cards](#mod-rows) with their actions as buttons, **Export / Import
+profile** at the bottom left of the Mods screen and **Browse mods online** in place of Find New
+Mods. Everything works the same; only the filter chips and the status bar are missing. If the mod
+manager layout cannot be built for any reason, the classic one is used too.
 
 **Where profiles are stored.** Each profile is its own file in
 `%APPDATA%\VintagestoryData\ModConfig\BetterMods\Profiles\`, named after the profile: **Profile 1**
@@ -342,27 +411,38 @@ running on), without overwriting an existing profile file.
 
 ### The list toolbar: filter, sort, switch all
 
-Between the profile tabs and the mod list, on the main-menu Mods screen and in the in-game dialog
-alike, sits one toolbar row:
+Above the mod list, on the main-menu Mods screen and in the in-game dialog alike, sits one toolbar
+row:
 
 - **Filter box** - shows only the mods whose name or mod id contains what you type.
 - **Sort button** - cycles **Name**, **Enabled first** and **Updates first**. It only changes the
   order on screen and is never saved.
 - **Count** - "N of M on" for the viewed profile; while a filter is active, "K shown" comes first.
-- **Master checkbox** - in line with the cards' own checkboxes, showing whether all, some or none of
+- **Master checkbox** - in line with the rows' own checkboxes, showing whether all, some or none of
   the shown mods are on. One click switches **every shown mod** in the viewed profile on (or off, when
   they all already are), with no confirmation - for example, filter `lib` and untick it to turn off
-  only the matching mods. It follows the same rules as toggling one card.
+  only the matching mods. It follows the same rules as toggling one row.
   - It never touches BetterMods itself, the game's core mods or blocked mods.
-  - Enabling uses the version each card already has selected, so it never needs a restart.
+  - Enabling uses the version each row already has selected, so it never needs a restart.
 
-![The toolbar between the tabs and the list: Filter mods box, Sort: Name, the "16 of 21 on" count and the master checkbox, part-ticked because some mods are off](docs/moddb/screenshots/11-mod-list-toolbar.png)
+Under the toolbar, the **filter chips** - **All**, **Enabled**, **Disabled**, **Updates**,
+**Code** and **Content**, each with its count - narrow the list further. One is selected at a time
+(**All** shows everything), and it works on top of the filter box and the sort, so the master
+checkbox then switches only what the chip leaves shown. **Enabled** and **Disabled** mean on or off
+in the viewed profile; **Updates** means an update is on offer. Like the sort, the chip only changes
+what is on screen: it is never saved and goes back to **All** when you open the screen again. On a
+narrow window, chips that do not fit are left out.
+
+The **status bar** along the bottom sums it up - for example "5 of 11 mods on", "2 updates available"
+and "Profile 1 applied": the count is for the viewed profile, the profile named is the applied one. On
+the Mods screen it has **Open Mods Folder** and **Reload Mods** at the right; in the in-game dialog,
+**Close**.
 
 ### Sharing profiles: Export and Import
 
 Send a friend your exact mod list, and they get the same mods at the same versions in one go.
 
-- **Export profile** (bottom left of the Mods screen, and next to **Apply Profile** in the in-game
+- **Export profile** (under **Apply Profile** in the sidebar, on the Mods screen and in the in-game
   dialog) saves the profile you are viewing as a small text file in
   `%APPDATA%\VintagestoryData\ProfileExports\` and copies the same text to the clipboard. It lists
   the mods that are **on** in that profile, each at the version it uses. Game mods and BetterMods
@@ -395,7 +475,7 @@ Each profile belongs to the Vintage Story version it was made for, at major.mino
 running game's version the first time BetterMods loads it. (If two game versions share one data
 folder, the first to start with a BetterMods that records versions claims those old profiles.)
 
-- **The tabs show only profiles for your game version**, on the Mods screen and in the in-game
+- **The sidebar shows only profiles for your game version**, on the Mods screen and in the in-game
   dialog. The others are hidden, not deleted, and are never applied here. If the mods set right now
   come from another version's profile (applied by the other install), the Mods screen says
   "Mods set by a 1.23 profile" until you apply one of yours.
@@ -414,9 +494,15 @@ folder, the first to start with a BetterMods that records versions claims those 
 
 ## The in-game Mod Profiles dialog
 
-The same tabs, cards, version picker and **Apply Profile**, inside a running world - so you never
-*need* the main menu. Bind a key to *Mod Profiles* under **Settings > Controls** (none by default);
-that key opens and closes the dialog.
+The same Profiles sidebar, toolbar, filter chips, mod rows, version picker and **Apply Profile**,
+inside a running world - so you never *need* the main menu. Bind a key to *Mod Profiles* under
+**Settings > Controls** (none by default); that key opens and closes the dialog.
+
+Next to the Mods screen it differs only where the game does: the top line has **Find New Mods** but
+no Update all, the sidebar has no Import profile, a notice line above the list explains what toggling
+and Apply Profile do (or gives the update hint or a restart notice instead), and the status bar ends
+in **Close**. For the applied profile the sidebar says "changes take effect in
+the next world". On a small screen the dialog uses the [classic layout](#profiles) (tabs and cards).
 
 In game, toggling edits the viewed profile only (even the active one; BetterMods itself is shared by
 every profile), and **Apply Profile takes
@@ -428,8 +514,8 @@ game restart is needed, except in the version case under
 |---|:---:|:---:|
 | Create, rename, delete, switch profiles | yes | yes |
 | Toggle mods, pick versions, Apply Profile | yes | yes (applies at next world load) |
-| Filter, sort, switch all shown mods | yes | yes |
-| Card tooltips, update marker, `(Retracted)` note | yes | yes |
+| Filter, chips, sort, switch all shown mods | yes | yes |
+| Row tooltips, update and `Retracted` badges | yes | yes |
 | Update check | yes | yes |
 | Download and install updates | yes | no - the status line points you to the main menu |
 | Fix dependencies: switch on installed versions | yes | yes |
@@ -442,31 +528,42 @@ game restart is needed, except in the version case under
 | Add Shortcut | yes | yes |
 | Prompt when starting a world with the wrong profile | yes | - |
 
-### Mod cards
+### Mod rows
 
-Each row of the mod list is redrawn as a **fixed-height card**: icon on the left, title and version
-on top, a status line only when there is a load error, and a row of buttons at the bottom.
+Each row of the mod list is redrawn as a **compact row**: the icon on the left; the name in bold
+followed by its badges, over a second line with the authors and the first line of the description
+(or the load error, in red); then a **`...`** button, the version and the on/off checkbox.
 
-- **Hover a card** for details: name, mod id, version, type and side; authors, contributors and the
+- **Badges** after the name, as many as fit: the mod's type (**Code**, **Content**, ...), **Core**
+  for the game's own mods, a green **Update x.y.z** when an update is available (yellow
+  **Update x.y.z (1.22.6)** for a release made for an older game version), **Updating...** or
+  **Fixing...** while BetterMods works on the mod, **Retracted** in yellow when the release you
+  have installed was retracted on the mod DB (the tooltip gives the DB's reason), and **For x.y.z**
+  in yellow for a mod made for another game version - in place of the game's warning icon.
+- **`...`** opens the row's menu: its actions as they apply, most important first - **Update to
+  x.y.z** (**Update to x.y.z (1.22.6)**), **Fix dependencies** (marked **!**), **Settings** (the
+  mod's config files), **Open mod page** and **Add Shortcut** (BetterMods' own row only). An entry that cannot be used
+  right now is greyed out. A row with no actions has no `...`.
+- **The version** is a drop-down (with an arrow) when there is another version to pick - see
+  [Several versions of one mod](#several-versions-of-one-mod) - and plain grey text otherwise.
+- **Hover a row** for details: name, mod id, version, type and side; authors, contributors and the
   description; then dependencies and any update, retraction, dependency or error detail.
 
-  ![Card tooltip: name, mod id, version and side on one line; authors; description; then dependencies, an update for an older game version and the retraction reason](docs/moddb/screenshots/05-tooltip.png)
+  ![Mod tooltip: name, mod id, version and side on one line; authors; description; then dependencies, an update for an older game version and the retraction reason](docs/moddb/screenshots/05-tooltip.png)
 
-- **Yellow triangle** next to the version: an update is available (the tooltip says which kind).
-- **`(Retracted)`** in yellow: the release you have installed was retracted on the mod DB. The
-  tooltip gives the DB's reason.
-- **Buttons**, as they apply: **Add Shortcut** (BetterMods' own card only), **Fix dependencies**,
-  **Open mod page**, and **Update to x.y.z** (a yellow **Update to x.y.z (1.22.6)** for a release made
-  for an older game version). On a narrow window the mod page button goes first; the update button
-  always stays.
+**Classic cards.** In the [classic layout](#profiles) (small windows) each row is a taller
+**fixed-height card** instead: icon on the left, title and version on top, a status line only when
+there is a load error, and the actions as a row of buttons at the bottom. A **yellow triangle** next
+to the version means an update is available, and **`(Retracted)`** follows a retracted release. On a
+narrow window the mod page button goes first; the update button always stays.
 
-If a game update means the cards can no longer be drawn safely, the rows stay vanilla and the update
+If a game update means the rows can no longer be drawn safely, they stay vanilla and the update
 and dependency information is added to the row text instead.
 
 ### Several versions of one mod
 
-All installed versions of a mod share **one card**. Click the drop-down arrow on its version label
-and pick a version: it is switched on in the **viewed profile** and the others are switched off, so
+All installed versions of a mod share **one row**. Click its version (the one with the drop-down
+arrow) and pick a version: it is switched on in the **viewed profile** and the others are switched off, so
 each profile can use a different version. BetterMods is the exception: every profile shares one
 version, whether you pick an installed one or download another.
 
@@ -480,14 +577,14 @@ Long lists show your installed versions and the newest 10 others, plus **Show al
 Installing is main-menu only: in game, those versions are listed but clicking one only says
 "install from the main menu". The list is fetched the first time you open a mod's drop-down.
 
-![Two installed versions of one mod: the version drop-down open under the version label, the one in use ticked](docs/moddb/screenshots/03-version-dropdown.png)
+![Two installed versions of one mod (classic card): the version drop-down open under the version label, the one in use ticked](docs/moddb/screenshots/03-version-dropdown.png)
 
-![Version drop-down of a mod on the mod DB: the version in use ticked, another installed version in white, every other release greyed out with a download symbol and its game version, then Show all](docs/moddb/screenshots/10-version-dropdown-moddb.png)
+![Version drop-down of a mod on the mod DB (classic card): the version in use ticked, another installed version in white, every other release greyed out with a download symbol and its game version, then Show all](docs/moddb/screenshots/10-version-dropdown-moddb.png)
 
 **Restart notice.** The game cannot swap the code of a mod it has already loaded this session. If
 the viewed profile points such a mod at a *different* version, BetterMods says so:
 
-- Mods screen (above the list, on the right): **"Restart needed - version changed"**.
+- Mods screen (above the list): **"Restart needed - version changed"**.
 - In-game dialog: "Restart the game to use the new version of ...".
 
 BetterMods has its own notice, such as "BetterMods updated - restart the game to use it." It can
@@ -509,10 +606,11 @@ again when you press **Reload Mods** or the status button. It never checks on a 
   a stable release onto a pre-release.
 - **Releases for an older game version.** If a mod has nothing for your version, BetterMods also
   looks at the newest stable game version before yours (for example 1.22.6). Such a release gets a
-  yellow **Update to x.y.z (1.22.6)** button and an "untested" note in the tooltip. Clicking it
-  **asks you first**, and it is **not included in Update all**.
+  yellow **Update x.y.z (1.22.6)** badge, **Update to x.y.z (1.22.6)** in the row's `...` menu (a
+  yellow button on a classic card) and an "untested" note in the tooltip. Clicking it **asks you
+  first**, and it is **not included in Update all**.
 
-  ![Yellow update markers with Update to buttons: updates for an older game version show (1.22), an exact-version update does not, and a retracted release shows (Retracted)](docs/moddb/screenshots/04-update-and-retracted.png)
+  ![Classic cards with yellow update markers and Update to buttons: updates for an older game version show (1.22), an exact-version update does not, and a retracted release shows (Retracted)](docs/moddb/screenshots/04-update-and-retracted.png)
 
 - **Status line** (on the "Installed mods" heading): "Checking for updates...", "N updates
   available" with an **Update all** button, "1 update only for game 1.22.6 - confirm on the card",
@@ -540,11 +638,11 @@ version in the version drop-down, and only on the main menu:
     overwritten** - if a file of that name exists, the install stops;
   - retracted and blocklisted releases are never installed.
 
-If an install fails, the status line says why and the card's tooltip keeps the reason.
+If an install fails, the status line says why and the row's tooltip keeps the reason.
 
 ### Updating or rolling back BetterMods
 
-Update BetterMods, or pick another version on its card, from the main-menu Mods screen. A version
+Update BetterMods, or pick another version on its row, from the main-menu Mods screen. A version
 that needs a newer game than yours is refused. One made for an older game is not.
 
 **After its version changes, you must restart the game:**
@@ -594,13 +692,14 @@ workaround, also untested: with the game closed, move the newer zip out of your 
 ### Browse mods online
 
 The mod DB inside the game. BetterMods replaces vanilla's **Browse Online Mods** button (which
-opened the website in your browser) with **Browse mods online**, on the "Installed mods" heading
-line of the Mods screen. The in-game dialog has the same button.
+opened the website in your browser) with **Find New Mods**, at the right end of the "Installed mods"
+line of the Mods screen (**Browse mods online** in the [classic layout](#profiles)). The in-game
+dialog has the same button.
 
 ![Browse mods online: search box, sort and the side, type, tags, show and game version filters, then each mod's logo, name, author, summary and downloads, a page at a time](docs/moddb/screenshots/11-moddb-browser-list.png)
 
-- **The list** shows every mod on the mod DB with its logo, name, author, summary and download
-  count; **[installed]** marks the ones you have.
+- **The list** shows every mod on the mod DB as a card: its logo in a frame, name, author, summary
+  and download count; **[installed]** marks the ones you have.
   - **Search** matches names, authors, summaries, mod ids and tags (every word must match).
   - **Sort:** Trending (the default, as on the website), Downloads, Follows, Updated, Comments or
     Name.
@@ -612,16 +711,16 @@ line of the Mods screen. The in-game dialog has the same button.
   pictures, plus a **Contents** list of its headings to jump to. Click the author's name (here or in
   the list) to list only their mods. **Open mod page** or **Engage In Mod Drama** opens the mod's
   page in your browser - that is where its comments are - with the same trust question as the
-  cards. Other links keep the game's normal confirmation.
+  mod list's Open mod page. Other links keep the game's normal confirmation.
 
   ![A mod's page in the browser: author, downloads, follows and Engage In Mod Drama, the Contents list beside the description and its pictures, the version drop-down with Install, and Open mod page](docs/moddb/screenshots/12-moddb-browser-detail.png)
-- **Install:** choose a version from the drop-down. The newest release for your game version (or the
+- **Install** (the bold button): choose a version from the drop-down. The newest release for your game version (or the
   closest one) is preselected; the others show the game version they are for, or "untested", and
   installing one of those asks first. With more than one profile, BetterMods asks which profile
   switches the mod on (**Add to current** picks the one you are viewing); every other profile keeps
   what it has. Downloads get the same checks as updates.
-- **In game,** nothing can be installed while a world is open, so **Install** queues the mod. Back on
-  the main menu, the Mods screen shows **Install N queued**: it lists them, asks, and installs them
+- **In game,** nothing can be installed while a world is open, so the button is **Queue install**.
+  Back on the main menu, the Mods screen shows **Install N queued**: it lists them, asks, and installs them
   into the viewed profile. The queue lasts until you quit the game.
 - Pictures load only from the mod DB and from GitHub; a picture hosted anywhere else shows as a link
   instead (see [Network use](#network-use)).
@@ -630,8 +729,8 @@ line of the Mods screen. The in-game dialog has the same button.
 
 BECUASE I DON'T WANT TO HIT CONFIRM EVERY TIME 
 
-**Open mod page** appears on the cards of mods the update check found on the mod DB. It looks up the
-page (once per mod per session) and opens it in your browser. The first time, BetterMods asks:
+**Open mod page** is in the `...` menu (a button on a classic card) of every mod the update check
+found on the mod DB. It looks up the page (once per mod per session) and opens it in your browser. The first time, BetterMods asks:
 **Cancel**, **Always trust mods.vintagestory.at**, or **Open**. Trust applies only to the mod page
 links BetterMods builds itself; every other link keeps the game's normal confirmation.
 
@@ -642,8 +741,8 @@ in-game switch for this.
 ### Fix dependencies
 
 When a mod that is **switched on in the viewed profile** has a dependency that is missing, switched
-off or too old, its card gets a yellow **Fix dependencies** button and the tooltip lists each
-problem (for example "configlib 1.10.0 or newer: not installed").
+off or too old, its row's `...` menu gets **Fix dependencies** (a yellow button on a classic card)
+and the tooltip lists each problem (for example "configlib 1.10.0 or newer: not installed").
 
 Clicking it, for the **viewed profile only** (except BetterMods, which every profile shares):
 
@@ -657,7 +756,7 @@ Clicking it, for the **viewed profile only** (except BetterMods, which every pro
 
 Anything it could not do - nothing on the DB, nothing new enough, blocked, declined, a failed
 download, or (in game) a dependency that has to be downloaded - is listed in the status line, the
-card's tooltip and the log. Nothing is half-done silently.
+row's tooltip and the log. Nothing is half-done silently.
 
 It does **not** fix requirements on the game itself (`game`, `survival`, `creative` or other core
 mods). Those are shown in the tooltip - for example "this game provides 1.22.7 (cannot be
@@ -835,8 +934,9 @@ browser.
 ## Safety and fallbacks
 
 - **A game update that breaks a patch** turns that part back into vanilla behaviour instead of
-  crashing. Each patch checks its target first and is skipped if it is gone; the card redraw is
-  all-or-nothing, so you get either full cards or plain vanilla rows.
+  crashing. Each patch checks its target first and is skipped if it is gone; the row redraw is
+  all-or-nothing, so you get either BetterMods' rows or plain vanilla ones. If the mod manager
+  layout cannot be built, the screen keeps the classic one.
 - **Errors are logged, never thrown into the menu.** If the Mods screen cannot be decorated, it
   stays vanilla.
 - **Other mods removing patches.** Some mods remove every Harmony patch in the game when you leave
@@ -882,7 +982,7 @@ to its log, and the game starts normally.
 - **Zip install + hook:** the very first install still needs one world load, because the hook only
   exists once BetterMods has run. After that, the hook unpacks a new or updated BetterMods zip
   itself (into the same cache folder the game would use), so the first launch after an update
-  already has the tabs. Some older hooks cannot unpack it - see
+  already has the profiles. Some older hooks cannot unpack it - see
   [Updating or rolling back BetterMods](#updating-or-rolling-back-bettermods). Folder installs of
   BetterMods have no gap.
 - **In game, Apply Profile waits for the next world load** - mods cannot be unloaded from a running
@@ -895,7 +995,7 @@ to its log, and the game starts normally.
   drop into the Mods folder by hand is on everywhere until you switch it off, and a profile that had
   an older version of it on moves to the newest. (Updates and dependencies BetterMods installs
   itself go only to the viewed profile. BetterMods' own version is shared by every profile.)
-- **ASCII only on cards** - the card font has no fallback, so non-ASCII characters show as `?`.
+- **ASCII only in mod rows** - the row font has no fallback, so non-ASCII characters show as `?`.
 - **Windows-only shortcut.** On Linux and macOS (Flatpak included) you add the launch script, and
   any menu entry, yourself - see [Linux and macOS](#linux-and-macos). The shortcut
   also cannot be made if a path contains `%` or `"`.
@@ -905,7 +1005,9 @@ to its log, and the game starts normally.
   caps a taller saved height at 512. The world is still created as Creative Building with your
   settings.
 - **Patches the vanilla Mods screen** - another mod changing the same screen may conflict; a missing
-  patch target falls back to vanilla.
+  patch target falls back to vanilla. A mod that restyles that screen can read BetterMods' public
+  `BetterMods.Gui.NativeModManagerLayout` class (`Active`, `IsActiveOn(composer)`) by reflection to
+  see when the mod manager layout is in use and leave it alone.
 
 ## Troubleshooting and bug reports
 
@@ -914,14 +1016,14 @@ Logs are in `%APPDATA%\VintagestoryData\Logs\`:
 | Log | What is in it |
 |---|---|
 | `client-main.log` | The game's client log. Every BetterMods line starts with `[BetterMods]`: patches, update checks and downloads, dependency fixes, installing the hook and creating the shortcut. |
-| `bettermods-hook.log` | One line per hooked launch saying what the startup hook did. If the tabs are missing on a hooked launch, this says why (including every path it searched when it found no BetterMods). |
+| `bettermods-hook.log` | One line per hooked launch saying what the startup hook did. If the profiles are missing on a hooked launch, this says why (including every path it searched when it found no BetterMods). |
 
 Don't bother me but When reporting a bug, please include your game version, BetterMods version, both log files, what you
 clicked, and what you expected to see. A screenshot of the Mods screen helps.
 
 Common questions:
 
-- *No tabs on the main menu?* Load a world once, or set up the startup hook. If you use the hook,
+- *No profiles on the main menu?* Load a world once, or set up the startup hook. If you use the hook,
   check `bettermods-hook.log`.
 - *The game will not start after I set `DOTNET_STARTUP_HOOKS` myself?* Remove the variable (see the
   warning above) and use the shortcut instead.

@@ -43,7 +43,9 @@ through `1.22.7`); the 1.3.x files (from the `1.23.x` branch) are for `1.23.0-pr
 ## Screenshots
 
 The images are ready in `screenshots/` (PNG, native game pixels, cropped, no edits beyond cropping;
-each well under the DB's 2 MB and 1920x1080 px limits; the hero shot is scaled 97.6% and the playstyles shot trimmed 2 px to fit 1080). The DB takes up to 12.
+each well under the DB's 2 MB and 1920x1080 px limits; the hero shot is scaled 88.9% to fit 1080, with
+one author name removed from its WaterSim row, and the playstyles shot trimmed 2 px to fit 1080). The
+DB takes up to 12.
 
 `description.html` already points at these files in the GitHub repo
 (`https://raw.githubusercontent.com/Seggr/BetterMods/main/docs/moddb/screenshots/<file>`), so the
@@ -52,44 +54,48 @@ fill the gallery at the top of the page, and the logo has to be one of the uploa
 **Keep these files at these paths on `main`** - renaming or deleting one breaks its image on the
 mod page.
 
-All 13 shots are figures in `description.html`; the "Where" column names the section each sits in.
+11 of the 13 shots are figures in `description.html`; the "Where" column names the section each sits
+in. `02` and `11-mod-list-toolbar.png` are retired: they show the profile tabs, which the mod manager
+layout replaced with the Profiles sidebar (the tabs remain only in the classic layout on small
+windows), so they are no longer on the page or in the gallery. The files stay, unused.
 
 | File | Where in `description.html` | Caption / what it shows |
 |---|---|---|
-| `logo-480x320.png` | - (select as **logo**) | Profile tabs (Testing / Playing / +) above four mod cards, two with update buttons. Downscaled from the hero screenshot to exactly 480x320. |
-| `01-mods-screen.png` | top, under the badges (hero) | Main-menu Mods screen: profile tabs above the mod list, mod cards with update buttons, the update status with Update all, and Apply Profile. |
-| `02-rename-panel.png` | Profiles, first | Right-clicking a tab opens the rename panel under it: name field, Delete, Enter saves, Esc cancels. |
-| `03-version-dropdown.png` | Mod cards, versions and the restart notice | Two installed versions of one mod: the version drop-down open under the version label, the one in use ticked. |
-| `04-update-and-retracted.png` | Update checking and installing, first | Yellow update markers with Update to buttons: updates for an older game version show (1.22), an exact-version update does not, and a retracted release shows (Retracted). Two crops of one screenshot stacked (the two cards between them left out). |
-| `05-tooltip.png` | Mod cards, versions and the restart notice, first | Card tooltip: name, mod id, version and side on one line; authors; description; then dependencies, an update for an older game version and the retraction reason. |
+| `logo-480x320.png` | - (select as **logo**) | The top left of the mod manager layout: Installed mods, the Profiles sidebar (Profile 1 applied, withVer, + New profile), the filter box, the All / Enabled / Disabled chips and four compact rows, BetterMods' with its green Update 1.2.7 badge. Cropped (716x477 from the full-resolution capture of the hero shot) and downscaled to exactly 480x320. |
+| `01-mods-screen.png` | top, under the badges (hero) | Main-menu Mods screen: the Profiles sidebar, filter chips, compact mod rows with update badges and version drop-downs, the update status with Update all, and the status bar. (Profiles sidebar with Profile 1 applied, + New profile, Apply / Export / Import profile; Filter mods, Sort: Name and "5 of 11 on"; the All / Enabled / Disabled / Updates / Code / Content chips; the ... menus; Open Mods Folder and Reload Mods.) |
+| `02-rename-panel.png` | - (retired, not on the page) | Right-clicking a tab opens the rename panel under it: name field, Delete, Enter saves, Esc cancels. Shows the old tab strip. |
+| `03-version-dropdown.png` | Mod rows, versions and the restart notice | Two installed versions of one mod: the version drop-down open under the version label, the one in use ticked. (Classic card look.) |
+| `04-update-and-retracted.png` | Update checking and installing, first | Classic cards with yellow update markers and Update to buttons: updates for an older game version show (1.22), an exact-version update does not, and a retracted release shows (Retracted). Two crops of one screenshot stacked (the two cards between them left out). |
+| `05-tooltip.png` | Mod rows, versions and the restart notice, first | Mod tooltip: name, mod id, version and side on one line; authors; description; then dependencies, an update for an older game version and the retraction reason. |
 | `06-world-list-tooltip.png` | Worlds remember their profile and mods | Singleplayer world list: hovering a world shows, at the bottom of its tooltip, the BetterMods profile it is bound to and the mods it last loaded with. |
-| `07-add-shortcut.png` | Load at startup | BetterMods' own card with the Add Shortcut button, greyed out once the shortcut exists. |
+| `07-add-shortcut.png` | Load at startup | BetterMods' own card in the classic layout, the Add Shortcut button greyed out once the shortcut exists. |
 | `08-tooltip-update.png` | Update checking and installing | Tooltip of a mod with an update tagged for the exact game version: the green Update available line. |
 | `09-saved-playstyles.png` | Saved playstyles | Create New World with Save and Delete playstyle, and a saved custom playstyle. |
-| `10-version-dropdown-moddb.png` | Mod cards, versions and the restart notice | Version drop-down of a mod on the mod DB: the version in use ticked, another installed version in white, every other release greyed out with a download symbol and its game version, then Show all. |
-| `11-mod-list-toolbar.png` | Profiles, before the Toolbar bullet | The toolbar between the tabs and the list: Filter mods box, Sort: Name, the "16 of 21 on" count and the master checkbox, part-ticked because some mods are off. (Taken on a 1.23 build: the status line reads "No newer releases for 1.23.0-pre.1".) |
+| `10-version-dropdown-moddb.png` | Mod rows, versions and the restart notice | Version drop-down of a mod on the mod DB: the version in use ticked, another installed version in white, every other release greyed out with a download symbol and its game version, then Show all. |
+| `11-mod-list-toolbar.png` | - (retired, not on the page) | The toolbar between the tabs and the list: Filter mods box, Sort: Name, the "16 of 21 on" count and the master checkbox, part-ticked because some mods are off. (Taken on a 1.23 build: the status line reads "No newer releases for 1.23.0-pre.1".) |
 | `11-moddb-browser-list.png` | Browse mods online, under the intro | Browse mods online: search box, sort and the side, type, tags, show and game version filters, then each mod's logo, name, author, summary and downloads, a page at a time. |
 | `12-moddb-browser-detail.png` | Browse mods online, before "Click a mod" | A mod's page in the browser: author, downloads, follows and Engage In Mod Drama, the Contents list beside the description and its pictures, the version drop-down with Install, and Open mod page. |
-| `13-mods-screen-native.png` | - (not on the page yet) | The native mod manager layout: Profiles sidebar (Profile 1 applied, + New profile, Apply / Export / Import profile), Filter mods, Sort: Name and the "5 of 11 on" count, the All / Enabled / Disabled / Updates / Code / Content chips, compact rows with update badges, the version drop-down and the ... menu, and the status bar with Open Mods Folder and Reload Mods. Scaled 88.9% to fit 1080; one author name removed from the WaterSim row. |
 
-**Upload order** - 14 files, 12 slots, so two shots stay page-only: `logo-480x320.png` first (then
-select it as the logo), then `01`, `03`, `04`, `05`, `06`, `07`, `09`, `10`, `11-mod-list-toolbar.png`,
-`11-moddb-browser-list.png` and `12-moddb-browser-detail.png`, so the gallery opens on the hero shot.
-That fills all 12. Leave out `02-rename-panel.png` and `08-tooltip-update.png` - small details that
-still show as figures on the page.
+**Upload order** - 12 files for 12 slots: `logo-480x320.png` first (then select it as the logo),
+then `01`, `03`, `04`, `05`, `06`, `07`, `08`, `09`, `10`, `11-moddb-browser-list.png` and
+`12-moddb-browser-detail.png`, so the gallery opens on the hero shot. Do not upload the retired `02`
+and `11-mod-list-toolbar.png`; if they are already in the gallery, delete them there.
 
 **Logo.** The DB wants **480x480** or **480x320**; `logo-480x320.png` is the 480x320 one (it matches
 the listing cards). It is uploaded as a screenshot and counts toward the 12.
 
-**BetterMods has no `modicon.png` yet**, so its own card (shots 01, 07 and the logo) shows the game's
-generic tree-and-gear icon - the same one other icon-less mods get. Shots 01, 07 and the logo also
-predate BetterMods updating itself: its card can now show an update button and the version drop-down.
-No current shot shows its shared-state tooltip note, its restart notice, the **Restart the game** and
-**Please wait** popups, or the new error messages. Shot 01 also predates **Browse mods online**: its
-"Installed mods" line now ends in that button, and vanilla's bottom-left Browse Online Mods button is
-gone (Export / Import profile sit there). Making a proper `modicon.png`
-(and retaking those three shots afterwards) is recommended; it would also make the logo far more
-recognisable.
+**BetterMods has no `modicon.png` yet**, so its own row (shots 01, 07 and the logo) shows the game's
+generic tree-and-gear icon - the same one other icon-less mods get. No current shot shows its
+shared-state tooltip note, its restart notice, the **Restart the game** and **Please wait** popups,
+or the new error messages. Making a proper `modicon.png` (and retaking 01, 07 and the logo
+afterwards) is recommended; it would also make the logo far more recognisable.
+
+**Shots in the classic look.** The hero and the logo show the mod manager layout (1.2.7). `03`, `04`,
+`05`, `07`, `08` and `10` still show the classic, taller cards, which now appear only on small
+windows - their captions say so where it matters (`07` shows Add Shortcut as a card button; it is now
+in the row's `...` menu). `11-moddb-browser-list.png` and `12-moddb-browser-detail.png` predate the
+browser's card look (result rows on cards, the bold Install button). All of them are worth retaking
+in the new look.
 
 ### Optional - add later
 
@@ -100,14 +106,14 @@ another:
 
 | Shot | What to capture | Section in `description.html` |
 |---|---|---|
-| In-game dialog | **In game**, the Mod Profiles dialog over a world (bind its key under Settings > Controls first - it has none by default): tabs, cards with switches, the notice line, Apply Profile / Close. | "The in-game Mod Profiles dialog" |
-| Fix dependencies | A card with the yellow **Fix dependencies** button, hovered so the tooltip lists the dependency problems. | "Fix dependencies" |
+| In-game dialog | **In game**, the Mod Profiles dialog over a world (bind its key under Settings > Controls first - it has none by default): the Profiles sidebar, chips, compact rows, the notice line, Apply Profile and the status bar with Close. | "The in-game Mod Profiles dialog" |
+| Fix dependencies | A row whose `...` menu is open on **Fix dependencies**, or the row hovered so the tooltip lists the dependency problems. | "Fix dependencies" |
 | World-start prompt | Starting a singleplayer world with the wrong profile: headline, list of missing mods, and **Cancel / Play with ... / Switch to ...** (or **Copy for 1.22** for a world bound to a profile for another game version). | "Worlds remember their profile and mods" |
-| BetterMods restart notice | The Mods screen after updating BetterMods, before restarting: the notice row under the tabs ("BetterMods updated - restart the game to use it. Don't load a world first."). | "Update checking and installing" |
+| BetterMods restart notice | The Mods screen after updating BetterMods, before restarting: the notice above the list ("BetterMods updated - restart the game to use it. Don't load a world first."). | "Update checking and installing" |
 | Restart popup | The main menu after BetterMods' version changed: the **Restart the game** popup with **Quit game** and **Back**. | "Update checking and installing" |
-| BetterMods' shared state | BetterMods' own card, hovered so the tooltip shows that every profile shares its version and on/off switch. | "Profiles" |
+| BetterMods' shared state | BetterMods' own row, hovered so the tooltip shows that every profile shares its version and on/off switch. | "Profiles" |
 | Open mod page question | The first-click question: **Cancel / Always trust mods.vintagestory.at / Open**. | "Open mod page and trusted links" |
-| Export / Import profile | The Import profile plan: "Create the profile ...?" with the Download from the Mod DB list, Already installed, and Off in the new profile. Or the Export / Import buttons bottom left of the Mods screen. | "Profiles" (the Export / Import bullet) |
+| Export / Import profile | The Import profile plan: "Create the profile ...?" with the Download from the Mod DB list, Already installed, and Off in the new profile. Or the Export / Import buttons in the sidebar. | "Profiles" (the Export / Import bullet) |
 | Profiles from another game version | The Import profile chooser with its **From another game version** list, or the "Migrate profile" plan that follows ("Made for Vintage Story 1.23 - migrating to ..."). | "Profiles" (the Per game version bullet) |
 
 Take them at a GUI scale where text is easy to read, then crop to the feature with a little room
@@ -132,8 +138,8 @@ Notes for later edits:
 - The editor strips `<script>`, `<style>` blocks, `<link>`, forms, `on*` attributes and most embeds.
   Keep styling inline, as the file does.
 - **Do not add HTML comments** - the site turns them into visible text.
-- The file is **64,715 bytes with LF** and **65,133 bytes with CRLF** line endings (most of it inline
-  styling). The hard limit is 65,535 bytes, so **820** (LF) / **402** (CRLF) bytes are left. Check BOTH
+- The file is **64,790 bytes with LF** and **65,204 bytes with CRLF** line endings (most of it inline
+  styling). The hard limit is 65,535 bytes, so **745** (LF) / **331** (CRLF) bytes are left. Check BOTH
   counts after every edit, and keep at least 300 bytes free with CRLF. Image alt texts are short
   because the captions hold the full description; keep them short. Anything new needs an equal trim elsewhere -
   measure the byte count (not characters) after every edit.
@@ -185,8 +191,8 @@ version it is for. **None of this has been confirmed in the game yet:**
   and Import profile (clipboard and file, the plan, the downloads switching on in the new profile
   only, the "not installed" list with its mod page links, and Install latest);
 - profiles per game version: the move out of `bettermods.json` on first start (and
-  `bettermods.v6.bak`), old profiles stamped with the running version, the tabs hiding another
-  version's profiles (menu and in game) and the "Mods set by a 1.23 profile" notice, Import's
+  `bettermods.v6.bak`), old profiles stamped with the running version, the sidebar (and the classic
+  tabs) hiding another version's profiles (menu and in game) and the "Mods set by a 1.23 profile" notice, Import's
   **From another game version** and a file exported on another version (warning, copy, the release
   list and Install latest, the unmet-dependency count), the world-start **Copy for x.y**, profile
   files renamed with their profile, deleted to `.deleted`, and copied in by hand, and going back to
@@ -205,7 +211,7 @@ the required restart and its limits, waiting installs, startup mismatches,
 one-click installs, older-hook recovery, rollback, BetterMods' shared version and on/off state, and
 world checks that ignore BetterMods. It has one line on multiplayer after a rollback; the README has the details.
 Profiles per game version and per-profile files get one Features phrase, two Profiles bullets
-(hidden tabs and migration through Import; the `Profiles` folder, copying by hand, `.deleted`, the
+(hidden profiles and migration through Import; the `Profiles` folder, copying by hand, `.deleted`, the
 `bettermods.v6.bak` backup and older versions not seeing moved profiles), one clause for **Copy for
 1.22** in the worlds spoiler, and the data and uninstall lines. The README has the rest: file
 naming, id and version repair, merging back what an older version wrote, which releases the
@@ -227,9 +233,22 @@ the page does not mention it; it also leaves out the browser's "Not installed" f
 in 1.2.5 shows every mod.
 
 **Early load for other mods** (`docs/EARLY-LOAD.md`) has one bullet in "Load at startup": mods can
-opt in to start with BetterMods, and `AllowEarlyLoad` (plain text, not code, to save bytes) turns it
-off. It does not name the `modinfo.json` block or the rules; the README section and
-`docs/EARLY-LOAD.md` (for mod authors) have those, and the README's data table names the switch.
+opt in to start with BetterMods, `AllowEarlyLoad` (plain text, not code, to save bytes) turns it
+off, and a "Mod authors:" sentence links `docs/EARLY-LOAD.md` on GitHub
+(`https://github.com/Seggr/BetterMods/blob/main/docs/EARLY-LOAD.md`). It does not name the
+`modinfo.json` block or the rules; the README's "For mod authors: loading before a world" section
+(steps and a minimal example) and `docs/EARLY-LOAD.md` (the full reference) have those, and the
+README's data table names the switch.
+
+**The mod manager layout** (1.2.7) replaced the profile tabs on the page: the hero and its caption,
+the "Main menu" badge, the Features lines (Profiles sidebar, one row per mod, filter chips), the
+Profiles bullets (sidebar, viewed vs active, toolbar, one new bullet for the chips and the status
+bar, one for the classic layout on small windows), the in-game dialog's intro, and the "Mod rows"
+spoiler (compact rows with badges and the `...` menu, classic cards in one bullet). Add Shortcut,
+Open mod page and Fix dependencies now point at the `...` menu, the browser at **Find New Mods**,
+the card look and **Queue install**. The `02` and `11-mod-list-toolbar.png` figures were dropped,
+which paid for it; to fit the rest, the status bar bullet does not quote the line, and the in-game
+intro does not mention Close.
 
 The release notes are only a change summary, built by `.github/scripts/release-notes.sh` from the
 commit subjects since the previous tag: `feat:` commits under **New**, `fix:` under **Fixed**, other

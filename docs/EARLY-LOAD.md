@@ -33,10 +33,32 @@ Add a `betterMods` block to your `modinfo.json`. The game ignores fields it does
 
 - `earlyLoad` (required): `Namespace.Type.Method`. A nested type is written `Outer+Inner`.
 - `earlyUnload` (optional): the same form. See "Switching off" below.
-- Key names are case-insensitive, like the rest of `modinfo.json`.
+- Key names are case-insensitive, like the rest of `modinfo.json`. The type and method names are
+  not: they must match your code exactly.
 
-Both methods must be **`public static`**, take **no parameters**, not be generic, and live in your
-mod's **one root `.dll`**. The return value is ignored.
+Both methods must be **`public static`**, take **no parameters**, not be generic (nor sit in a
+generic type), and live in your mod's **one root `.dll`**. The return value is ignored.
+
+A `betterMods` block that cannot be used - `earlyLoad` missing or not a string, a value that is not
+`Namespace.Type.Method`, `earlyUnload` without `earlyLoad`, or a malformed `earlyUnload` - means the
+mod is not early-loaded, and the log says why. If `earlyLoad` names no such method in your dll, the
+same. If only `earlyUnload` names no such method, the mod is still early-loaded, but switching it off
+during the session then needs a restart.
+
+## When it runs
+
+Once per game process, only on a launch through the startup hook: on the game's main thread, right
+after BetterMods has installed its own patches, before the game has read its mod list and before the
+main menu appears. Never at world load, and never once a world has loaded - by then the game loads
+your mod itself.
+
+Mods are early-loaded one after another: a mod's code dependencies first, otherwise in mod id order.
+If a code dependency's `earlyLoad` fails, the mods that depend on it are skipped.
+
+Your dll is loaded the way the game loads it (`Assembly.UnsafeLoadFrom`, from the path the game uses
+later), so the game's own load at world load gets the same assembly. It stays loaded even if your
+`earlyLoad` then turns out to be missing or throws - so for that session, another version of your mod
+needs a restart, as for any code mod that already ran.
 
 ## The entry-point contract
 
@@ -149,7 +171,8 @@ All of these must hold. Otherwise the mod is skipped with one logged reason and 
 world load:
 
 1. The player launched through the startup hook, BetterMods is switched on, and **"Allow other mods
-   to load early"** is on (below).
+   to load early"** is on (below). BetterMods also knows the running game version: if it cannot read
+   it, nothing is early-loaded (it could not check any `game` dependency).
 2. The mod is a folder or `.zip` with `modinfo.json` at its root, directly in one of the game's mod
    folders (`ClientSettings.ModPaths` plus `--addModPath`). Loose `.dll`/`.cs` mods are not supported,
    and neither is any copy whose name starts with `.` (1.22 loads those, 1.23 skips them).
@@ -159,7 +182,8 @@ world load:
 5. Its `type` is `code` and its `side` includes the client (`client` or `universal`).
 6. Its `game` dependency (and any on `creative` / `survival`) is met by the running game version.
 7. It has **exactly one `.dll` at its root**. No dll elsewhere (`native/` is fine), no `.cs` files
-   (the game would compile those instead), and no `.ignore` file.
+   (the game would compile those instead), and no `.ignore` file. A folder mod with more than 20,000
+   files is not checked, so not early-loaded.
 8. No other loaded mod, loose dll in a mod folder, or BetterMods itself has a dll with the same name.
 9. Every dependency other than the game is installed, enabled and new enough, and is content-only,
    BetterMods itself, or a code mod that is itself early-loaded. Those load first, in dependency order.
@@ -173,8 +197,9 @@ BetterMods itself is never early-loaded by this mechanism; the hook loads it dir
 ## For players
 
 - **The hook.** Early load only happens on a launch through BetterMods' startup hook. On Windows,
-  click **Add Shortcut** on BetterMods' card and start the game from the
-  `Vintage Story (BetterMods)` shortcut. For Linux and macOS, see the README.
+  click **Add Shortcut** in the `...` menu on BetterMods' row in the Mods screen (a button on its card
+  in the classic layout) and start the game from the `Vintage Story (BetterMods)` shortcut. For Linux
+  and macOS, see the README.
 - **The switch.** "Allow other mods to load early" is on by default. To turn it off, close the game
   and set `"AllowEarlyLoad": false` in `ModConfig\bettermods.json`. BetterMods then early-loads no
   other mod, and they load at world load as usual. The setting is read once per launch.
