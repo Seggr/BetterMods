@@ -62,13 +62,13 @@ windows), so they are no longer on the page or in the gallery. The files stay, u
 | File | Where in `description.html` | Caption / what it shows |
 |---|---|---|
 | `logo-480x320.png` | - (select as **logo**) | The top left of the mod manager layout: Installed mods, the Profiles sidebar (Profile 1 applied, withVer, + New profile), the filter box, the All / Enabled / Disabled chips and four compact rows, BetterMods' with its green Update 1.2.7 badge. Cropped (716x477 from the full-resolution capture of the hero shot) and downscaled to exactly 480x320. |
-| `01-mods-screen.png` | top, under the badges (hero) | Main-menu Mods screen: the Profiles sidebar, filter chips, compact mod rows with update badges and version drop-downs, the update status with Update all, and the status bar. (Profiles sidebar with Profile 1 applied, + New profile, Apply / Export / Import profile; Filter mods, Sort: Name and "5 of 11 on"; the All / Enabled / Disabled / Updates / Code / Content chips; the ... menus; Open Mods Folder and Reload Mods.) |
+| `01-mods-screen.png` | top, under the badges (hero) | Main-menu Mods screen: Profiles sidebar, filter chips, compact mod rows with update badges and version drop-downs. (Also shows the update status with Update all and Find New Mods; Profiles sidebar with Profile 1 applied, + New profile, Apply / Export / Import profile; Filter mods, Sort: Name and "5 of 11 on"; the All / Enabled / Disabled / Updates / Code / Content chips; the ... menus; Open Mods Folder and Reload Mods.) |
 | `02-rename-panel.png` | - (retired, not on the page) | Right-clicking a tab opens the rename panel under it: name field, Delete, Enter saves, Esc cancels. Shows the old tab strip. |
 | `03-version-dropdown.png` | Mod rows, versions and the restart notice | Two installed versions of one mod: the version drop-down open under the version label, the one in use ticked. (Classic card look.) |
-| `04-update-and-retracted.png` | Update checking and installing, first | Classic cards with yellow update markers and Update to buttons: updates for an older game version show (1.22), an exact-version update does not, and a retracted release shows (Retracted). Two crops of one screenshot stacked (the two cards between them left out). |
+| `04-update-and-retracted.png` | Update checking and installing, first | Classic cards: update markers and Update to buttons; (1.22) marks a release for an older game version, (Retracted) a retracted one. Two crops of one screenshot stacked (the two cards between them left out). |
 | `05-tooltip.png` | Mod rows, versions and the restart notice, first | Mod tooltip: name, mod id, version and side on one line; authors; description; then dependencies, an update for an older game version and the retraction reason. |
 | `06-world-list-tooltip.png` | Worlds remember their profile and mods | Singleplayer world list: hovering a world shows, at the bottom of its tooltip, the BetterMods profile it is bound to and the mods it last loaded with. |
-| `07-add-shortcut.png` | Load at startup | BetterMods' own card in the classic layout, the Add Shortcut button greyed out once the shortcut exists. |
+| `07-add-shortcut.png` | Load at startup | Classic card: Add Shortcut, greyed out once the shortcut exists. |
 | `08-tooltip-update.png` | Update checking and installing | Tooltip of a mod with an update tagged for the exact game version: the green Update available line. |
 | `09-saved-playstyles.png` | Saved playstyles | Create New World with Save and Delete playstyle, and a saved custom playstyle. |
 | `10-version-dropdown-moddb.png` | Mod rows, versions and the restart notice | Version drop-down of a mod on the mod DB: the version in use ticked, another installed version in white, every other release greyed out with a download symbol and its game version, then Show all. |
@@ -112,6 +112,7 @@ another:
 | BetterMods restart notice | The Mods screen after updating BetterMods, before restarting: the notice above the list ("BetterMods updated - restart the game to use it. Don't load a world first."). | "Update checking and installing" |
 | Restart popup | The main menu after BetterMods' version changed: the **Restart the game** popup with **Quit game** and **Back**. | "Update checking and installing" |
 | BetterMods' shared state | BetterMods' own row, hovered so the tooltip shows that every profile shares its version and on/off switch. | "Profiles" |
+| Config editor | A mod's **Settings** (from its row's `...` menu), ideally one that ships a `bettermods-config.json`: the file drop-down, a heading, a switch, a slider, a dropdown, a comma-separated list, a Reset button and a hovered description; or a value refused on Save with its reason under it. | Features (the **Edit mod configs** line); a figure would need a byte trim elsewhere |
 | Open mod page question | The first-click question: **Cancel / Always trust mods.vintagestory.at / Open**. | "Open mod page and trusted links" |
 | Export / Import profile | The Import profile plan: "Create the profile ...?" with the Download from the Mod DB list, Already installed, and Off in the new profile. Or the Export / Import buttons in the sidebar. | "Profiles" (the Export / Import bullet) |
 | Profiles from another game version | The Import profile chooser with its **From another game version** list, or the "Migrate profile" plan that follows ("Made for Vintage Story 1.23 - migrating to ..."). | "Profiles" (the Per game version bullet) |
@@ -138,8 +139,8 @@ Notes for later edits:
 - The editor strips `<script>`, `<style>` blocks, `<link>`, forms, `on*` attributes and most embeds.
   Keep styling inline, as the file does.
 - **Do not add HTML comments** - the site turns them into visible text.
-- The file is **64,790 bytes with LF** and **65,204 bytes with CRLF** line endings (most of it inline
-  styling). The hard limit is 65,535 bytes, so **745** (LF) / **331** (CRLF) bytes are left. Check BOTH
+- The file is **64,779 bytes with LF** and **65,194 bytes with CRLF** line endings (most of it inline
+  styling). The hard limit is 65,535 bytes, so **756** (LF) / **341** (CRLF) bytes are left. Check BOTH
   counts after every edit, and keep at least 300 bytes free with CRLF. Image alt texts are short
   because the captions hold the full description; keep them short. Anything new needs an equal trim elsewhere -
   measure the byte count (not characters) after every edit.
@@ -249,6 +250,15 @@ Open mod page and Fix dependencies now point at the `...` menu, the browser at *
 the card look and **Queue install**. The `02` and `11-mod-list-toolbar.png` figures were dropped,
 which paid for it; to fit the rest, the status bar bullet does not quote the line, and the in-game
 intro does not mention Close.
+
+**The config editor** (1.2.6) has one Features line: **Settings** in a mod's `...` menu edits its
+ModConfig files, checked before saving, and "describe yours" links `docs/CONFIG-EDITOR.md` on GitHub
+(`https://github.com/Seggr/BetterMods/blob/main/docs/CONFIG-EDITOR.md`). Everything else - Other
+configs, the controls, how saving works, comments, read-only server settings, and the
+`bettermods-config.json` format - is in the README's "Editing mod configs" section and in
+`docs/CONFIG-EDITOR.md` (the full author reference, next to the JSON Schema
+`docs/bettermods-config.schema.json`). To fit the line, the hero, `04` and `07` captions and the
+"Compact rows" and "Classic cards" bullets were shortened.
 
 The release notes are only a change summary, built by `.github/scripts/release-notes.sh` from the
 commit subjects since the previous tag: `feat:` commits under **New**, `fix:` under **Fixed**, other

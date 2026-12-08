@@ -69,6 +69,8 @@ straight from the mod DB - and browse, install and update mods from the mod DB -
     - [Open mod page and trusted links](#open-mod-page-and-trusted-links)
     - [Fix dependencies](#fix-dependencies)
     - [Core-mod protection](#core-mod-protection)
+  - [Editing mod configs](#editing-mod-configs)
+    - [For mod authors: describing your config](#for-mod-authors-describing-your-config)
   - [Worlds remember their profile and mods](#worlds-remember-their-profile-and-mods)
   - [Saved playstyles (Accepted feature creep)](#saved-playstyles-accepted-feature-creep)
     - [For mod authors: the `.vsplaystyle` format](#for-mod-authors-the-vsplaystyle-format)
@@ -523,6 +525,7 @@ game restart is needed, except in the version case under
 | Export profile (file + clipboard) | yes | yes |
 | Import profile | yes | no - it downloads; use the main menu |
 | Open mod page | yes | yes |
+| Edit mod configs (Settings, Other configs) | yes | yes |
 | Browse mods online | yes | yes |
 | Install from the mod browser | yes | queued for the main menu |
 | Add Shortcut | yes | yes |
@@ -541,8 +544,8 @@ followed by its badges, over a second line with the authors and the first line o
   have installed was retracted on the mod DB (the tooltip gives the DB's reason), and **For x.y.z**
   in yellow for a mod made for another game version - in place of the game's warning icon.
 - **`...`** opens the row's menu: its actions as they apply, most important first - **Update to
-  x.y.z** (**Update to x.y.z (1.22.6)**), **Fix dependencies** (marked **!**), **Settings** (the
-  mod's config files), **Open mod page** and **Add Shortcut** (BetterMods' own row only). An entry that cannot be used
+  x.y.z** (**Update to x.y.z (1.22.6)**), **Fix dependencies** (marked **!**), **Settings** ([edit its
+  config](#editing-mod-configs)), **Open mod page** and **Add Shortcut** (BetterMods' own row only). An entry that cannot be used
   right now is greyed out. A row with no actions has no `...`.
 - **The version** is a drop-down (with an arrow) when there is another version to pick - see
   [Several versions of one mod](#several-versions-of-one-mod) - and plain grey text otherwise.
@@ -767,6 +770,91 @@ fixed here)", or a core mod switched off in this profile - and left to you.
 Switching off a core mod (`game`, `survival`, `creative` and the like) asks for confirmation first,
 with the game's own warning - on the Mods screen and in the in-game dialog alike. Switching one back
 on never asks.
+
+## Editing mod configs
+
+Most mods keep their settings in a JSON file in `%APPDATA%\VintagestoryData\ModConfig\`. BetterMods
+lets you edit those files from the game, on the main menu and in game alike.
+
+- **Settings** in a mod's **`...`** menu (a button on a [classic card](#mod-rows)) opens that mod's
+  files. It is there only when the mod has a config file - most mods write theirs the first time a
+  world loads them.
+- **Other configs**, on the "Installed mods" line, opens the files no installed mod claims. It is
+  there only when there are any.
+- Which files are a mod's: the ones the mod names itself (see
+  [For mod authors](#for-mod-authors-describing-your-config) below), else the ones whose name
+  matches its mod id (`mymod.json`, `mymod-client.json`, `mymodconfig.json`, ...). Every `.json`
+  directly in `ModConfig` is offered except BetterMods' own `bettermods.json`; files over 8 MB are
+  not opened.
+
+**The editor** shows the mod's name, the file (a drop-down when the mod has several), and one row per
+value: the name on the left, a control on the right.
+
+| Value in the file | Control |
+|---|---|
+| `true` / `false` | switch |
+| a number | number field - or a slider, when the mod gives a range |
+| text | text field |
+| a list of plain values (all text, all numbers or all true/false) | comma-separated field: `a, b, c` |
+| any other list, an object, `null` | the JSON text itself |
+
+Nested objects get their own headed sections. Hover a value's name for its description and default,
+when the mod gives them; **Reset** puts a value back to that default. A mod that does not describe its
+config still gets every value, with the note "This mod does not describe these settings; every value
+is shown as found in the file."
+
+**Saving.** **Save** writes the file on show (edits to the other files are kept until you save them
+too); **Cancel** closes without saving.
+
+- **Nothing invalid is written.** Every changed value is checked first: a fraction where the file has
+  a whole number (numbers always take a dot as the decimal point, whatever your language), a number outside
+  the mod's range, JSON that does not parse - any one of them, and nothing is saved; the reason shows
+  under the value.
+- **Types stay as they are.** A whole number stays a whole number, text stays text, a list stays a
+  list - so the mod can still read its file.
+- **Only your changes are written,** into the file as it is on disk at that moment, so a change the
+  mod made since you opened the editor survives. Keys the editor does not show and the key order are
+  kept; the file is written indented, the way the game writes configs.
+- **Comments.** The game's JSON reader cannot keep a comment that sits between settings. If saving
+  would remove any, the editor asks first ("Remove comments?").
+- **Safe write.** The new file is written next to the old one and swapped in, so the file is never
+  half-written; a failed save leaves it as it was. No backup copy is kept.
+- **When it takes effect:** "Saved. Changes take effect the next time a world loads." - unless the
+  mod says it re-reads the file while running, then just "Saved."
+- A file that is not valid JSON, or not a JSON object, cannot be edited: the editor says why and
+  offers no Save.
+- **In game on a multiplayer server,** settings the mod marks as server-side are shown but not
+  editable ("Server setting: edit it on the server") - the server reads its own copy.
+
+### For mod authors: describing your config
+
+The editor works with any config, but a `bettermods-config.json` in your mod (at its root, next to
+`modinfo.json`, or at `assets/<modid>/config/`) gives your settings titles, help text, ranges,
+sliders, dropdowns, headings, defaults and hidden values, and claims your file whatever it is called.
+You need no reference to BetterMods, and the game ignores the file.
+
+```json
+{
+  "format": 1,
+  "configs": [
+    {
+      "file": "mymod.json",
+      "settings": [
+        { "heading": "General" },
+        { "path": "Radius", "title": "Search radius", "min": 1, "max": 32, "step": 1, "default": 8 },
+        { "path": "Mode", "options": ["Off", "Sparse", "Dense"] },
+        { "path": "Loot.Copper", "description": "Chance per block, 0 to 1." }
+      ]
+    }
+  ]
+}
+```
+
+Values you leave out are still shown, under **Other**. Problems in the file are skipped and logged
+to `client-main.log` (`[BetterMods] Config editor: ...`). The full format - paths, options,
+controls, `side` and `applies`, and how files are matched - is in
+[docs/CONFIG-EDITOR.md](docs/CONFIG-EDITOR.md), with a JSON Schema in
+[docs/bettermods-config.schema.json](docs/bettermods-config.schema.json).
 
 ## Worlds remember their profile and mods
 

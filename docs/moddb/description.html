@@ -6,7 +6,7 @@
 <div style="flex: 1 1 180px; padding: 10px 14px; border: 1px solid #d7cfbf; border-radius: 10px; background: #faf7f0;"><strong>In game: Mod Profiles</strong><br /><span style="font-size: 0.9em; color: #7a6f5f;">bind a key in Settings &gt; Controls</span></div>
 </div>
 <div style="margin: 16px 0; padding: 8px; border: 1px solid #d7cfbf; border-radius: 10px; text-align: center;"><img style="max-width: 100%; border-radius: 6px;" src="https://raw.githubusercontent.com/Seggr/BetterMods/main/docs/moddb/screenshots/01-mods-screen.png" alt="Mods screen" />
-<div style="font-size: 0.85em; color: #7a6f5f;">Main-menu Mods screen: the Profiles sidebar, filter chips, compact mod rows with update badges and version drop-downs, the update status with Update all, and the status bar</div>
+<div style="font-size: 0.85em; color: #7a6f5f;">Main-menu Mods screen: Profiles sidebar, filter chips, compact mod rows with update badges and version drop-downs</div>
 </div>
 <h2 style="margin: 28px 0 10px 0; padding-bottom: 4px; border-bottom: 1px solid #e4dccb; color: #3a342c;">Lets be clear: this is a filthy Hack of a mod</h2>
 <p style="line-height: 1.6; margin: 8px 0;">This mod introduces features I believe should be stock in the game, and I hope the developers look at this and say "oh yes, he is correct; this is how it should be" and then implement everything it does. They don't even need to say thank you, I'll know ;3</p>
@@ -35,6 +35,7 @@
 <li style="margin: 6px 0;"><strong>Browse mods online</strong> - search the mod DB, read descriptions and install mods from inside the game.</li>
 <li style="margin: 6px 0;"><strong>Update checking</strong> against mods.vintagestory.at, with <strong>Update all</strong> and a <strong>(Retracted)</strong> note.</li>
 <li style="margin: 6px 0;"><strong>Fix dependencies</strong> - switches on, or downloads, what a mod needs.</li>
+<li style="margin: 6px 0;"><strong>Edit mod configs</strong> - <strong>Settings</strong> in a mod's <strong>...</strong> menu edits its ModConfig files, checked before saving. Mod authors: <a href="https://github.com/Seggr/BetterMods/blob/main/docs/CONFIG-EDITOR.md">describe yours</a>.</li>
 <li style="margin: 6px 0;"><strong>Singleplayer worlds remember their mods</strong> and offer the matching profile.</li>
 <li style="margin: 6px 0;"><strong>In-game dialog</strong> - the same tools without leaving the world.</li>
 <li style="margin: 6px 0;"><strong>Saved playstyles</strong> on Create New World.</li>
@@ -50,7 +51,7 @@
 </ol>
 </div>
 <div style="margin: 14px 0; padding: 8px; border: 1px solid #d7cfbf; border-radius: 10px; text-align: center;"><img style="max-width: 100%; border-radius: 6px;" src="https://raw.githubusercontent.com/Seggr/BetterMods/main/docs/moddb/screenshots/07-add-shortcut.png" alt="Add Shortcut button" />
-<div style="font-size: 0.85em; color: #7a6f5f;">BetterMods' own card in the classic layout, the Add Shortcut button greyed out once the shortcut exists</div>
+<div style="font-size: 0.85em; color: #7a6f5f;">Classic card: Add Shortcut, greyed out once the shortcut exists</div>
 </div>
 <ul style="line-height: 1.6; padding-left: 22px; margin: 8px 0;">
 <li style="margin: 6px 0;"><strong>Nothing to copy by hand:</strong> BetterMods writes the hook to <code style="background: #efe8da; padding: 1px 5px; border-radius: 4px; overflow-wrap: anywhere;">ModConfig\BetterMods\BetterModsHook.dll</code> and keeps it matching the installed version, even after updates.</li>
@@ -190,8 +191,8 @@ fi</pre></li>
 <div style="font-size: 0.85em; color: #7a6f5f;">Mod tooltip: name, mod id, version and side on one line; authors; description; then dependencies, an update for an older game version and the retraction reason</div>
 </div>
 <ul>
-<li style="margin: 6px 0;"><strong>Compact rows:</strong> icon, name with badges (type, Core, <strong>Update x.y.z</strong>, <strong>Retracted</strong>), authors and description, a <strong>...</strong> menu with the actions (Update to x.y.z, Fix dependencies, Settings, Open mod page, Add Shortcut), the version and the switch. Hover for details, a retraction's reason included.</li>
-<li style="margin: 6px 0;"><strong>Classic cards</strong> (small windows): the actions are buttons along the bottom, a <strong>yellow triangle</strong> by the version means an update, and <strong>(Retracted)</strong> a retracted release.</li>
+<li style="margin: 6px 0;"><strong>Compact rows:</strong> name with badges (type, Core, Update, Retracted), authors and description, a <strong>...</strong> menu with the actions (Update to x.y.z, Fix dependencies, Settings, Open mod page, Add Shortcut), the version and the switch. Hover for details, a retraction's reason included.</li>
+<li style="margin: 6px 0;"><strong>Classic cards</strong> (small windows) show the actions as buttons, a yellow triangle for an update.</li>
 <li style="margin: 6px 0;"><strong>Core-mod protection:</strong> switching off <code style="background: #efe8da; padding: 1px 5px; border-radius: 4px;">game</code>, <code style="background: #efe8da; padding: 1px 5px; border-radius: 4px;">survival</code>, <code style="background: #efe8da; padding: 1px 5px; border-radius: 4px;">creative</code> or another core mod asks first, with the game's own warning.</li>
 </ul>
 <div style="margin: 4px 0 14px; padding: 8px; border: 1px solid #d7cfbf; border-radius: 10px; text-align: center;"><img style="max-width: 100%; border-radius: 6px;" src="https://raw.githubusercontent.com/Seggr/BetterMods/main/docs/moddb/screenshots/03-version-dropdown.png" alt="Version drop-down" />
@@ -221,7 +222,7 @@ fi</pre></li>
 <div class="spoiler-toggle" style="padding: 12px 16px; background: linear-gradient(180deg,#e7dece 0%,#ddd2be 100%); font-weight: bold; cursor: pointer;">Update checking and installing</div>
 <div class="spoiler-text" style="padding: 14px 18px; line-height: 1.6; border-top: 1px solid #ddd3c2;">
 <div style="margin: 4px 0 14px; padding: 8px; border: 1px solid #d7cfbf; border-radius: 10px; text-align: center;"><img style="max-width: 100%; border-radius: 6px;" src="https://raw.githubusercontent.com/Seggr/BetterMods/main/docs/moddb/screenshots/04-update-and-retracted.png" alt="Update markers and buttons" />
-<div style="font-size: 0.85em; color: #7a6f5f;">Classic cards with yellow update markers and Update to buttons: updates for an older game version show (1.22), an exact-version update does not, and a retracted release shows (Retracted)</div>
+<div style="font-size: 0.85em; color: #7a6f5f;">Classic cards: update markers and Update to buttons; (1.22) marks a release for an older game version, (Retracted) a retracted one</div>
 </div>
 <ul>
 <li style="margin: 6px 0;"><strong>When:</strong> once per session in the background, the first time you open the Mods screen or the in-game dialog; again on <strong>Reload Mods</strong> or the status button. Never on a timer.</li>
