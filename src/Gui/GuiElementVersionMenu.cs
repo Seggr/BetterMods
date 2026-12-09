@@ -1151,6 +1151,9 @@ namespace BetterMods.Gui
             Func<int, VersionMenuPick> handler = onPicked;
             if (handler == null)
             {
+                // Should not happen (focus loss clears the handler); without this line it would look
+                // like a click that did nothing.
+                BetterModsModSystem.Logger?.Warning("[BetterMods] A popup entry ('" + (index < Names.Length ? Names[index] : "?") + "') was picked but the popup had no action for it; closed it.");
                 CloseMenu();
                 return;
             }
