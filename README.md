@@ -74,6 +74,7 @@ straight from the mod DB - and browse, install and update mods from the mod DB -
   - [Editing mod configs](#editing-mod-configs)
     - [For mod authors: describing your config](#for-mod-authors-describing-your-config)
   - [Worlds remember their profile and mods](#worlds-remember-their-profile-and-mods)
+    - [Missing mods when you start a world](#missing-mods-when-you-start-a-world)
   - [Saved playstyles (Accepted feature creep)](#saved-playstyles-accepted-feature-creep)
     - [For mod authors: the `.vsplaystyle` format](#for-mod-authors-the-vsplaystyle-format)
   - [Multiplayer](#multiplayer)
@@ -534,6 +535,7 @@ game restart is needed, except in the version case under
 | 1-click install from the mod DB website | queued; **Install selected** | queued for the main menu (chat notice) |
 | Add Shortcut | yes | yes |
 | Prompt when starting a world with the wrong profile | yes | - |
+| Offer to download a world's missing mods when it starts | yes | - |
 
 ### Mod rows
 
@@ -943,7 +945,8 @@ controls, `side` and `applies`, and how files are matched - is in
 the active profile and, once it has loaded, records which mods it actually loaded with. On a
 multiplayer server none of this happens: no binding, no recorded mod list, no chat notice.
 
-**When you start a world**, BetterMods shows one prompt before it loads - but only if:
+**When you start a world**, BetterMods shows one prompt before it loads - after the
+[offer to restore missing mods](#missing-mods-when-you-start-a-world), if that came first - but only if:
 
 - mods this world loaded with last time are **not enabled** in the active profile (listed by name);
 - **another profile matches this world exactly** - it enables exactly the mods the world last loaded
@@ -972,13 +975,34 @@ would leave some of them off.
 ![Singleplayer world list: hovering a world shows, at the bottom of its tooltip, the BetterMods profile it is bound to and the mods it last loaded with](docs/moddb/screenshots/06-world-list-tooltip.png)
 
 **Copied worlds.** A small record of the bound profile and mod list is also stored inside the save
-file, so it travels with a world you copy to another computer. BetterMods never writes that record
-into a save that is read-only, about to be upgraded by the game, or being repaired.
+file, so it travels with a world you copy to another computer - which is also how its missing mods
+can be offered there. BetterMods never writes that record into a save that is read-only, about to be
+upgraded by the game, or being repaired.
 
 **Without the startup hook**, the first singleplayer world of the session starts before BetterMods
 is running, so no prompt can appear. Once that world has loaded, BetterMods posts a `[BetterMods]`
 chat line if something did not match and suggests restarting the world from the main menu to be
 offered the switch.
+
+### Missing mods when you start a world
+
+If a world last loaded with a mod version that is **no longer installed** - you purged it, deleted
+the file, or copied the world from another computer - BetterMods asks before the world starts, and
+lists each such mod with its name and version. A mod is not listed when a **newer version** of it is
+installed (that one is used instead), nor for the game's own mods or BetterMods itself.
+
+| Button | What it does |
+|---|---|
+| **Download and play** | Downloads exactly those versions from the mod DB, switches them on in the world's profile (the one it is bound to, else the active one), fixes their dependencies, then starts the world. A progress window shows what is happening. |
+| **Play anyway** | Starts the world without them, as the game would. |
+| **Cancel** (or Esc) | Back to the world list. |
+
+If anything cannot be restored - you are offline, the release was retracted or is not on the mod DB,
+a download failed - the world is **not** started: a red notification (click it for the log) and a
+window saying what is missing offer **Play anyway** or **Cancel**. A restored mod needs no restart,
+unless this session already loaded another version of it; then BetterMods says so before you play.
+The profile check above runs after this, on the mods as they are then; a mod you chose to play
+without is not asked about again.
 
 ## Saved playstyles (Accepted feature creep)
 
@@ -1095,7 +1119,7 @@ and its download server (`moddbcdn.vintagestory.at`) - and, only for pictures in
 | You first open a mod's version drop-down (mods found on the mod DB only) | One request for that mod's list of releases (cached for the session). |
 | You open **Browse mods online** | The mod DB's list of mods (once per session, again on **Refresh**). With **Compatible only**, the DB's list of game versions and the list narrowed to yours. |
 | The browser shows a mod, or you open one | Its logo (from the mod DB's download server); for an opened mod, its details and description, and the pictures in it. Pictures load only from the mod DB and from GitHub (`*.githubusercontent.com`, and `github.com` attachment links; no `.svg` from GitHub). A picture anywhere else is shown as a link instead. |
-| You click **Update**, **Update all**, **Fix dependencies**, a not-installed version in the drop-down, **Install** in the browser, or **Import profile** | Downloads of the releases you chose. If Import profile cannot install a mod at its exact version, one lookup per such mod for its newest release. |
+| You click **Update**, **Update all**, **Fix dependencies**, a not-installed version in the drop-down, **Install** in the browser, **Import profile**, or **Download and play** when a world misses mods | Downloads of the releases you chose. If Import profile cannot install a mod at its exact version, one lookup per such mod for its newest release. |
 | You open the install queue, or click its **Install selected** | For a mod queued by a 1-click link, one lookup of its name and logo. On Install selected, one lookup of the queued mods' releases, then their downloads and those of their missing dependencies. |
 
 Nothing else: no telemetry, no other sites. Opening a mod page or a link hands the address to your

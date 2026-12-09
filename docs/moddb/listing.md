@@ -140,8 +140,8 @@ Notes for later edits:
 - The editor strips `<script>`, `<style>` blocks, `<link>`, forms, `on*` attributes and most embeds.
   Keep styling inline, as the file does.
 - **Do not add HTML comments** - the site turns them into visible text.
-- The file is **64,789 bytes with LF** and **65,204 bytes with CRLF** line endings (most of it inline
-  styling). The hard limit is 65,535 bytes, so **746** (LF) / **331** (CRLF) bytes are left. Check BOTH
+- The file is **64,815 bytes with LF** and **65,230 bytes with CRLF** line endings (most of it inline
+  styling). The hard limit is 65,535 bytes, so **720** (LF) / **305** (CRLF) bytes are left. Check BOTH
   counts after every edit, and keep at least 300 bytes free with CRLF. Image alt texts are short
   because the captions hold the full description; keep them short. Anything new needs an equal trim elsewhere -
   measure the byte count (not characters) after every edit.
@@ -206,6 +206,12 @@ version it is for. **None of this has been confirmed in the game yet:**
   reload afterwards with no result window, the corner note for "nothing to purge", and the red
   notification for a copy that could not be removed, opening the purge's log (Copy error, Open log
   file, Close);
+- restoring a world's missing mods: start a world whose recorded version was purged (the offer lists
+  it; not when a newer version is installed), **Download and play** (progress window, switched on in
+  the world's profile, dependencies fixed, the world starts - with the profile prompt after it when the
+  world is bound elsewhere), **Play anyway** (no second question about the same mod), Cancel, offline or
+  a release not on the DB (red notification opening the log, Play anyway / Cancel, no start), and a
+  version whose other version this session loaded (the restart note);
 - early load of other mods on a hooked start: a folder and a zip mod that opt in (the zip unpacked into
   the game's own cache folder, then loaded again by the game at world load without
   `ModError.ChangedVersion`), a chain of two that depend on each other, the skip reasons in
@@ -261,6 +267,12 @@ the rest (only mods in the `Mods` folder count - other copies are ignored, what 
 duplicate copies, never the last version, in-use files, permanent delete off Windows, the exclusions,
 the corner notifications and the log window a problem opens). It needed no trim: the Installing
 bullet got shorter.
+
+**Restoring a world's missing mods** (the world-start offer to download what a world last loaded
+with and is no longer installed) has one clause on the "Singleplayer worlds remember their mods"
+Features line ("re-download missing ones", 26 bytes, no trim needed). The README's "Missing mods when
+you start a world" section has the rest (what is not offered, the three buttons, which profile the
+mods are switched on in, failures, the restart case, the order with the profile prompt).
 
 **Early load for other mods** (`docs/EARLY-LOAD.md`) has one bullet in "Load at startup": mods can
 opt in to start with BetterMods, `AllowEarlyLoad` (plain text, not code, to save bytes) turns it

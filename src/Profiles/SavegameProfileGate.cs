@@ -78,6 +78,19 @@ namespace BetterMods.Profiles
 
             /// <summary>Whether the start that produced this decision was a corrupt-save repair.</summary>
             public bool RepairMode;
+
+            /// <summary>
+            /// The restore offer (<see cref="Updates.WorldModRestore"/>) has been dealt with for this start:
+            /// the second pass skips it and runs the profile check on the mods as they are now, instead of
+            /// going straight to <see cref="Proceed"/>.
+            /// </summary>
+            public bool RestoreAnswered;
+
+            /// <summary>
+            /// With <see cref="RestoreAnswered"/>: the <c>modid@version</c> keys the player chose to play
+            /// without, left out of the profile prompt's "not enabled" list so it does not ask again. May be null.
+            /// </summary>
+            public List<string> PlayWithout;
         }
 
         /// <summary>What the menu-side check concluded about one world start.</summary>
@@ -150,10 +163,19 @@ namespace BetterMods.Profiles
             {
                 if (serverargs == null) return true;
 
+                bool restoreAnswered = false;
+                List<string> playWithout = null;
                 if (decision != null && ReferenceEquals(decision.Args, serverargs))
                 {
-                    Proceed(decision.ApplyProfileId, decision.Info, decision.SaveFilePath, serverargs, decision.RepairMode);
-                    return true;
+                    if (!decision.RestoreAnswered)
+                    {
+                        Proceed(decision.ApplyProfileId, decision.Info, decision.SaveFilePath, serverargs, decision.RepairMode);
+                        return true;
+                    }
+
+                    // Back from the restore offer: on to the profile check, with the mods as they are now.
+                    restoreAnswered = true;
+                    playWithout = decision.PlayWithout;
                 }
 
                 // Anything the game enabled or disabled behind our back belongs to the active profile
@@ -199,7 +221,21 @@ namespace BetterMods.Profiles
                     return true;
                 }
 
-                GateDecision gate = Evaluate(screenManager, info, path, active);
+                // FIRST for a world that is about to start: mods it last loaded with that are no longer
+                // installed (and not superseded by a newer copy) are offered back from the mod DB. The
+                // profile check below runs once that is answered, on the mods as they are then - so the
+                // player is never asked about the same missing mod twice, and a restored mod counts.
+                if (!restoreAnswered)
+                {
+                    GuiScreen current = CurrentScreenRef != null ? CurrentScreenRef(screenManager) : null;
+                    if (Updates.WorldModRestore.TryOffer(screenManager, info, path, active, current,
+                            without => ResumeAfterRestore(screenManager, serverargs, without)))
+                    {
+                        return false;
+                    }
+                }
+
+                GateDecision gate = Evaluate(screenManager, info, path, active, playWithout);
                 if (gate == null)
                 {
                     Proceed(null, info, path, serverargs, repairMode);
@@ -255,7 +291,8 @@ namespace BetterMods.Profiles
         /// stale binding: the observed mod list is the stronger signal and it says this is right.
         /// </para>
         /// </summary>
-        private static GateDecision Evaluate(ScreenManager screenManager, SavegameFileInfo info, string path, ModProfile active)
+        private static GateDecision Evaluate(
+            ScreenManager screenManager, SavegameFileInfo info, string path, ModProfile active, List<string> playWithout = null)
         {
             string boundId = ProfileStore.GetBoundProfileId(info.SavegameId, path) ?? ValidatedMirror(info);
 
@@ -318,6 +355,9 @@ namespace BetterMods.Profiles
             if (worldList != null)
             {
                 comparison = WorldModList.Compare(worldList, activeEnabled);
+
+                // Already answered on the restore offer ("Play anyway", or what could not be restored).
+                WorldRestoreRules.RemoveKeys(comparison.Missing, playWithout);
 
                 if (comparison.IsExactMatch && appliedOther == null) return null;
 
@@ -457,6 +497,38 @@ namespace BetterMods.Profiles
             {
                 pending = null;
                 BetterModsModSystem.Logger?.Error("[BetterMods] Could not act on the profile prompt; returning to the world list.");
+                BetterModsModSystem.Logger?.Error(e);
+
+                try
+                {
+                    screenManager.LoadAndCacheScreen(typeof(GuiScreenSingleplayer));
+                }
+                catch (Exception)
+                {
+                    // The menu is already in a bad way; do not make it worse.
+                }
+            }
+        }
+
+        /// <summary>
+        /// Re-enters the start after the restore offer (<see cref="Updates.WorldModRestore"/>): the original
+        /// <c>ConnectToSingleplayer</c> with the original <paramref name="serverargs"/>, marked so the prefix
+        /// skips the offer and goes on to the profile check. <paramref name="playWithout"/> are the keys the
+        /// player chose to play without (null for none). Vanilla itself starts worlds from a main-thread task
+        /// (<c>ScreenManager.openWorldFromArgs</c>, queued by <c>EnqueueMainThreadTask</c>), so this is safe
+        /// from a button handler and from a queued task alike. Never throws: a failure goes back to the world list.
+        /// </summary>
+        internal static void ResumeAfterRestore(ScreenManager screenManager, StartServerArgs serverargs, List<string> playWithout)
+        {
+            try
+            {
+                pending = new PendingDecision { Args = serverargs, RestoreAnswered = true, PlayWithout = playWithout };
+                screenManager.ConnectToSingleplayer(serverargs);
+            }
+            catch (Exception e)
+            {
+                pending = null;
+                BetterModsModSystem.Logger?.Error("[BetterMods] Could not start the world after the restore offer; returning to the world list.");
                 BetterModsModSystem.Logger?.Error(e);
 
                 try
