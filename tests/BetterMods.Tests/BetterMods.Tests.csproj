@@ -20,6 +20,7 @@
     <Compile Include="..\..\src\Profiles\ProfileGameVersionRules.cs" Link="Profiles\ProfileGameVersionRules.cs" />
     <Compile Include="..\..\src\Profiles\ProfileImportRules.cs" Link="Profiles\ProfileImportRules.cs" />
     <Compile Include="..\..\src\Profiles\SavegameBinding.cs" Link="Profiles\SavegameBinding.cs" />
+    <Compile Include="..\..\src\Profiles\SelfPurgeRules.cs" Link="Profiles\SelfPurgeRules.cs" />
     <Compile Include="..\..\src\Profiles\ProfileShareFormat.cs" Link="Profiles\ProfileShareFormat.cs" />
     <Compile Include="..\..\src\Profiles\ResidentVersionTable.cs" Link="Profiles\ResidentVersionTable.cs" />
     <Compile Include="..\..\src\Profiles\SharedModRule.cs" Link="Profiles\SharedModRule.cs" />

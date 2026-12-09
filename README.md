@@ -854,8 +854,15 @@ the purge's log: every step, with the errors and warnings marked in red, each fa
 path and reason. **Copy error** puts the errors and the lines before them on the clipboard as plain
 text (for a bug report), **Open log file** opens the game's `client-main.log`, and **Close** goes back.
 
-Not offered for core mods, the game's bundled mods, BetterMods itself
-(it manages its own versions) or a mod that [loaded early](#other-mods-can-load-early-too) this session.
+**BetterMods itself:** old copies can be purged; the running copy is always kept. Besides the versions
+in use as above, two copies of BetterMods always stay: the one this session is running from (*1.2.7 -
+running now* in the question) and the one the next start will load. BetterMods never uninstalls
+itself: if a purge would leave no copy of it in the `Mods` folder, it refuses with an error instead.
+Its old versions' "switched off" entries go from the game's settings and every profile, as for any
+other mod.
+
+Not offered for core mods, the game's bundled mods or a mod that
+[loaded early](#other-mods-can-load-early-too) this session.
 
 ### Core-mod protection
 

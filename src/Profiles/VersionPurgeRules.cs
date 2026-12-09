@@ -251,18 +251,23 @@ namespace BetterMods.Profiles
 
         /// <summary>
         /// Why a mod gets no "Purge unused versions" at all, or null when it does: core mods, the mods
-        /// bundled with the game, BetterMods itself (it manages its own versions) and a mod whose early
-        /// load ran in this process. A copy in the game install does not exclude the mod: it is just not
-        /// a Mods-folder copy (<see cref="PurgeCopy.InModsFolder"/>), and the game's own mods
-        /// (<c>game</c>, <c>survival</c>, <c>creative</c>) are the bundled ids.
+        /// bundled with the game and a mod whose early load ran in this process. A copy in the game install
+        /// does not exclude the mod: it is just not a Mods-folder copy (<see cref="PurgeCopy.InModsFolder"/>),
+        /// and the game's own mods (<c>game</c>, <c>survival</c>, <c>creative</c>) are the bundled ids.
+        /// <para>
+        /// BetterMods itself is NOT excluded (user decision 2026-12-09): its old copies may go, but the copy
+        /// it is running from, the copy the next start loads and every used version stay, and it never
+        /// uninstalls itself (<see cref="SelfPurgeRules"/>). The early-load exclusion never applies to it -
+        /// the startup hook loads BetterMods directly, never through the early load of other mods
+        /// (<c>EarlyLoadRules</c> refuses its own id), so <paramref name="earlyLoaded"/> is ignored for it.
+        /// </para>
         /// </summary>
         public static string Exclusion(string modId, bool coreMod, bool earlyLoaded)
         {
             if (string.IsNullOrWhiteSpace(modId)) return "it has no mod id";
             if (coreMod) return "it is a core mod";
             if (ModUpdateRules.IsBundledModId(modId)) return "it comes with the game";
-            if (SharedModRule.IsShared(modId)) return "BetterMods manages its own versions";
-            if (earlyLoaded) return "it was loaded early this session";
+            if (earlyLoaded && !SharedModRule.IsShared(modId)) return "it was loaded early this session";
             return null;
         }
 
@@ -275,9 +280,13 @@ namespace BetterMods.Profiles
         /// <item>An unused version goes entirely.</item>
         /// <item>No "last copy" rule: with nothing used, every Mods-folder copy goes
         /// (<see cref="PurgePlan.RemovesEveryCopy"/>).</item>
+        /// <item>A copy whose path is one of <paramref name="keepPaths"/> always stays, used or not, and is
+        /// its version's keeper instead of the primary (two such copies of one version both stay). Paths
+        /// are compared made absolute, case-insensitively - a pin that matches too much only keeps more.
+        /// BetterMods' own running and next-start copies (<see cref="SelfPurgeRules"/>).</item>
         /// </list>
         /// </summary>
-        public static PurgePlan Plan(IReadOnlyList<PurgeCopy> copies, ISet<string> used)
+        public static PurgePlan Plan(IReadOnlyList<PurgeCopy> copies, ISet<string> used, IEnumerable<string> keepPaths = null)
         {
             PurgePlan plan = new PurgePlan();
             if (copies == null || copies.Count == 0) return plan;
@@ -298,9 +307,36 @@ namespace BetterMods.Profiles
                 list.Add(copy);
             }
 
+            HashSet<string> pinned = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (string path in keepPaths ?? Enumerable.Empty<string>())
+            {
+                string full = FullPathOrNull(path);
+                if (full != null) pinned.Add(full);
+            }
+
+            bool IsPinned(PurgeCopy copy)
+            {
+                if (pinned.Count == 0) return false;
+                string full = FullPathOrNull(copy.Path);
+                return full != null && pinned.Contains(full);
+            }
+
             foreach (string key in order)
             {
                 List<PurgeCopy> list = byKey[key];
+                List<PurgeCopy> pins = list.Where(IsPinned).ToList();
+
+                if (pins.Count > 0)
+                {
+                    foreach (PurgeCopy copy in list)
+                    {
+                        if (pins.Contains(copy)) plan.Kept.Add(copy);
+                        else plan.Purge.Add(copy);
+                    }
+
+                    continue;
+                }
+
                 PurgeCopy keeper = list.FirstOrDefault(c => c.Primary) ?? list[0];
 
                 bool isUsed = used != null && used.Contains(key);
@@ -757,7 +793,7 @@ namespace BetterMods.Profiles
             return string.IsNullOrEmpty(version) ? "--" : version;
         }
 
-        private static string FullPathOrNull(string path)
+        internal static string FullPathOrNull(string path)
         {
             try
             {

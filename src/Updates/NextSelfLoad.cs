@@ -69,7 +69,20 @@ namespace BetterMods.Updates
         /// </summary>
         public static bool TryRead(out string version, out string problem, bool forServer = false)
         {
+            return TryReadCopy(out version, out string _, out problem, forServer);
+        }
+
+        /// <summary>
+        /// <see cref="TryRead"/>, plus <paramref name="path"/>: the file or folder (its full path, as listed
+        /// by <c>DirectoryInfo.GetFileSystemInfos</c>) the next start loads, or null when no copy would load.
+        /// Of two copies of the newest version, the first by file name - the order the game sorts them in,
+        /// kept by the stable sort below (the startup hook stands down on such a tie; the game keeps that one).
+        /// Purging BetterMods itself keeps this copy (<see cref="SelfPurgeRules"/>). Never throws.
+        /// </summary>
+        public static bool TryReadCopy(out string version, out string path, out string problem, bool forServer = false)
+        {
             version = null;
+            path = null;
             problem = null;
 
             try
@@ -85,16 +98,23 @@ namespace BetterMods.Updates
 
                 // The same copies are compared as in the game. ModInfo's order throws on a version it
                 // cannot split; that is unknown, not a guess.
-                ModInfo next = copies.Select(copy => copy.Value)
-                    .Where(info => forServer || !SharedModRule.IsDisabled(live, KeyOf(info)))
-                    .OrderBy(info => info)
+                KeyValuePair<string, ModInfo> next = copies
+                    .Where(copy => forServer || !SharedModRule.IsDisabled(live, KeyOf(copy.Value)))
+                    .OrderBy(copy => copy.Value)
                     .FirstOrDefault();
 
-                if (next != null && !SharedModRule.IsDisabled(live, KeyOf(next)) && WouldLoad(next)) version = next.Version;
+                if (next.Value != null && !SharedModRule.IsDisabled(live, KeyOf(next.Value)) && WouldLoad(next.Value))
+                {
+                    version = next.Value.Version;
+                    path = next.Key;
+                }
+
                 return true;
             }
             catch (Exception e)
             {
+                version = null;
+                path = null;
                 problem = "the installed copies cannot be read (" + e.Message + ")";
                 return false;
             }

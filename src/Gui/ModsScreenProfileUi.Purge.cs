@@ -86,7 +86,7 @@ namespace BetterMods.Gui
                     return;
                 }
 
-                if (!PurgePlanFor(modId, cardGroup, out PurgePlan plan, out int ignored, out string keptReasons, out string problem, out bool problemIsError))
+                if (!PurgePlanFor(modId, cardGroup, log, out PurgePlan plan, out int ignored, out string keptReasons, out string problem, out bool problemIsError))
                 {
                     if (problemIsError)
                     {
@@ -220,9 +220,15 @@ namespace BetterMods.Gui
         /// needs cannot be read - never purge on a guess. <paramref name="problemIsError"/> tells a real
         /// problem (unreadable settings, unlisted copies, a failed exclusion check) from an ordinary refusal
         /// (an excluded mod).
+        /// <para>
+        /// BetterMods itself (<see cref="SharedModRule.IsShared"/>) also keeps the copy it is running from and
+        /// the copy the next start loads, and a plan that would keep none of its copies is refused as an error
+        /// (<see cref="SelfPurgeRules"/>, <see cref="SelfCopiesNow"/>).
+        /// </para>
         /// </summary>
         private static bool PurgePlanFor(
-            string modId, ModVersionGroup cardGroup, out PurgePlan plan, out int ignored, out string keptReasons, out string problem, out bool problemIsError)
+            string modId, ModVersionGroup cardGroup, OperationLog log,
+            out PurgePlan plan, out int ignored, out string keptReasons, out string problem, out bool problemIsError)
         {
             plan = null;
             ignored = 0;
@@ -286,20 +292,90 @@ namespace BetterMods.Gui
             });
 
             Dictionary<string, List<string>> reasons = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
+            bool self = SharedModRule.IsShared(group.ModId);
 
+            SelfCopies selfCopies = null;
+            if (self)
+            {
+                // Never purge BetterMods on a guess: both copies it must keep have to be known first.
+                selfCopies = SelfCopiesNow(out string nextProblem);
+                log?.Info("[BetterMods] Purge: '" + group.ModId + "' is BetterMods itself - running " + (selfCopies.RunningVersion ?? "(version unknown)")
+                          + " from '" + (selfCopies.RunningDirectory ?? "(unknown)") + "'; the next start loads "
+                          + (!selfCopies.NextKnown ? "(unknown: " + nextProblem + ")"
+                              : selfCopies.NextVersion == null ? "nothing (switched off)"
+                              : selfCopies.NextVersion + " from '" + selfCopies.NextPath + "'") + ".");
+
+                string missing = SelfPurgeRules.MissingSignal(selfCopies);
+                if (missing != null)
+                {
+                    problem = "Not purging " + PurgeDisplayName(group) + ": " + missing;
+                    problemIsError = true;
+                    return false;
+                }
+            }
+
+            // BetterMods' running copy is SelfPurgeRules' business ("running now"), not "loaded this session".
             HashSet<string> used = VersionPurgeRules.UsedKeys(
                 group.ModId,
                 copies,
                 references,
-                LoadedModVersions.ResidentVersion(group.ModId),
+                self ? null : LoadedModVersions.ResidentVersion(group.ModId),
                 group.SelectedKey,
                 reasons,
                 shownOn: group.Enabled);
 
             ignored = copies.Count(c => !c.InModsFolder);
-            plan = VersionPurgeRules.Plan(copies, used);
+            plan = self
+                ? SelfPurgeRules.Plan(group.ModId, copies, used, selfCopies, reasons)
+                : VersionPurgeRules.Plan(copies, used);
+
+            if (self)
+            {
+                string refusal = SelfPurgeRules.Refusal(plan);
+                if (refusal != null)
+                {
+                    problem = "Not purging " + PurgeDisplayName(group) + ": " + refusal;
+                    problemIsError = true;
+                    plan = null;
+                    return false;
+                }
+            }
+
             keptReasons = VersionPurgeRules.KeptReasonsText(plan.Kept, reasons);
             return true;
+        }
+
+        /// <summary>
+        /// What tells BetterMods' own copies apart right now: the version this process runs
+        /// (<see cref="LoadedModVersions.ResidentVersion"/>, else <see cref="PatchBootstrap.RunningVersion"/>), the
+        /// folder its dll was loaded from (<see cref="PatchBootstrap.RunningDirectory"/>), the game's unpack cache,
+        /// and the copy the next start loads (<see cref="NextSelfLoad.TryReadCopy"/>, the game's choice the
+        /// startup hook replays). <paramref name="nextProblem"/> says why the next start's copy is unknown.
+        /// Never throws.
+        /// </summary>
+        private static SelfCopies SelfCopiesNow(out string nextProblem)
+        {
+            nextProblem = null;
+            SelfCopies self = new SelfCopies();
+
+            try
+            {
+                self.RunningVersion = LoadedModVersions.ResidentVersion(SharedModRule.ModId) ?? PatchBootstrap.RunningVersion();
+                self.RunningDirectory = PatchBootstrap.RunningDirectory();
+                self.UnpackRoot = Path.Combine(GamePaths.Cache, "unpack");
+
+                self.NextKnown = NextSelfLoad.TryReadCopy(out string nextVersion, out string nextPath, out nextProblem);
+                self.NextVersion = self.NextKnown ? nextVersion : null;
+                self.NextPath = self.NextKnown ? nextPath : null;
+            }
+            catch (Exception e)
+            {
+                self.NextKnown = false;
+                nextProblem ??= e.Message;
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Purge: could not tell BetterMods' own copies apart: " + e.Message);
+            }
+
+            return self;
         }
 
         /// <summary>

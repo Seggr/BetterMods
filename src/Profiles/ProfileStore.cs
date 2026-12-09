@@ -2233,6 +2233,11 @@ namespace BetterMods.Profiles
                         if (!own) result.OtherVersionProfilesChanged++;
                     }
 
+                    // BetterMods itself: every profile (and the baseline) holds a verbatim copy of the LIVE
+                    // entries (SharedModRule). Cleaned the same way they normally already match; this makes
+                    // sure, so no profile keeps (or later re-projects) a key of a purged copy.
+                    if (SharedModRule.IsShared(modId)) changed |= MirrorSharedState();
+
                     if (changed && !Save() && !PersistenceSuspended)
                     {
                         result.Problem ??= "the profiles could not be saved";

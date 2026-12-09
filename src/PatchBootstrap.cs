@@ -397,6 +397,26 @@ namespace BetterMods
             return runningVersion;
         }
 
+        /// <summary>
+        /// The folder the running <c>BetterMods.dll</c> was loaded from (the directory of this assembly's
+        /// <c>Location</c>), or null when unknown. Both load paths load it from the mod's own folder - a
+        /// folder install itself, or for a zip the game's <c>Cache\unpack\&lt;zip name&gt;_&lt;hex&gt;</c>
+        /// folder (see <see cref="RunningVersion"/>) - so this identifies the copy this process runs from
+        /// (<c>Profiles.SelfPurgeRules.IsRunningSource</c>). Never throws.
+        /// </summary>
+        internal static string RunningDirectory()
+        {
+            try
+            {
+                string location = typeof(PatchBootstrap).Assembly.Location;
+                return string.IsNullOrEmpty(location) ? null : Path.GetDirectoryName(location);
+            }
+            catch (Exception)
+            {
+                return null;
+            }
+        }
+
         private static void EnsureProfileStore()
         {
             try

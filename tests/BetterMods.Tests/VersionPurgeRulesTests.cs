@@ -895,6 +895,95 @@ namespace BetterMods.Tests
             Assert.Equal(new[] { "carryon@5.0.0", "carryon@4.0.0", K2 }, Keys(plan.Kept));
         }
 
+        // ---------------------------------------------------------------- plan: keepPaths (pinned copies)
+
+        [Fact]
+        public void Plan_KeepPaths_PinnedUnusedCopy_IsKept()
+        {
+            List<PurgeCopy> copies = ThreeVersions();
+            PurgePlan plan = VersionPurgeRules.Plan(copies, Set(K3), new[] { copies[2].Path });
+
+            Assert.Equal(new[] { K3, K1 }, Keys(plan.Kept));
+            Assert.Equal(new[] { K2 }, Keys(plan.Purge));
+        }
+
+        [Fact]
+        public void Plan_KeepPaths_PinnedDuplicate_IsKeeper_PrimaryGoesAsExtra()
+        {
+            PurgeCopy primary = Copy(K2);
+            PurgeCopy duplicate = Copy(K2, primary: false);
+            List<PurgeCopy> copies = new List<PurgeCopy> { Copy(K3), primary, duplicate };
+
+            PurgePlan plan = VersionPurgeRules.Plan(copies, Set(K3, K2), new[] { duplicate.Path });
+
+            Assert.Equal(new[] { copies[0], duplicate }, plan.Kept);
+            Assert.Equal(new[] { primary }, plan.Purge);
+        }
+
+        [Fact]
+        public void Plan_KeepPaths_TwoPinnedCopiesOfOneVersion_BothStay()
+        {
+            PurgeCopy primary = Copy(K2);
+            PurgeCopy duplicate = Copy(K2, primary: false);
+            List<PurgeCopy> copies = new List<PurgeCopy> { Copy(K3), primary, duplicate };
+
+            PurgePlan plan = VersionPurgeRules.Plan(copies, Set(), new[] { primary.Path, duplicate.Path });
+
+            Assert.Equal(new[] { primary, duplicate }, plan.Kept);
+            Assert.Equal(new[] { K3 }, Keys(plan.Purge));
+        }
+
+        [Fact]
+        public void Plan_KeepPaths_ComparedCaseInsensitively_AfterMakingAbsolute()
+        {
+            List<PurgeCopy> copies = new List<PurgeCopy>
+            {
+                Copy(K3), Copy(K2, path: @"C:\Data\Mods\CarryOn_Folder"), Copy(K1)
+            };
+
+            // Different case, a trailing separator, a ".." segment and surrounding blanks: still the same copy.
+            PurgePlan plan = VersionPurgeRules.Plan(copies, Set(), new[] { @"  c:\data\MODS\sub\..\carryon_folder\ " });
+
+            Assert.Equal(new[] { K2 }, Keys(plan.Kept));
+            Assert.Equal(new[] { K3, K1 }, Keys(plan.Purge));
+        }
+
+        [Fact]
+        public void Plan_KeepPaths_NullOrEmptyOrBlank_IsTheOldBehaviour()
+        {
+            PurgeCopy dup = Copy(K3, primary: false);
+            List<PurgeCopy> copies = new List<PurgeCopy> { Copy(K3), dup, Copy(K2), Copy(K1), Outside(K1) };
+            HashSet<string> used = Set(K3, K1);
+
+            PurgePlan baseline = VersionPurgeRules.Plan(copies, used);
+            foreach (IEnumerable<string> keep in new IEnumerable<string>[] { null, Array.Empty<string>(), new[] { null, "", "   " } })
+            {
+                PurgePlan plan = VersionPurgeRules.Plan(copies, used, keep);
+                Assert.Equal(baseline.Kept, plan.Kept);
+                Assert.Equal(baseline.Purge, plan.Purge);
+            }
+
+            Assert.Equal(new[] { K3, K1 }, Keys(baseline.Kept));
+            Assert.Equal(new[] { K3, K2 }, Keys(baseline.Purge));
+            Assert.Same(dup, baseline.Purge[0]);
+        }
+
+        [Fact]
+        public void Plan_KeepPaths_PinOnOutsideCopy_HasNoEffect()
+        {
+            PurgeCopy outside = Outside(K2);
+            List<PurgeCopy> copies = new List<PurgeCopy> { Copy(K3), Copy(K2), outside, Copy(K1) };
+
+            PurgePlan baseline = VersionPurgeRules.Plan(copies, Set(K3));
+            PurgePlan plan = VersionPurgeRules.Plan(copies, Set(K3), new[] { outside.Path });
+
+            Assert.Equal(baseline.Kept, plan.Kept);
+            Assert.Equal(baseline.Purge, plan.Purge);
+            Assert.DoesNotContain(outside, plan.Kept);
+            Assert.DoesNotContain(outside, plan.Purge);
+            Assert.Equal(new[] { K2, K1 }, Keys(plan.Purge));
+        }
+
         // ---------------------------------------------------------------- exclusions and locations
 
         [Fact]
@@ -913,14 +1002,24 @@ namespace BetterMods.Tests
         }
 
         [Fact]
-        public void Exclusion_Core_Shared_EarlyLoaded_NoId()
+        public void Exclusion_Core_EarlyLoaded_NoId()
         {
             Assert.NotNull(VersionPurgeRules.Exclusion(Id, coreMod: true, earlyLoaded: false));
-            Assert.NotNull(VersionPurgeRules.Exclusion("bettermods", false, false));
-            Assert.NotNull(VersionPurgeRules.Exclusion("BetterMods", false, false));
             Assert.NotNull(VersionPurgeRules.Exclusion(Id, coreMod: false, earlyLoaded: true));
+            Assert.NotNull(VersionPurgeRules.Exclusion("othermod", coreMod: false, earlyLoaded: true));
             Assert.NotNull(VersionPurgeRules.Exclusion(" ", false, false));
             Assert.NotNull(VersionPurgeRules.Exclusion(null, false, false));
+        }
+
+        [Fact]
+        public void Exclusion_BetterModsItself_IsNotExcluded_EvenWhenEarlyLoaded()
+        {
+            // User decision 2026-12-09: BetterMods may purge its own old copies (SelfPurgeRules keeps the
+            // running and next-start copies). The startup hook never early-loads it, so the flag is ignored.
+            Assert.Null(VersionPurgeRules.Exclusion("bettermods", false, false));
+            Assert.Null(VersionPurgeRules.Exclusion("BetterMods", false, false));
+            Assert.Null(VersionPurgeRules.Exclusion("bettermods", coreMod: false, earlyLoaded: true));
+            Assert.Null(VersionPurgeRules.Exclusion("BetterMods", coreMod: false, earlyLoaded: true));
         }
 
         [Fact]
