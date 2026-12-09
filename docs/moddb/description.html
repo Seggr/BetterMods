@@ -32,7 +32,7 @@
 <li style="margin: 6px 0;"><strong>Filter, chips, sort, switch all</strong> - filter by name or mod id, narrow to Enabled, Disabled, Updates, Code or Content, sort, and turn every shown mod on or off in one click.</li>
 <li style="margin: 6px 0;"><strong>Share profiles</strong> - export to a file or the clipboard; importing downloads the exact mod versions.</li>
 <li style="margin: 6px 0;"><strong>Any version from the mod DB</strong> - pick any release in the drop-down, even one you don't have yet.</li>
-<li style="margin: 6px 0;"><strong>Browse mods online</strong> - search the mod DB, read descriptions and install mods from inside the game.</li>
+<li style="margin: 6px 0;"><strong>Browse mods online</strong> - search the mod DB, read descriptions and install mods from inside the game; website 1-click buttons queue instead of leaving your world.</li>
 <li style="margin: 6px 0;"><strong>Update checking</strong> against mods.vintagestory.at, with <strong>Update all</strong> and a <strong>(Retracted)</strong> note.</li>
 <li style="margin: 6px 0;"><strong>Fix dependencies</strong> - switches on, or downloads, what a mod needs.</li>
 <li style="margin: 6px 0;"><strong>Edit mod configs</strong> - <strong>Settings</strong> in a mod's <strong>...</strong> menu edits its ModConfig files, checked before saving. Mod authors: <a href="https://github.com/Seggr/BetterMods/blob/main/docs/CONFIG-EDITOR.md">describe yours</a>.</li>
@@ -180,7 +180,7 @@ fi</pre></li>
 <p>The same sidebar, chips, rows, version picker and <strong>Apply Profile</strong>, inside a running world. Bind a key to <strong>Mod Profiles</strong> under <strong>Settings &gt; Controls</strong> (none by default). In game, Apply Profile <strong>takes effect at the next world load</strong> - no restart, except for the version case below.</p>
 <ul>
 <li style="margin: 6px 0;"><strong>Same as the menu:</strong> profiles, toggles, filter, versions, Apply, the update check, tooltips, Open mod page, Add Shortcut, Export profile and Browse mods online.</li>
-<li style="margin: 6px 0;"><strong>Main menu only:</strong> anything that downloads - updates, other versions, Import profile, browser installs (in game they queue) and Fix dependencies' downloads (in game it uses installed versions).</li>
+<li style="margin: 6px 0;"><strong>Main menu only:</strong> anything that downloads - updates, other versions, Import profile, browser and 1-click installs (in game they queue) and Fix dependencies' downloads (in game it uses installed versions).</li>
 </ul>
 </div>
 </div>
@@ -191,7 +191,7 @@ fi</pre></li>
 <div style="font-size: 0.85em; color: #7a6f5f;">Mod tooltip: name, mod id, version and side on one line; authors; description; then dependencies, an update for an older game version and the retraction reason</div>
 </div>
 <ul>
-<li style="margin: 6px 0;"><strong>Compact rows:</strong> name with badges (type, Core, Update, Retracted), authors and description, a <strong>...</strong> menu with the actions (Update to x.y.z, Fix dependencies, Settings, Open mod page, Add Shortcut), the version and the switch. Hover for details, a retraction's reason included.</li>
+<li style="margin: 6px 0;"><strong>Compact rows:</strong> name with badges (type, Core, Update, Retracted), authors and description, a <strong>...</strong> menu with the actions (Update to x.y.z, Fix dependencies, Settings, Open mod page, Add Shortcut, Purge unused versions), the version and the switch. Hover for details, a retraction's reason included.</li>
 <li style="margin: 6px 0;"><strong>Classic cards</strong> (small windows) show the actions as buttons, a yellow triangle for an update.</li>
 <li style="margin: 6px 0;"><strong>Core-mod protection:</strong> switching off <code style="background: #efe8da; padding: 1px 5px; border-radius: 4px;">game</code>, <code style="background: #efe8da; padding: 1px 5px; border-radius: 4px;">survival</code>, <code style="background: #efe8da; padding: 1px 5px; border-radius: 4px;">creative</code> or another core mod asks first, with the game's own warning.</li>
 </ul>
@@ -236,7 +236,7 @@ fi</pre></li>
 </div>
 <p><strong>Installing</strong> happens only when you click <strong>Update to ...</strong>, <strong>Update all</strong> or a greyed-out version in the drop-down, and only on the main menu:</p>
 <ul>
-<li style="margin: 6px 0;"><strong>Old versions are never deleted</strong> - the new file goes next to the old one and both stay in the version drop-down.</li>
+<li style="margin: 6px 0;"><strong>Old versions stay</strong> next to the new one, in the version drop-down, until you purge them.</li>
 <li style="margin: 6px 0;"><strong>Only the viewed profile</strong> switches to the new version; every other profile keeps its own (BetterMods' version is shared).</li>
 <li style="margin: 6px 0;">Every download is checked - see <strong>Safety</strong> below.</li>
 </ul>
@@ -256,20 +256,20 @@ fi</pre></li>
 <div class="spoiler" style="margin: 18px 0; border: 1px solid #d7cfbf; border-radius: 10px; overflow: hidden; background: #faf7f0;">
 <div class="spoiler-toggle" style="padding: 12px 16px; background: linear-gradient(180deg,#e7dece 0%,#ddd2be 100%); font-weight: bold; cursor: pointer;">Browse mods online</div>
 <div class="spoiler-text" style="padding: 14px 18px; line-height: 1.6; border-top: 1px solid #ddd3c2;">
-<p>The mod DB inside the game. It replaces vanilla's Browse Online Mods button (which opened the website) with <strong>Find New Mods</strong>, on the Installed mods line of the Mods screen and in the in-game dialog.</p>
+<p>The mod DB inside the game. It replaces vanilla's Browse Online Mods button with <strong>Find New Mods</strong>, on the Mods screen and in the in-game dialog.</p>
 <div style="margin: 4px 0 14px; padding: 8px; border: 1px solid #d7cfbf; border-radius: 10px; text-align: center;"><img style="max-width: 100%; border-radius: 6px;" src="https://raw.githubusercontent.com/Seggr/BetterMods/main/docs/moddb/screenshots/11-moddb-browser-list.png" alt="Mod DB browser" />
 <div style="font-size: 0.85em; color: #7a6f5f;">Browse mods online: search box, sort and the side, type, tags, show and game version filters, then each mod's logo, name, author, summary and downloads, a page at a time</div>
 </div>
 <ul>
-<li style="margin: 6px 0;"><strong>List:</strong> every mod as a card with its logo, author, summary and downloads; <strong>[installed]</strong> marks yours. Search names, authors, summaries, mod ids and tags; sort by Trending, Downloads, Follows, Updated, Comments or Name; filter by side, type, tags, installed, has update, or <strong>Compatible only</strong> with your game version.</li>
+<li style="margin: 6px 0;"><strong>List:</strong> every mod as a card; <strong>[installed]</strong> marks yours. Search names, authors, ids and tags; six sort orders; filter by side, type, tags, installed, has update, or <strong>Compatible only</strong> with your game version.</li>
 </ul>
 <div style="margin: 4px 0 14px; padding: 8px; border: 1px solid #d7cfbf; border-radius: 10px; text-align: center;"><img style="max-width: 100%; border-radius: 6px;" src="https://raw.githubusercontent.com/Seggr/BetterMods/main/docs/moddb/screenshots/12-moddb-browser-detail.png" alt="Mod page in the browser" />
 <div style="font-size: 0.85em; color: #7a6f5f;">A mod's page in the browser: author, downloads, follows and Engage In Mod Drama, the Contents list beside the description and its pictures, the version drop-down with Install, and Open mod page</div>
 </div>
 <ul>
 <li style="margin: 6px 0;"><strong>Click a mod</strong> for its description, pictures included, with a Contents list. Click the author for all their mods; <strong>Open mod page</strong> or <strong>Engage In Mod Drama</strong> opens its page and comments.</li>
-<li style="margin: 6px 0;"><strong>Install</strong> (the bold button): the newest version for your game (or the closest) is preselected; one not tagged for it asks first. With several profiles, you pick which one switches it on; the others keep what they have. Same checks as updates.</li>
-<li style="margin: 6px 0;"><strong>In game</strong>, <strong>Queue install</strong> queues the mod; on the main menu, <strong>Install N queued</strong> on the Mods screen installs the queue into the viewed profile after asking. Quitting the game drops it.</li>
+<li style="margin: 6px 0;"><strong>Install</strong> (the bold button): the newest version for your game (or the closest) is preselected; one not tagged for it asks first. With several profiles, you pick which one switches it on. Same checks as updates.</li>
+<li style="margin: 6px 0;"><strong>In game</strong>, <strong>Queue install</strong> queues the mod, as do the website's 1-click links. <strong>Install N queued</strong> on the Mods screen lists it: untick, Clear or <strong>Install selected</strong> (viewed profile, plus dependencies; failures stay). Quitting clears it.</li>
 </ul>
 </div>
 </div>
@@ -354,7 +354,7 @@ fi</pre></li>
 <li style="margin: 6px 0;"><strong>Downloads only when you click</strong> to install something, and only on the main menu.</li>
 <li style="margin: 6px 0;"><strong>https only, mods only from the mod DB:</strong> mods.vintagestory.at and its download server moddbcdn.vintagestory.at, checked again after redirects.</li>
 <li style="margin: 6px 0;"><strong>Verified before use:</strong> each download must be a valid zip whose modinfo.json names exactly the mod and version asked for. Retracted and blocklisted releases are never installed.</li>
-<li style="margin: 6px 0;"><strong>Never overwrites</strong> a file, and never deletes an old version.</li>
+<li style="margin: 6px 0;"><strong>Never overwrites</strong> a file; deletes old versions only when you purge (Recycle Bin on Windows).</li>
 <li style="margin: 6px 0;"><strong>Fails safe:</strong> a patch broken by a game update falls back to vanilla instead of crashing. If another mod strips all Harmony patches, BetterMods puts its own back.</li>
 <li style="margin: 6px 0;"><strong>Profiles are protected:</strong> if bettermods.json cannot be read, BetterMods shows "Not saving - config unreadable" and writes nothing; a damaged one is kept as bettermods.json.corrupt and the last good .bak is used. An unreadable profile file is skipped and left alone.</li>
 </ul>
@@ -370,7 +370,7 @@ fi</pre></li>
 <li style="margin: 6px 0;"><strong>Update check</strong> (first open of the Mods screen or dialog per session, Reload Mods, the status button): your game version and the ids and versions of your installed mods (core mods excluded), plus the DB's list of game versions.</li>
 <li style="margin: 6px 0;"><strong>Open mod page</strong>, or first opening a mod's version drop-down: one request for that mod, cached for the session.</li>
 <li style="margin: 6px 0;"><strong>Browse mods online:</strong> the mod list (once per session, or Refresh), each mod you open, and logos and pictures. Pictures load only from the mod DB and GitHub (github.com, *.githubusercontent.com); any other picture stays a link.</li>
-<li style="margin: 6px 0;"><strong>Downloads</strong> of the releases you chose: Update, Update all, Fix dependencies, a not-installed version, Install, Import profile (plus one lookup per mod it could not install).</li>
+<li style="margin: 6px 0;"><strong>Downloads</strong> of the releases you chose: Update, Update all, Fix dependencies, a not-installed version, Install, Install selected, Import profile (plus lookups for the queue and mods Import could not install).</li>
 </ul>
 <p style="line-height: 1.6; margin: 8px 0;">Nothing else: no telemetry, no other sites. Opening a mod page or a link hands the address to your browser.</p>
 <div class="spoiler" style="margin: 18px 0; border: 1px solid #d7cfbf; border-radius: 10px; overflow: hidden; background: #faf7f0;">

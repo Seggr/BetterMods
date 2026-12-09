@@ -66,8 +66,10 @@ straight from the mod DB - and browse, install and update mods from the mod DB -
     - [Update checking](#update-checking)
     - [Updating or rolling back BetterMods](#updating-or-rolling-back-bettermods)
     - [Browse mods online](#browse-mods-online)
+    - [The install queue and 1-click installs](#the-install-queue-and-1-click-installs)
     - [Open mod page and trusted links](#open-mod-page-and-trusted-links)
     - [Fix dependencies](#fix-dependencies)
+    - [Purge unused versions](#purge-unused-versions)
     - [Core-mod protection](#core-mod-protection)
   - [Editing mod configs](#editing-mod-configs)
     - [For mod authors: describing your config](#for-mod-authors-describing-your-config)
@@ -522,12 +524,14 @@ game restart is needed, except in the version case under
 | Download and install updates | yes | no - the status line points you to the main menu |
 | Fix dependencies: switch on installed versions | yes | yes |
 | Fix dependencies: download missing ones | yes | no |
+| Purge unused versions | yes | no |
 | Export profile (file + clipboard) | yes | yes |
 | Import profile | yes | no - it downloads; use the main menu |
 | Open mod page | yes | yes |
 | Edit mod configs (Settings, Other configs) | yes | yes |
 | Browse mods online | yes | yes |
 | Install from the mod browser | yes | queued for the main menu |
+| 1-click install from the mod DB website | queued; **Install selected** | queued for the main menu (chat notice) |
 | Add Shortcut | yes | yes |
 | Prompt when starting a world with the wrong profile | yes | - |
 
@@ -545,7 +549,8 @@ followed by its badges, over a second line with the authors and the first line o
   in yellow for a mod made for another game version - in place of the game's warning icon.
 - **`...`** opens the row's menu: its actions as they apply, most important first - **Update to
   x.y.z** (**Update to x.y.z (1.22.6)**), **Fix dependencies** (marked **!**), **Settings** ([edit its
-  config](#editing-mod-configs)), **Open mod page** and **Add Shortcut** (BetterMods' own row only). An entry that cannot be used
+  config](#editing-mod-configs)), **Open mod page**, **Add Shortcut** (BetterMods' own row only) and,
+  last, **[Purge unused versions](#purge-unused-versions)** (Mods screen only). An entry that cannot be used
   right now is greyed out. A row with no actions has no `...`.
 - **The version** is a drop-down (with an arrow) when there is another version to pick - see
   [Several versions of one mod](#several-versions-of-one-mod) - and plain grey text otherwise.
@@ -629,7 +634,8 @@ again when you press **Reload Mods** or the status button. It never checks on a 
 version in the version drop-down, and only on the main menu:
 
 - The new version is downloaded into your `Mods` folder **next to** the old one. **Old versions are
-  never deleted** - they stay installed and in the version drop-down.
+  never deleted** - they stay installed and in the version drop-down until you
+  [purge them](#purge-unused-versions).
 - **Only the viewed profile** switches to the new version. Every other profile keeps its version.
   BetterMods is the exception: every profile shares its version.
 - Every download is checked:
@@ -671,6 +677,10 @@ The second may not work in every case.
 
 **One-click install from the mod DB:**
 
+- With BetterMods already running, the click goes into the
+  [install queue](#the-install-queue-and-1-click-installs), whose **Install selected** installs BetterMods
+  like an update from the Mods screen, restart notice included. What follows is about a click the
+  game handles itself (one that starts the game).
 - Close the game completely, then start it with the BetterMods shortcut (startup hook on). Without
   the hook, no mod code can run until a world loads.
 - **Older releases, including 1.2.1, 1.2.2 and 1.3.2, have neither this block nor BetterMods' own
@@ -723,10 +733,39 @@ dialog has the same button.
   switches the mod on (**Add to current** picks the one you are viewing); every other profile keeps
   what it has. Downloads get the same checks as updates.
 - **In game,** nothing can be installed while a world is open, so the button is **Queue install**.
-  Back on the main menu, the Mods screen shows **Install N queued**: it lists them, asks, and installs them
-  into the viewed profile. The queue lasts until you quit the game.
+  It goes into the [install queue](#the-install-queue-and-1-click-installs): back on the main menu,
+  the Mods screen shows **Install N queued**.
 - Pictures load only from the mod DB and from GitHub; a picture hosted anywhere else shows as a link
   instead (see [Network use](#network-use)).
+
+### The install queue and 1-click installs
+
+The mod DB website's **1-click install** buttons go into a queue instead of being installed one by
+one. In vanilla each click leaves the world you are in, and a second click replaces the first.
+
+- **In a world,** a click never leaves it: the chat says *Queued &lt;mod&gt; for install (N pending)*.
+  The in-game browser's **Queue install** adds to the same queue.
+- **On the main menu,** a click opens the Mods screen (from the home screen or a sidebar screen) and
+  the queue on top of it. With something half done on screen - a question, a form - the click is only
+  queued, and the Mods screen's status line says so.
+- **The queue** (**Install N queued** on the Mods screen) shows every queued mod as a card, like
+  the Mods screen's: its logo, name, version (or "newest for &lt;your game version&gt;" when the link
+  named none) and where it stands, with a checkbox at the right. Everything starts ticked; untick a
+  mod you changed your mind about and it dims. **Clear** empties the queue, **Back** returns to the
+  Mods screen.
+- **Install selected (N)** first drops the unticked mods from the queue, then asks the mod DB which
+  exact release each ticked entry means, skips a mod already installed at that version, and installs
+  the rest with the same checks as updates, into the profile you are viewing (switched on there;
+  every other profile keeps what it has). Then it runs [Fix dependencies](#fix-dependencies) for
+  each new mod, so missing dependencies are downloaded too. Progress and errors show on each card.
+  When everything installed (or was skipped), the queue closes by itself once any dependency
+  question is answered: the Mods screen reloads with the new mods in it, and its status line sums
+  the run up. A mod that fails keeps the queue open: it stays in the queue with the reason in red
+  (installed and skipped mods are listed below it until the next install or **Clear**), and the
+  next **Install selected** tries it again.
+- One entry per mod: clicking another version of a queued mod replaces it (ticked again if you had
+  unticked it).
+- The queue lasts until you quit the game.
 
 ### Open mod page and trusted links
 
@@ -764,6 +803,41 @@ row's tooltip and the log. Nothing is half-done silently.
 It does **not** fix requirements on the game itself (`game`, `survival`, `creative` or other core
 mods). Those are shown in the tooltip - for example "this game provides 1.22.7 (cannot be
 fixed here)", or a core mod switched off in this profile - and left to you.
+
+### Purge unused versions
+
+Updates keep every old version, so they pile up. **Purge unused versions**, the last entry of a mod
+row's `...` menu on the main-menu Mods screen (not on [classic cards](#mod-rows)), removes the
+installed versions of that mod that nothing uses. Only mods installed in your data folder's `Mods`
+folder count: a copy anywhere else (an `--addModPath` folder, the game's own folder, a read-only file)
+is ignored - never removed, and never counted as a version or a duplicate. A version counts as
+**used** when:
+
+- any profile uses it - the newest version that profile has switched on; for a profile with the mod
+  off, the version switching it on would use. Profiles kept for other game versions count too;
+- the game's own current settings use it (the same rule);
+- a world last loaded with it ([Worlds remember their profile and mods](#worlds-remember-their-profile-and-mods));
+- the game has it loaded this session, or the row shows it.
+
+The same version installed twice counts once: the extra copies go and one stays. The last version in
+the `Mods` folder is never removed, and nothing is purged while mods are being installed.
+
+It asks first and lists every version and file that will go. On **Windows** they go to the
+**Recycle Bin**; on Linux and macOS they are **deleted permanently**, and the question says so. A
+copy that is in use (a mod loaded this session) is left alone - restart the game and purge again.
+
+When it works there is no second window: the status line says what was purged and the mod list
+reloads. "Nothing to purge" (and why), "not now, mods are being installed" and a mod that cannot be
+purged show as a short note in the bottom-right corner for a few seconds. Only a **problem** - a copy
+that could not be removed (in use, locked, access denied), or a purge that could not run at all - shows
+a red notification there, such as *Purge: 1 of 3 copies could not be removed*. It stays for about ten
+seconds (longer while the pointer is on it); its **x** or a right click dismisses it. **Click it** for
+the purge's log: every step, with the errors and warnings marked in red, each failed file with its
+path and reason. **Copy error** puts the errors and the lines before them on the clipboard as plain
+text (for a bug report), **Open log file** opens the game's `client-main.log`, and **Close** goes back.
+
+Not offered for core mods, the game's bundled mods, BetterMods itself
+(it manages its own versions) or a mod that [loaded early](#other-mods-can-load-early-too) this session.
 
 ### Core-mod protection
 
@@ -1015,6 +1089,7 @@ and its download server (`moddbcdn.vintagestory.at`) - and, only for pictures in
 | You open **Browse mods online** | The mod DB's list of mods (once per session, again on **Refresh**). With **Compatible only**, the DB's list of game versions and the list narrowed to yours. |
 | The browser shows a mod, or you open one | Its logo (from the mod DB's download server); for an opened mod, its details and description, and the pictures in it. Pictures load only from the mod DB and from GitHub (`*.githubusercontent.com`, and `github.com` attachment links; no `.svg` from GitHub). A picture anywhere else is shown as a link instead. |
 | You click **Update**, **Update all**, **Fix dependencies**, a not-installed version in the drop-down, **Install** in the browser, or **Import profile** | Downloads of the releases you chose. If Import profile cannot install a mod at its exact version, one lookup per such mod for its newest release. |
+| You open the install queue, or click its **Install selected** | For a mod queued by a 1-click link, one lookup of its name and logo. On Install selected, one lookup of the queued mods' releases, then their downloads and those of their missing dependencies. |
 
 Nothing else: no telemetry, no other sites. Opening a mod page or a link hands the address to your
 browser.
@@ -1077,7 +1152,7 @@ to its log, and the game starts normally.
   world.
 - **Changing the version of a mod already used this session needs a game restart.**
 - **Downloads only from the main menu** - the in-game dialog reports updates but cannot install them,
-  and the in-game mod browser queues its installs for the main menu.
+  and the in-game mod browser and 1-click links queue their installs for the main menu.
 - **Mods added while the game is running** appear only after **Reload Mods**, as in vanilla.
 - **New mods start switched on in every profile.** A profile records what is *off*, so a mod you
   drop into the Mods folder by hand is on everywhere until you switch it off, and a profile that had

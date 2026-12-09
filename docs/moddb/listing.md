@@ -116,6 +116,7 @@ another:
 | Open mod page question | The first-click question: **Cancel / Always trust mods.vintagestory.at / Open**. | "Open mod page and trusted links" |
 | Export / Import profile | The Import profile plan: "Create the profile ...?" with the Download from the Mod DB list, Already installed, and Off in the new profile. Or the Export / Import buttons in the sidebar. | "Profiles" (the Export / Import bullet) |
 | Profiles from another game version | The Import profile chooser with its **From another game version** list, or the "Migrate profile" plan that follows ("Made for Vintage Story 1.23 - migrating to ..."). | "Profiles" (the Per game version bullet) |
+| Install queue | The **Mod install queue** panel over the Mods screen after a few 1-click installs: a card per mod (logo, name, version, state) with its checkbox, one unticked and dimmed, one failed in red with its reason, the status line, and **Back / Clear / Install selected (N)**. | "Browse mods online" (the In game bullet) |
 
 Take them at a GUI scale where text is easy to read, then crop to the feature with a little room
 around it (no upscaling).
@@ -139,8 +140,8 @@ Notes for later edits:
 - The editor strips `<script>`, `<style>` blocks, `<link>`, forms, `on*` attributes and most embeds.
   Keep styling inline, as the file does.
 - **Do not add HTML comments** - the site turns them into visible text.
-- The file is **64,779 bytes with LF** and **65,194 bytes with CRLF** line endings (most of it inline
-  styling). The hard limit is 65,535 bytes, so **756** (LF) / **341** (CRLF) bytes are left. Check BOTH
+- The file is **64,789 bytes with LF** and **65,204 bytes with CRLF** line endings (most of it inline
+  styling). The hard limit is 65,535 bytes, so **746** (LF) / **331** (CRLF) bytes are left. Check BOTH
   counts after every edit, and keep at least 300 bytes free with CRLF. Image alt texts are short
   because the captions hold the full description; keep them short. Anything new needs an equal trim elsewhere -
   measure the byte count (not characters) after every edit.
@@ -199,6 +200,12 @@ version it is for. **None of this has been confirmed in the game yet:**
   files renamed with their profile, deleted to `.deleted`, and copied in by hand, and going back to
   an older BetterMods and forward again (its new profile merged in, no profile file overwritten) - on
   a data folder shared by a 1.22 and a 1.23 install too;
+- Purge unused versions: a mod with several versions across two profiles, a savegame and the live
+  settings (only the unused ones listed), a duplicate copy of one version, the Recycle Bin on Windows,
+  a version loaded this session (left alone, "in use - restart and retry"), the status line and
+  reload afterwards with no result window, the corner note for "nothing to purge", and the red
+  notification for a copy that could not be removed, opening the purge's log (Copy error, Open log
+  file, Close);
 - early load of other mods on a hooked start: a folder and a zip mod that opt in (the zip unpacked into
   the game's own cache folder, then loaded again by the game at world load without
   `ModError.ChangedVersion`), a chain of two that depend on each other, the skip reasons in
@@ -232,6 +239,28 @@ the in-game dialog's menu-vs-game table became two bullets and repeated "BetterM
 version" lines were cut. The browser's in-game comment code is not wired to any screen in 1.2.5, so
 the page does not mention it; it also leaves out the browser's "Not installed" filter choice, which
 in 1.2.5 shows every mod.
+
+**The install queue** (1-click installs from the website, and the in-game browser's queued installs)
+has no Features line or spoiler of its own: one clause on the **Browse mods online** Features line
+("website 1-click buttons queue instead of leaving your world"), the browser spoiler's **In game**
+bullet rewritten to cover both sources, the queue panel (untick, Clear, **Install selected** into the viewed
+profile with dependencies, failures staying queued) and "Quitting clears it";
+"browser and 1-click installs" in the in-game dialog's main-menu-only bullet; and **Install selected** plus
+"lookups for the queue" in Network use. The README's "The install queue and 1-click installs" section
+has the rest (routing on the main menu, one entry per mod, skipping installed versions, the retry).
+To fit it, the browser spoiler's intro no longer says the old button opened the website or names the
+Installed mods line, its List bullet no longer lists the card's contents or the six sort orders by name
+(the caption and the README do), Search no longer names summaries, and the Install bullet no longer
+says the other profiles keep what they have.
+
+**Purge unused versions** (the last entry of a compact row's `...` menu, main menu only) has no
+Features line or spoiler: it is named in the "Compact rows" bullet's list of `...` actions, the
+Installing bullet says old versions stay "until you purge them", and Safety says BetterMods deletes old
+versions only when you purge (Recycle Bin on Windows). The README's "Purge unused versions" section has
+the rest (only mods in the `Mods` folder count - other copies are ignored, what counts as used,
+duplicate copies, never the last version, in-use files, permanent delete off Windows, the exclusions,
+the corner notifications and the log window a problem opens). It needed no trim: the Installing
+bullet got shorter.
 
 **Early load for other mods** (`docs/EARLY-LOAD.md`) has one bullet in "Load at startup": mods can
 opt in to start with BetterMods, `AllowEarlyLoad` (plain text, not code, to save bytes) turns it
