@@ -91,7 +91,7 @@ namespace BetterMods.Tests
         {
             ImportPlan plan = ProfileImportRules.Plan(L(Core("game", "1.22.7"), Installed("carryon", "1.8.0"), Installed("abc", "2.0.0", "1.0.0")), new SharedProfile());
 
-            AssertEntries(plan.Disabled, "carryon@1.8.0", "carryon", "abc@2.0.0", "abc@1.0.0", "abc");
+            AssertEntries(plan.Disabled, "carryon@1.8.0", "abc@2.0.0", "abc@1.0.0");
             Assert.Equal(new[] { "abc", "carryon" }, plan.TurnedOff);
             Assert.Empty(plan.Installed);
         }
@@ -235,7 +235,7 @@ namespace BetterMods.Tests
         {
             ImportPlan plan = ProfileImportRules.Plan(L(Installed("carryon", "1.9.0", "1.7.0")), Shared("carryon@1.8.0"));
 
-            AssertEntries(plan.Disabled, "carryon@1.9.0", "carryon@1.7.0", "carryon");
+            AssertEntries(plan.Disabled, "carryon@1.9.0", "carryon@1.7.0");
             Assert.Equal("carryon@1.8.0", Specs(plan.Downloads));
             Assert.Equal(new[] { "carryon@1.9.0", "carryon@1.7.0" }, plan.Downloads[0].ExistingKeys);
             Assert.Empty(plan.Installed);
@@ -252,7 +252,7 @@ namespace BetterMods.Tests
         {
             ImportPlan plan = ProfileImportRules.Plan(L(Installed("carryon", "1.9.0")), Shared("carryon@" + version));
 
-            AssertEntries(plan.Disabled, "carryon@1.9.0", "carryon");
+            AssertEntries(plan.Disabled, "carryon@1.9.0");
             Assert.Equal("carryon@" + version, Specs(plan.Unavailable));
             Assert.Equal(new[] { "carryon@1.9.0" }, plan.Unavailable[0].ExistingKeys);
             Assert.Empty(plan.Downloads);
@@ -369,11 +369,11 @@ namespace BetterMods.Tests
         // ---------------------------------------------------------------- Plan: not listed
 
         [Fact]
-        public void Plan_UnlistedMod_EveryVersionAndTheBareIdOff()
+        public void Plan_UnlistedMod_EveryVersionOff_NoBareId()
         {
             ImportPlan plan = ProfileImportRules.Plan(L(Installed("carryon", "1.9.0", "1.8.0")), Shared("other@1.0.0"));
 
-            AssertEntries(plan.Disabled, "carryon@1.9.0", "carryon@1.8.0", "carryon");
+            AssertEntries(plan.Disabled, "carryon@1.9.0", "carryon@1.8.0");
             Assert.Equal(new[] { "carryon" }, plan.TurnedOff);
         }
 
@@ -404,7 +404,7 @@ namespace BetterMods.Tests
 
             Assert.Single(plan.Downloads);
             Assert.Equal("CarryOn", plan.Downloads[0].ModId);
-            AssertEntries(plan.Disabled, "CarryOn@1.9.0", "CarryOn");
+            AssertEntries(plan.Disabled, "CarryOn@1.9.0");
         }
 
         [Fact]
@@ -417,7 +417,7 @@ namespace BetterMods.Tests
             };
 
             ImportPlan off = ProfileImportRules.Plan(L(mod), Shared());
-            AssertEntries(off.Disabled, "carryon@1.9.0", "carryon@1.8.0", "carryon");
+            AssertEntries(off.Disabled, "carryon@1.9.0", "carryon@1.8.0");
 
             ImportPlan on = ProfileImportRules.Plan(L(mod), Shared("carryon@1.8.0"));
             AssertEntries(on.Disabled, "carryon@1.9.0");
@@ -438,7 +438,7 @@ namespace BetterMods.Tests
         {
             ImportPlan plan = ProfileImportRules.Plan(L(Installed("carryon", "1.9.0"), Installed("CarryOn", "1.8.0")), Shared());
 
-            AssertEntries(plan.Disabled, "carryon@1.9.0", "carryon");
+            AssertEntries(plan.Disabled, "carryon@1.9.0");
             Assert.Equal(new[] { "carryon" }, plan.TurnedOff);
         }
 
@@ -476,11 +476,42 @@ namespace BetterMods.Tests
 
             ImportPlan plan = ProfileImportRules.Plan(installed, profile);
 
-            AssertEntries(plan.Disabled, "keep@2.0.0", "swap@2.0.0", "swap", "local@1.0", "local", "drop@1.0.0", "drop");
+            AssertEntries(plan.Disabled, "keep@2.0.0", "swap@2.0.0", "local@1.0", "drop@1.0.0");
             Assert.Equal("game@1.22.7,keep@1.0.0", Specs(plan.Installed));
             AssertEntries(plan.Downloads.Select(m => m.ModId + "@" + m.Version), "swap@1.5.0", "fresh@3.0.0");
             AssertEntries(plan.Unavailable.Select(m => m.ModId + "@" + m.Version), "local@0.9", "homebrew@1.0");
             Assert.Equal(new[] { "drop" }, plan.TurnedOff);
+        }
+
+        [Fact]
+        public void Plan_NeverEmitsABareId_ForAnyBucket()
+        {
+            List<InstalledModVersions> installed = L(
+                Core("game", "1.22.7"),
+                Installed("bettermods", "1.2.0"),
+                Installed("keep", "2.0.0", "1.0.0"),
+                Installed("swap", "2.0.0"),
+                Installed("local", "1.0"),
+                Installed("drop", "1.0.0", "0.9.0"),
+                Installed("CaseMod", "1.0.0"),
+                new InstalledModVersions { ModId = "odd", Keys = new List<string> { " odd@1.0.0 ", "ODD@1.0.0", "", null } });
+
+            SharedProfile[] profiles =
+            {
+                new SharedProfile(),
+                Shared(),
+                Shared("keep@1.0.0"),
+                Shared("keep@3.0.0", "swap@1.5.0", "local@0.9", "casemod@2.0.0", "odd@2.0"),
+                Shared("keep@2.0.0", "swap@2.0.0", "local@1.0", "drop@1.0.0", "CASEMOD@1.0.0", "odd@1.0.0"),
+                Shared("fresh@3.0.0", "homebrew@1.0", "game@1.22.7", "bettermods@1.0.0")
+            };
+
+            foreach (SharedProfile profile in profiles)
+            {
+                ImportPlan plan = ProfileImportRules.Plan(installed, profile);
+                Assert.DoesNotContain(plan.Disabled, BareIdRules.IsBareId);
+                Assert.All(plan.Disabled, e => Assert.Contains('@', e));
+            }
         }
 
         [Fact]

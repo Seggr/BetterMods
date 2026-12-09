@@ -318,8 +318,8 @@ namespace BetterMods.Profiles
             bool ordered,
             List<KeyValuePair<List<string>, string>> normalisations)
         {
-            // A bare mod id in the disabled set means every installed copy is off, including copies
-            // the caller could not enumerate - see ProfileStore.SetVersionSelection.
+            // A bare mod id in the disabled set means every installed copy is off (an older BetterMods
+            // wrote them; still read, never written - see BareIdRules).
             // BetterMods' row shows what the game would load, so it is matched exactly, as the game does.
             bool shared = SharedModRule.IsShared(group.ModId);
             bool allOff = !shared && !string.IsNullOrEmpty(group.ModId) && disabled.Contains(group.ModId);

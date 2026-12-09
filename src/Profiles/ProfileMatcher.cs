@@ -169,8 +169,8 @@ namespace BetterMods.Profiles
                     WorldModList.Split(key, out string modId, out string version);
                     if (string.IsNullOrEmpty(modId)) continue;
 
-                    // A bare mod id in the disabled set switches off every installed copy — see
-                    // ProfileStore.SetVersionSelection.
+                    // A bare mod id in the disabled set switches off every installed copy (an older
+                    // BetterMods wrote them; still read, never written - see BareIdRules).
                     if (disabled.Contains(modId)) continue;
 
                     if (!best.TryGetValue(modId, out string incumbent))

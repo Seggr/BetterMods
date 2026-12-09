@@ -26,7 +26,7 @@ namespace BetterMods
         /// <paramref name="ownVersion"/> null means the running copy's version could not be
         /// determined: then only the bare id counts. Guessing which <c>@version</c> entry is ours
         /// would bring back exactly the "another version's entry switches us off" bug, and a missed
-        /// switch-off is recoverable (the player can disable the bare id, or remove the copy) while
+        /// switch-off is recoverable (the player can remove the copy) while
         /// a wrongly patch-less session is the silent failure this check must never produce.
         /// </para>
         /// </summary>

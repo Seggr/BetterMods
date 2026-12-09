@@ -652,6 +652,12 @@ namespace BetterMods.Profiles
         /// and no bare ids (so every surface behaves exactly as it did).
         /// </para>
         /// <para>
+        /// Bare ids are no longer written at all. Those a v4+ file still holds are not converted here:
+        /// that needs the installed mods, which the menu may not have listed yet, so
+        /// <see cref="MigrateBareIds"/> does it with every reconciliation, idempotently, and no schema
+        /// bump marks it.
+        /// </para>
+        /// <para>
         /// A null <c>ModList</c> is left null on purpose — it is the "never observed" state and is not
         /// the same thing as an observed empty list.
         /// </para>
@@ -1285,7 +1291,10 @@ namespace BetterMods.Profiles
         /// <para>
         /// Entries are always written in <c>"modid@version"</c> form. <c>ModLoader.DisableMods</c>
         /// matches bare ids too (ModLoader.cs:325), but the mods screen ON/OFF renderer only tests
-        /// <c>"modid@version"</c> (GuiScreenMods.cs:110,131), so a bare id would desync the UI.
+        /// <c>"modid@version"</c> (GuiScreenMods.cs:110,131) and its switch only removes that form, so
+        /// a bare id would desync the UI and could not be cleared there. A bare id from an older
+        /// BetterMods is replaced before anything is applied (<see cref="MigrateBareIds"/>, run by
+        /// <see cref="ReconcileActiveFromClientSettings"/>).
         /// </para>
         /// <para>
         /// The "one version on, siblings off" invariant needs nothing here: because entries are
@@ -1397,18 +1406,14 @@ namespace BetterMods.Profiles
         /// BetterMods itself, which belongs to no profile.
         /// </para>
         /// <para>
-        /// Switching the mod OFF also writes the BARE mod id. That is the only way to be right about
-        /// a copy of the mod the caller could not see: <c>allVersionKeys</c> is whatever the calling
-        /// surface managed to enumerate - up to 1.22 the in-game scanner could not enumerate a loose
-        /// <c>.cs</c> mod at all, and on 1.23 it still misses anything installed since the last
-        /// "Reload Mods", or everything when <c>ScreenManager.allMods</c> is unreadable. A per-version disabled set
-        /// would leave that copy loading while both surfaces render the mod as off.
-        /// <c>ModLoader.DisableMods</c> matches a bare id against every version
-        /// (<c>disabledSet.Contains(mod.Info.ModID)</c>, ModLoader.cs:325), so the bare entry covers
-        /// the copies we never saw. It is written IN ADDITION to the per-version keys, never instead
-        /// of them, so the mods screen's own ON/OFF renderer — which only ever tests
-        /// <c>"modid@version"</c> — still gets the answer it needs for every row it drew, and it is
-        /// removed again the moment any version is switched back on.
+        /// A BARE mod id is never written, and one left by an older BetterMods is cleared by any choice
+        /// about that mod: the keys written say everything. The game's Mods screen can neither show nor
+        /// clear a bare id, so one would keep every copy off however often the player switched it on
+        /// there. Per-version keys are enough on 1.22.7: every copy the game loads is in
+        /// <c>ScreenManager.allMods</c> with a key - loose <c>.cs</c>/<c>.dll</c> mods included - and
+        /// that list is what both surfaces enumerate. When it cannot be read, switching a mod OFF is
+        /// refused (<see cref="InstalledListUnreadable"/>) rather than guessed at: a copy nobody could
+        /// list would stay on while both surfaces render the mod as off.
         /// </para>
         /// <para>
         /// For BetterMods itself the choice is not this profile's: it goes straight into
@@ -1480,11 +1485,20 @@ namespace BetterMods.Profiles
             }
 
             string enabled = string.IsNullOrWhiteSpace(enabledKey) ? null : enabledKey.Trim();
+
+            // Off is only as complete as the list of copies: one nobody could list would stay on.
+            if (enabled == null && !InstalledListReadable())
+            {
+                NoteProblem(InstalledListUnreadable);
+                return false;
+            }
+
             string modId = null;
 
             foreach (string key in keys)
             {
-                if (string.IsNullOrWhiteSpace(key)) continue;
+                // A bare id is not a version, and is never written.
+                if (string.IsNullOrWhiteSpace(key) || BareIdRules.IsBareId(key)) continue;
 
                 string entry = key.Trim();
                 if (modId == null)
@@ -1497,9 +1511,9 @@ namespace BetterMods.Profiles
                 changed |= SetEntry(profile, entry, shouldBeDisabled);
             }
 
-            // The catch-all for versions this caller could not enumerate. Only meaningful when the
-            // whole mod is off; any enabled version must clear it or the mod would never load again.
-            if (!string.IsNullOrEmpty(modId)) changed |= SetEntry(profile, modId, enabled == null);
+            // A bare id an older BetterMods left would keep every copy off whatever was chosen here;
+            // the keys just written say everything.
+            if (!string.IsNullOrEmpty(modId)) changed |= SetEntry(profile, modId, disabled: false);
 
             return true;
         }
@@ -1547,10 +1561,18 @@ namespace BetterMods.Profiles
                 }
 
                 bool any = false;
+                bool? listReadable = null;
 
                 foreach (KeyValuePair<List<string>, string> selection in selections)
                 {
                     if (selection.Key == null || selection.Key.Any(SharedModRule.IsSharedEntry)) continue;
+
+                    // Same refusal as SetVersionSelection: an off is only as complete as the list.
+                    if (string.IsNullOrWhiteSpace(selection.Value) && !(listReadable ??= InstalledListReadable()))
+                    {
+                        NoteProblem(InstalledListUnreadable);
+                        continue;
+                    }
 
                     ApplyGroupToDisabledList(disabled, selection.Key, selection.Value);
                     any = true;
@@ -1562,7 +1584,9 @@ namespace BetterMods.Profiles
 
         /// <summary>
         /// The body of <see cref="PushGroupToClientSettings"/> against a list in hand: every key off
-        /// except <paramref name="enabledKey"/>, plus the bare-id catch-all when the mod is off.
+        /// except <paramref name="enabledKey"/> (all of them when the mod is off). Never writes a bare
+        /// id, and clears one an older BetterMods left, exactly as <see cref="SetVersionSelection"/>
+        /// does for the profile, so the two never disagree.
         /// </summary>
         private static void ApplyGroupToDisabledList(List<string> disabled, IEnumerable<string> allVersionKeys, string enabledKey)
         {
@@ -1571,7 +1595,7 @@ namespace BetterMods.Profiles
 
             foreach (string key in allVersionKeys)
             {
-                if (string.IsNullOrWhiteSpace(key)) continue;
+                if (string.IsNullOrWhiteSpace(key) || BareIdRules.IsBareId(key)) continue;
 
                 string entry = key.Trim();
                 if (modId == null)
@@ -1584,13 +1608,10 @@ namespace BetterMods.Profiles
                 if (!string.Equals(entry, enabled, StringComparison.OrdinalIgnoreCase)) disabled.Add(entry);
             }
 
-            // Same bare-id rule as SetVersionSelection, so the live setting and the profile that
-            // produced it never disagree about a version neither of them could enumerate.
             if (!string.IsNullOrEmpty(modId))
             {
                 string bare = modId;
-                disabled.RemoveAll(e => string.Equals(e, bare, StringComparison.OrdinalIgnoreCase));
-                if (enabled == null) disabled.Add(bare);
+                disabled.RemoveAll(e => string.Equals(e?.Trim(), bare, StringComparison.OrdinalIgnoreCase));
             }
         }
 
@@ -1806,6 +1827,10 @@ namespace BetterMods.Profiles
             // on or off; its earlyUnload/earlyLoad runs next frame, outside this lock. Free otherwise.
             Startup.EarlyLoader.ScheduleSync();
 
+            // Before anything is compared or mirrored: no bare id may survive in the live setting, or
+            // the game keeps every copy off while each screen draws it on.
+            live = MigrateBareIds(live);
+
             MirrorSharedState(live);
 
             List<string> current = Clean(live);
@@ -1842,7 +1867,8 @@ namespace BetterMods.Profiles
 
             // Enabled by somebody else: drop it, and drop the bare mod id with it — a mod the game
             // just installed or switched on is wanted, and a lingering bare id would keep every
-            // version of it off however many times the player enabled it.
+            // version of it off however many times the player enabled it. MigrateBareIds has already
+            // dropped that bare id from the live setting, so the profile and the game agree.
             foreach (string entry in baseline)
             {
                 if (after.Contains(entry)) continue;
@@ -1862,6 +1888,135 @@ namespace BetterMods.Profiles
             SetBaseline(current);
             Save();
             return changed;
+        }
+
+        /// <summary>
+        /// The one-off migration away from bare mod ids, idempotent, so it simply runs with every
+        /// reconciliation (no schema marker: once nothing holds a bare id it does nothing). Returns the
+        /// live list as it now stands. Caller holds the lock and saves.
+        /// <list type="number">
+        /// <item>A bare id beside a key that was switched on by somebody else since BetterMods last
+        /// wrote the setting (<see cref="BareIdRules.DropStaleBareIds"/>) is dropped: that copy is
+        /// wanted on, and the game's Mods screen could never clear the bare id itself.</item>
+        /// <item>Only when the installed list is complete: every other bare id in the live setting and
+        /// in the baseline (the game's exact match), and in each stored profile for this game version
+        /// (the profile match), is replaced by the key of every installed copy of that mod - the menu's
+        /// list plus BetterMods copies not listed yet (<see cref="InstalledSharedKeys"/>) - so the same
+        /// copies stay off (<see cref="BareIdRules.ReplaceBareIds"/>). With the list unreadable they
+        /// wait for the next run.</item>
+        /// </list>
+        /// The live setting goes through <see cref="WriteClientSetting"/>; if that fails, live and
+        /// baseline are left as they were (and in step) for the next run. No problem is left for a
+        /// status line: this is not something the player did.
+        /// </summary>
+        private static List<string> MigrateBareIds(List<string> live)
+        {
+            try
+            {
+                if (live == null || !live.Concat(config.LastAppliedClientDisabled ?? new List<string>())
+                        .Concat(profiles.Where(Visible).SelectMany(p => p.DisabledMods ?? new List<string>()))
+                        .Any(BareIdRules.IsBareId))
+                {
+                    return live;
+                }
+
+                List<string> baseline = config.LastAppliedClientDisabled;
+                List<string> updated = BareIdRules.DropStaleBareIds(live, baseline, out List<string> stale);
+
+                List<string> installed = InstalledKeysForMigration(out bool listReadable);
+                List<string> replaced = new List<string>();
+                if (listReadable) updated = BareIdRules.ReplaceBareIds(updated, installed, ignoreCase: false, out replaced);
+
+                bool liveHolds = true;
+                if (stale.Count > 0 || replaced.Count > 0)
+                {
+                    string earlier = writeProblem;
+                    liveHolds = WriteClientSetting(updated);
+                    writeProblem = earlier;
+
+                    if (liveHolds)
+                    {
+                        if (stale.Count > 0)
+                        {
+                            LogEscaped("[BetterMods] Removed the bare mod id(s) " + Quote(stale) + " from the game's disabled mods: " +
+                                       "a version of each was switched on outside BetterMods, and a bare id would have kept every version off.");
+                        }
+
+                        if (replaced.Count > 0)
+                        {
+                            LogEscaped("[BetterMods] Replaced the bare mod id(s) " + Quote(replaced) + " in the game's disabled mods by the " +
+                                       "\"modid@version\" key of each installed copy - the same copies stay off, and the game's Mods screen can now switch them.");
+                        }
+
+                        live = updated;
+                    }
+                    else
+                    {
+                        BetterModsModSystem.Logger?.Warning(
+                            "[BetterMods] Could not replace the bare mod ids in the game's disabled mods; trying again next time.");
+                    }
+                }
+
+                // The baseline moves with the live setting, so the rewrite is not read as somebody
+                // else's edit; never alone, or the two would disagree about a bare id.
+                if (liveHolds && listReadable && baseline != null)
+                {
+                    List<string> migratedBaseline = BareIdRules.ReplaceBareIds(baseline, installed, ignoreCase: false, out List<string> inBaseline);
+                    if (inBaseline.Count > 0) SetBaseline(migratedBaseline);
+                }
+
+                // A profile for another game version lists that install's mods, not these.
+                if (listReadable)
+                {
+                    foreach (ModProfile profile in profiles)
+                    {
+                        if (!Visible(profile) || profile.DisabledMods == null) continue;
+
+                        List<string> migrated = BareIdRules.ReplaceBareIds(profile.DisabledMods, installed, ignoreCase: true, out List<string> inProfile);
+                        if (inProfile.Count == 0) continue;
+
+                        profile.DisabledMods = migrated;
+                        LogEscaped("[BetterMods] Profile '" + profile.Name + "': replaced the bare mod id(s) " + Quote(inProfile) +
+                                   " by the key of each installed copy.");
+                    }
+                }
+            }
+            catch (Exception e)
+            {
+                // Never worth breaking a reconciliation over: the bare ids stay, as before.
+                BetterModsModSystem.Logger?.Error("[BetterMods] Migrating bare mod ids failed.");
+                BetterModsModSystem.Logger?.Error(e);
+            }
+
+            return live;
+        }
+
+        /// <summary>
+        /// Every installed copy's <c>"modid@version"</c>: the menu's list plus BetterMods copies it does
+        /// not hold yet. <paramref name="listReadable"/> as <see cref="InstalledSharedKeys"/>.
+        /// </summary>
+        private static List<string> InstalledKeysForMigration(out bool listReadable)
+        {
+            List<string> keys = new List<string>();
+            foreach (Vintagestory.Common.ModContainer mod in InstalledModScanner.MenuMods(ClientProgram.screenManager, out listReadable))
+            {
+                string key = InstalledModScanner.EntryKey(mod);
+                if (key != null) keys.Add(key);
+            }
+
+            keys.AddRange(InstalledSharedKeys(out bool _));
+            return keys;
+        }
+
+        private static string Quote(IEnumerable<string> entries)
+        {
+            return string.Join(", ", entries.Select(e => "'" + e + "'"));
+        }
+
+        /// <summary>The game's logger formats its message, so a brace in a mod id would throw.</summary>
+        private static void LogEscaped(string message)
+        {
+            BetterModsModSystem.Logger?.Notification(message.Replace("{", "{{").Replace("}", "}}"));
         }
 
         /// <summary>Trims, drops blanks and de-duplicates a disabled-mod list.</summary>
@@ -1981,7 +2136,17 @@ namespace BetterMods.Profiles
             }
 
             // The caller's list may be missing copies installed since it was built.
-            versionKeys.AddRange(InstalledSharedKeys(out bool _));
+            versionKeys.AddRange(InstalledSharedKeys(out bool listReadable));
+
+            // Off is written as every copy's key, never as a bare id the game's Mods screen could not
+            // clear - so it needs every copy, and with none to disable there is nothing to write.
+            if (string.IsNullOrWhiteSpace(enabledKey) &&
+                (!listReadable || !versionKeys.Any(key => SharedModRule.IsSharedEntry(key) && !BareIdRules.IsBareId(key))))
+            {
+                NoteProblem(InstalledListUnreadable);
+                return false;
+            }
+
             List<string> updated = SharedModRule.Select(live, versionKeys, enabledKey);
 
             if (!SharedModRule.InStep(live, updated) && !WriteClientSetting(updated))
@@ -2474,6 +2639,18 @@ namespace BetterMods.Profiles
         private const string NoProfile = "Nothing changed - there is no profile to save it in";
         private const string OtherVersionProfile = "Nothing changed - that profile is for another game version";
         private const string ProfileFileNotRetired = "Deleted, but its file could not be renamed - it returns after a restart";
+        private const string InstalledListUnreadable = "Nothing changed - the installed mods could not be listed, so nothing can be switched off safely";
+
+        /// <summary>
+        /// Whether the menu's list of installed mods (<c>ScreenManager.allMods</c>) can be read - i.e.
+        /// whether a list of "every copy of this mod" built from it is complete. Switching a mod off
+        /// needs that; see <see cref="SetVersionSelection"/>.
+        /// </summary>
+        private static bool InstalledListReadable()
+        {
+            InstalledModScanner.MenuMods(ClientProgram.screenManager, out bool reliable);
+            return reliable;
+        }
 
         private static string writeProblem;
 
