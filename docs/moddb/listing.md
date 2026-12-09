@@ -201,7 +201,9 @@ version it is for. **None of this has been confirmed in the game yet:**
   an older BetterMods and forward again (its new profile merged in, no profile file overwritten) - on
   a data folder shared by a 1.22 and a 1.23 install too;
 - Purge unused versions: a mod with several versions across two profiles and the live settings (only
-  the unused ones listed, a version only a world last loaded with among them), a duplicate copy of one version, the Recycle Bin on Windows,
+  the unused ones listed, a version only a world last loaded with among them), a mod switched off in
+  every profile and the live settings (the **Uninstall** question, every copy gone, no entry of it left,
+  the list reloads without it), a duplicate copy of one version, the Recycle Bin on Windows,
   a version loaded this session (left alone, "in use - restart and retry"), the status line and
   reload afterwards with no result window, the corner note for "nothing to purge", and the red
   notification for a copy that could not be removed, opening the purge's log (Copy error, Open log
@@ -264,10 +266,12 @@ Features line or spoiler: it is named in the "Compact rows" bullet's list of `..
 Installing bullet says old versions stay "until you purge them", and Safety says BetterMods deletes old
 versions only when you purge (Recycle Bin on Windows). The README's "Purge unused versions" section has
 the rest (only mods in the `Mods` folder count - other copies are ignored, what counts as used,
-duplicate copies, never the last version, in-use files, permanent delete off Windows, the exclusions,
-the corner notifications and the log window a problem opens). It needed no trim: the Installing
-bullet got shorter. A world no longer keeps a version from being purged; the page never said it did,
-so only the README changed there.
+duplicate copies, a mod switched off everywhere being uninstalled, in-use files, permanent delete off
+Windows, the exclusions, the corner notifications and the log window a problem opens). It needed no
+trim: the Installing bullet got shorter. A world no longer keeps a version from being purged; the page
+never said it did, so only the README changed there. Purge no longer keeps a last copy (a mod switched
+off in every profile and the game's settings is uninstalled); the page never promised one, so it is
+unchanged.
 
 **Restoring a world's missing mods** (the world-start offer to download what a world last loaded
 with and is no longer installed) has one clause on the "Singleplayer worlds remember their mods"

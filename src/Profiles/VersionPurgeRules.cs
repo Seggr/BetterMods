@@ -43,14 +43,6 @@ namespace BetterMods.Profiles
         /// </summary>
         public IEnumerable<string> DisabledMods;
 
-        /// <summary>
-        /// The version the session remembers for this profile while the mod is off (<c>ModGrouping</c>'s
-        /// pending choice), or null. For the live settings: the remembered choice of the profile they were
-        /// applied from, so an off mod counts the one version switching it back on would use - not that
-        /// one AND the newest.
-        /// </summary>
-        public string RememberedKey;
-
         /// <summary>What this reference is, for the texts ("profile 'Main'", "the game's mod settings"); null reads "a profile".</summary>
         public string Label;
     }
@@ -88,12 +80,18 @@ namespace BetterMods.Profiles
         public readonly List<PurgeCopy> Purge = new List<PurgeCopy>();
 
         /// <summary>
-        /// Copies that stay: one per used version, or the newest version's when nothing is used
-        /// (BetterMods never removes the last one). Mods-folder copies only.
+        /// Copies that stay: one per used version. Empty when nothing is used - every Mods-folder copy
+        /// then goes (<see cref="RemovesEveryCopy"/>). Mods-folder copies only.
         /// </summary>
         public readonly List<PurgeCopy> Kept = new List<PurgeCopy>();
 
         public bool HasWork => Purge.Count > 0;
+
+        /// <summary>
+        /// The plan removes every Mods-folder copy and keeps none: the mod is switched off everywhere, so
+        /// purging uninstalls it (copies outside the Mods folder, which purge ignores, may still be there).
+        /// </summary>
+        public bool RemovesEveryCopy => Purge.Count > 0 && Kept.Count == 0;
     }
 
     /// <summary>
@@ -104,16 +102,20 @@ namespace BetterMods.Profiles
     /// <para>
     /// Only properly installed copies count (<see cref="PurgeCopy.InModsFolder"/>): a copy anywhere
     /// else is not loaded from the data folder's Mods folder, so every rule here ignores it - it is not
-    /// a version, not a duplicate, never removed, never listed and never the "last copy" that stays.
+    /// a version, not a duplicate, never removed and never listed.
     /// </para>
     /// <para>
-    /// A version is <b>used</b> when any of these points at it: a profile of this client or of another
-    /// game version sharing the data folder (resolved by the <see cref="BareIdRules"/> calls
-    /// <c>ModGrouping.Resolve</c> makes - the newest version that is neither disabled nor blocked; with
-    /// the mod off, the version switching it on would use), the live <c>ClientSettings.DisabledMods</c> resolved the same way,
-    /// the version this process has loaded, and the version the card shows. A savegame's recorded mod
-    /// list does NOT keep a version: a world that still names one is offered it back, from the mod DB,
-    /// when it is next started (<c>Profiles.WorldRestoreRules</c>).
+    /// The references are the profiles of this client and of another game version sharing the data
+    /// folder, and the live <c>ClientSettings.DisabledMods</c>, each resolved by the <see cref="BareIdRules"/>
+    /// calls <c>ModGrouping.Resolve</c> makes (the newest version neither disabled nor blocked). A reference
+    /// with the mod switched off uses nothing (user ruling 2026-12-09). When EVERY reference has it off, the
+    /// mod is <b>unused</b>: no version is used - not the one this process has loaded, not the one its card
+    /// shows - and every Mods-folder copy may go, which uninstalls it (a copy the game has open is caught by
+    /// <c>ModFilePurger</c>'s in-use check). Otherwise a version is <b>used</b> when a reference with the mod
+    /// on resolves to it, when this process has loaded it, or when the card shows it with the mod on in the
+    /// viewed profile. There is no "last copy" rule. A savegame's recorded mod list does NOT keep a version:
+    /// a world that still names one is offered it back, from the mod DB, when it is next started
+    /// (<c>Profiles.WorldRestoreRules</c>).
     /// </para>
     /// </summary>
     public static class VersionPurgeRules
@@ -125,7 +127,8 @@ namespace BetterMods.Profiles
         /// the version the mod list shows: the newest neither disabled nor blocked. With the mod off - a
         /// bare id (still read as every copy off, never written), or every version listed, which is what
         /// a bare id is migrated to - the version switching it on would use: <paramref name="remembered"/>
-        /// when installed, else the newest not blocked, else the newest. Entries match trimmed and
+        /// when installed, else the newest not blocked, else the newest (<see cref="UsedKeys"/> no longer
+        /// counts that one: a reference with the mod off uses nothing). Entries match trimmed and
         /// case-insensitively, as a profile is applied. Null when nothing is installed.
         /// </summary>
         public static string ResolveKey(
@@ -164,8 +167,14 @@ namespace BetterMods.Profiles
         /// <paramref name="copies"/> newest version first (as <c>ModVersionGroup.Versions</c>);
         /// <paramref name="references"/> are the profiles and the live settings;
         /// <paramref name="residentVersion"/> the version this process has loaded (null for none);
-        /// <paramref name="selectedKey"/> the version the card shows. Only keys with a Mods-folder copy
-        /// are returned; copies elsewhere are ignored, also when resolving a profile's version.
+        /// <paramref name="selectedKey"/> the version the card shows, which counts only when
+        /// <paramref name="shownOn"/> (the mod is on in the profile the screen shows). Only keys with a
+        /// Mods-folder copy are returned; copies elsewhere are ignored, also when resolving a profile's version.
+        /// <para>
+        /// A reference with the mod off adds nothing. When no reference has it on (or there are none), the
+        /// mod is unused and the set is EMPTY: neither <paramref name="residentVersion"/> nor
+        /// <paramref name="selectedKey"/> counts then.
+        /// </para>
         /// <para>
         /// <paramref name="reasons"/>, when given, receives for each used key (installed spelling) what
         /// uses it, in the order found, each reason once (<see cref="KeptReasonsText"/> shows them).
@@ -181,7 +190,8 @@ namespace BetterMods.Profiles
             IEnumerable<PurgeReference> references,
             string residentVersion,
             string selectedKey,
-            IDictionary<string, List<string>> reasons = null)
+            IDictionary<string, List<string>> reasons = null,
+            bool shownOn = true)
         {
             HashSet<string> used = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             if (copies == null || copies.Count == 0) return used;
@@ -217,18 +227,25 @@ namespace BetterMods.Profiles
                 if (!list.Contains(why)) list.Add(why);
             }
 
+            // A reference with the mod off uses nothing - not even the version switching it on would pick.
+            bool onSomewhere = false;
             foreach (PurgeReference reference in references ?? Enumerable.Empty<PurgeReference>())
             {
                 if (reference == null) continue;
 
-                string key = ResolveKey(modId, keys, blocked, reference.DisabledMods, reference.RememberedKey, out bool off);
-                string label = string.IsNullOrWhiteSpace(reference.Label) ? "a profile" : reference.Label.Trim();
-                Use(key, off ? label + " (mod off: the version switching it on uses)" : label);
+                string key = ResolveKey(modId, keys, blocked, reference.DisabledMods, null, out bool off);
+                if (off || key == null) continue;
+
+                onSomewhere = true;
+                Use(key, string.IsNullOrWhiteSpace(reference.Label) ? "a profile" : reference.Label.Trim());
             }
+
+            // Off everywhere: unused. The loaded copy and the card's version do not keep it installed.
+            if (!onSomewhere) return used;
 
             if (!string.IsNullOrWhiteSpace(residentVersion) && !string.IsNullOrEmpty(modId)) Use(modId.Trim() + "@" + residentVersion.Trim(), "loaded this session");
 
-            Use(selectedKey, "shown on its card");
+            if (shownOn) Use(selectedKey, "shown on its card");
             return used;
         }
 
@@ -256,7 +273,8 @@ namespace BetterMods.Profiles
         /// <item>A used version keeps ONE copy - the primary, else its first Mods-folder copy - and
         /// every further copy of it goes.</item>
         /// <item>An unused version goes entirely.</item>
-        /// <item>Never the last copy: if no Mods-folder copy would be left, the newest version's stays.</item>
+        /// <item>No "last copy" rule: with nothing used, every Mods-folder copy goes
+        /// (<see cref="PurgePlan.RemovesEveryCopy"/>).</item>
         /// </list>
         /// </summary>
         public static PurgePlan Plan(IReadOnlyList<PurgeCopy> copies, ISet<string> used)
@@ -280,12 +298,10 @@ namespace BetterMods.Profiles
                 list.Add(copy);
             }
 
-            PurgeCopy fallback = null;
             foreach (string key in order)
             {
                 List<PurgeCopy> list = byKey[key];
                 PurgeCopy keeper = list.FirstOrDefault(c => c.Primary) ?? list[0];
-                fallback ??= keeper;
 
                 bool isUsed = used != null && used.Contains(key);
                 foreach (PurgeCopy copy in list)
@@ -293,12 +309,6 @@ namespace BetterMods.Profiles
                     if (isUsed && ReferenceEquals(copy, keeper)) plan.Kept.Add(copy);
                     else plan.Purge.Add(copy);
                 }
-            }
-
-            if (plan.Kept.Count == 0 && fallback != null)
-            {
-                plan.Purge.Remove(fallback);
-                plan.Kept.Add(fallback);
             }
 
             return plan;
@@ -502,10 +512,10 @@ namespace BetterMods.Profiles
         }
 
         /// <summary>
-        /// What keeps each of <paramref name="kept"/>, one line: "1.3.7 - profile 'Main' (mod off: the
-        /// version switching it on uses); 1.0.10 - loaded this session". <paramref name="reasons"/> as filled by
-        /// <see cref="UsedKeys"/> (matched case-insensitively); a copy with no reason is the one BetterMods
-        /// never removes ("the last copy, never removed"). Each version once. Empty for no copies.
+        /// What keeps each of <paramref name="kept"/>, one line: "1.3.7 - profile 'Main', the game's mod
+        /// settings; 1.0.10 - loaded this session". <paramref name="reasons"/> as filled by
+        /// <see cref="UsedKeys"/> (matched case-insensitively); a copy with no reason shows its version
+        /// alone. Each version once. Empty for no copies.
         /// </summary>
         public static string KeptReasonsText(IEnumerable<PurgeCopy> kept, IDictionary<string, List<string>> reasons)
         {
@@ -523,8 +533,9 @@ namespace BetterMods.Profiles
                     if (match != null) why = reasons[match];
                 }
 
-                string text = why != null && why.Count > 0 ? string.Join(", ", why) : "the last copy, never removed";
-                parts.Add(VersionText(copy) + " - " + ModUpdateRules.AsciiLine(text, 200));
+                parts.Add(why != null && why.Count > 0
+                    ? VersionText(copy) + " - " + ModUpdateRules.AsciiLine(string.Join(", ", why), 200)
+                    : VersionText(copy));
             }
 
             return string.Join("; ", parts);
@@ -550,7 +561,8 @@ namespace BetterMods.Profiles
         /// <summary>
         /// The message when there is nothing to remove: <see cref="NothingToPurgeText"/> and why.
         /// <paramref name="kept"/> is the plan's <see cref="PurgePlan.Kept"/> count: with nothing to
-        /// purge, one copy per version installed in the Mods folder (copies elsewhere never count).
+        /// purge, one copy per version installed in the Mods folder (copies elsewhere never count), each
+        /// one used - an unused mod always has work (its copies go).
         /// </summary>
         public static string NothingToPurgeBody(string name, int kept)
         {
@@ -560,20 +572,18 @@ namespace BetterMods.Profiles
         /// <summary>
         /// Why there is nothing to remove, one sentence (the info toast's second line). <paramref name="kept"/>
         /// as in <see cref="NothingToPurgeBody"/>. <paramref name="keptReasons"/> is
-        /// <see cref="KeptReasonsText"/> for the kept copies: with several versions kept it says what uses
-        /// each one, so a switched-off mod that keeps a version only because this session loaded it does not read as
-        /// "used by a profile". Null or blank gives the general sentence.
+        /// <see cref="KeptReasonsText"/> for the kept copies: it says what uses each kept version, whether one
+        /// version is kept or several. Null or blank gives the general sentence.
         /// </summary>
         public static string NothingToPurgeReason(int kept, string keptReasons = null)
         {
             if (kept <= 0) return "No version of it is installed in the Mods folder.";
 
-            if (kept == 1) return "Only one version is installed, and BetterMods never removes the last one.";
+            string lead = kept == 1 ? "Its only installed version is still used: " : "Each of its " + kept + " installed versions is still used: ";
 
-            if (!string.IsNullOrWhiteSpace(keptReasons)) return "Each of its " + kept + " installed versions is still used: " + keptReasons.Trim() + ".";
+            if (!string.IsNullOrWhiteSpace(keptReasons)) return lead + keptReasons.Trim() + ".";
 
-            return "Each of its " + kept + " installed versions is still used: by a profile, the game's own mod settings, "
-                   + "the copy this session loaded or the version the list shows.";
+            return lead + "by a profile, the game's own mod settings, the copy this session loaded or the version the list shows.";
         }
 
         /// <summary>The second line of every purge error toast.</summary>
@@ -637,6 +647,51 @@ namespace BetterMods.Profiles
                     : keptReasons.Trim()));
             }
 
+            lines.Add("");
+            lines.Add("A copy that is in use (loaded this session) is left alone; restart the game and purge again.");
+            return string.Join("\n", lines);
+        }
+
+        /// <summary>The confirm question's title when the plan removes every copy (<see cref="PurgePlan.RemovesEveryCopy"/>).</summary>
+        public static string UninstallTitle(string name) => "Uninstall " + Name(name) + "?";
+
+        /// <summary>The confirm button when the plan removes every copy.</summary>
+        public const string UninstallButton = "Uninstall";
+
+        /// <summary>
+        /// The confirm question's body, plain text (the caller escapes it for VTML), when the plan removes
+        /// every Mods-folder copy (<see cref="PurgePlan.RemovesEveryCopy"/>): the mod is switched off
+        /// everywhere, every copy that goes with its file name, where they go, that a world listing it offers
+        /// it back, and the in-use note. <paramref name="otherCopies"/> counts the copies outside the Mods
+        /// folder that purge ignores: with any, the mod is NOT uninstalled and the text says those stay.
+        /// Empty for a null plan.
+        /// </summary>
+        public static string UninstallBody(string name, PurgePlan plan, bool recycle, int otherCopies = 0)
+        {
+            if (plan == null) return "";
+
+            int n = plan.Purge.Count;
+            string lead = Name(name) + " is switched off in every profile and in the game's mod settings. This removes ";
+            List<string> lines = new List<string>
+            {
+                otherCopies > 0
+                    ? lead + (n == 1 ? "its only copy" : "all " + n + " copies") + " in the Mods folder; "
+                      + Count(otherCopies, "copy", "copies") + (otherCopies == 1 ? " elsewhere stays untouched:" : " elsewhere stay untouched:")
+                    : lead + (n == 1 ? "its only installed copy" : "all " + n + " installed copies") + " - the mod will be uninstalled:",
+                ""
+            };
+
+            foreach (PurgeCopy copy in plan.Purge)
+            {
+                lines.Add("- " + VersionText(copy) + ": " + ModUpdateRules.AsciiLine(FileName(copy.Path), 80));
+            }
+
+            lines.Add("");
+            lines.Add(recycle
+                ? "They go to the Recycle Bin."
+                : "They are deleted permanently. This cannot be undone.");
+            lines.Add("");
+            lines.Add("A world that lists it offers to download it again when it starts.");
             lines.Add("");
             lines.Add("A copy that is in use (loaded this session) is left alone; restart the game and purge again.");
             return string.Join("\n", lines);

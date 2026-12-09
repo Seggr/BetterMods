@@ -812,26 +812,32 @@ Updates keep every old version, so they pile up. **Purge unused versions**, the 
 row's `...` menu on the main-menu Mods screen (not on [classic cards](#mod-rows)), removes the
 installed versions of that mod that nothing uses. Only mods installed in your data folder's `Mods`
 folder count: a copy anywhere else (an `--addModPath` folder, the game's own folder, a read-only file)
-is ignored - never removed, and never counted as a version or a duplicate. A version counts as
-**used** when:
+is ignored - never removed, and never counted as a version or a duplicate.
 
-- any profile uses it - the newest version that profile has switched on; for a profile with the mod
-  off, the version switching it on would use. Profiles kept for other game versions count too;
-- the game's own current settings use it (the same rule; with the mod off, the version the profile
-  they came from would switch on - not also the newest);
-- the game has it loaded this session, or the row shows it.
+If the mod is switched **on** in at least one profile (profiles kept for other game versions count
+too) or in the game's own current settings, a version counts as **used** when:
+
+- a profile or the game's settings with the mod on use it - the newest version switched on there. A
+  profile with the mod **off** uses no version at all;
+- the game has it loaded this session, or the row shows it while the mod is on in the profile you
+  are looking at.
+
+If the mod is switched **off everywhere** - in every profile and in the game's settings - nothing uses
+it, not even the copy loaded this session or the version the row shows, and purging **uninstalls** it:
+every copy in the `Mods` folder goes. The question says so plainly (*Uninstall Teepee?* - "This
+removes all 3 installed copies - the mod will be uninstalled") and its button reads **Uninstall**.
 
 A world does **not** keep a version: if a world last loaded with a version that is purged, starting
 that world [offers to download it again](#missing-mods-when-you-start-a-world) - unless a newer
 version of the mod is installed by then.
 
-The same version installed twice counts once: the extra copies go and one stays. The last version in
-the `Mods` folder is never removed, and nothing is purged while mods are being installed. Once a
-version is gone - no copy of it left anywhere the game loads mods from - its "switched off" entries
-are removed too, from the game's settings and from every profile, so they do not pile up. A bare
+The same version installed twice counts once: the extra copies go and one stays. Nothing is purged
+while mods are being installed. Once a version is gone - no copy of it left anywhere the game loads
+mods from - its "switched off" entries are removed too, from the game's settings and from every
+profile, so they do not pile up; after an uninstall no entry for any of its versions is left. A bare
 "switched off" entry for the mod (its id with no version, which older BetterMods wrote and the game's
 own Mods screen can neither show nor clear) does not survive a purge either: it becomes one entry per
-version that is left, so those stay off. When nothing uses a version, the question and the "nothing
+version that is left, so those stay off, and goes when none is left. The question and the "nothing
 to purge" note say what keeps each version that stays (a profile, the game's settings, this session).
 
 It asks first and lists every version and file that will go. On **Windows** they go to the

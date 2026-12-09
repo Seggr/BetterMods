@@ -41,9 +41,10 @@ namespace BetterMods.Tests
             IReadOnlyList<PurgeCopy> copies,
             IEnumerable<PurgeReference> references = null,
             string resident = null,
-            string selected = null)
+            string selected = null,
+            bool shownOn = true)
         {
-            return VersionPurgeRules.UsedKeys(Id, copies, references, resident, selected);
+            return VersionPurgeRules.UsedKeys(Id, copies, references, resident, selected, null, shownOn);
         }
 
         private static string[] Keys(IEnumerable<PurgeCopy> copies) => copies.Select(c => c.Key).ToArray();
@@ -146,22 +147,19 @@ namespace BetterMods.Tests
             Assert.Equal(bare, migratedOtherOrderAndCase);
         }
 
-        [Theory]
-        [InlineData(null)]
-        [InlineData(K1)]
-        [InlineData("carryon@0.5.0")]
-        public void UsedKeys_MigratedProfile_KeepsWhatTheBareIdProfileKeeps(string remembered)
+        [Fact]
+        public void UsedKeys_MigratedProfile_KeepsWhatTheBareIdProfileKeeps_Nothing()
         {
+            // Both forms mean "mod off"; a reference with the mod off uses nothing, so both keep nothing.
             List<PurgeCopy> copies = new List<PurgeCopy> { Copy(K3, blocked: true), Copy(K2), Copy(K1) };
-            PurgeReference bare = new PurgeReference { DisabledMods = new[] { Id }, RememberedKey = remembered };
-            PurgeReference migrated = new PurgeReference { DisabledMods = new[] { K3, K2, K1 }, RememberedKey = remembered };
+            PurgeReference bare = Profile(Id);
+            PurgeReference migrated = Profile(K3, K2, K1);
 
-            HashSet<string> fromBare = Used(copies, new[] { bare });
-            HashSet<string> fromMigrated = Used(copies, new[] { migrated });
+            HashSet<string> fromBare = Used(copies, new[] { bare }, resident: "2.0.0", selected: K1);
+            HashSet<string> fromMigrated = Used(copies, new[] { migrated }, resident: "2.0.0", selected: K1);
 
-            Assert.Single(fromMigrated);
-            Assert.Equal(fromBare.OrderBy(k => k), fromMigrated.OrderBy(k => k));
-            Assert.Equal(remembered == K1 ? K1 : K2, fromMigrated.Single());
+            Assert.Empty(fromBare);
+            Assert.Empty(fromMigrated);
         }
 
         [Fact]
@@ -179,10 +177,10 @@ namespace BetterMods.Tests
         }
 
         [Fact]
-        public void UsedKeys_BareIdProfile_KeepsWhatSwitchingOnWouldUse()
+        public void UsedKeys_BareIdProfile_KeepsNothing()
         {
             HashSet<string> used = Used(ThreeVersions(), new[] { Profile(Id) });
-            Assert.Equal(new[] { K3 }, used.ToArray());
+            Assert.Empty(used);
         }
 
         [Fact]
@@ -218,30 +216,129 @@ namespace BetterMods.Tests
         }
 
         [Fact]
-        public void UsedKeys_OnlyAWorldListsAnything_NothingIsUsed_OnlyTheNewestStays()
+        public void UsedKeys_OnlyAWorldListsAnything_NothingIsUsed_EveryCopyGoes()
         {
-            // Every version a world might name (carryon@2.0.0, carryon@1.0.0) goes; the newest stays as
-            // the last copy, not because of any world.
+            // No reference at all: the mod is unused. Every version a world might name goes, and so
+            // does the newest - there is no "last copy" rule.
             HashSet<string> used = Used(ThreeVersions());
             Assert.Empty(used);
 
             PurgePlan plan = VersionPurgeRules.Plan(ThreeVersions(), used);
-            Assert.Equal(new[] { K2, K1 }, Keys(plan.Purge));
-            Assert.Equal(new[] { K3 }, Keys(plan.Kept));
+            Assert.Equal(new[] { K3, K2, K1 }, Keys(plan.Purge));
+            Assert.Empty(plan.Kept);
+            Assert.True(plan.RemovesEveryCopy);
         }
 
         [Fact]
         public void UsedKeys_Resident()
         {
-            HashSet<string> used = Used(ThreeVersions(), resident: "2.0.0");
-            Assert.Equal(new[] { K2 }, used.ToArray());
+            // On somewhere (resolves to K3): the loaded version is kept too.
+            HashSet<string> used = Used(ThreeVersions(), new[] { Profile() }, resident: "2.0.0");
+            Assert.Equal(new[] { K2, K3 }, used.OrderBy(k => k).ToArray());
+        }
+
+        [Fact]
+        public void UsedKeys_Resident_IgnoredWhenTheModIsUnused()
+        {
+            Assert.Empty(Used(ThreeVersions(), resident: "2.0.0"));
+            Assert.Empty(Used(ThreeVersions(), new[] { Profile(Id) }, resident: "2.0.0"));
         }
 
         [Fact]
         public void UsedKeys_Selected()
         {
-            HashSet<string> used = Used(ThreeVersions(), selected: K1);
-            Assert.Equal(new[] { K1 }, used.ToArray());
+            HashSet<string> used = Used(ThreeVersions(), new[] { Profile() }, selected: K1);
+            Assert.Equal(new[] { K1, K3 }, used.OrderBy(k => k).ToArray());
+        }
+
+        [Fact]
+        public void UsedKeys_Selected_IgnoredWhenTheModIsUnused()
+        {
+            Assert.Empty(Used(ThreeVersions(), selected: K1));
+            Assert.Empty(Used(ThreeVersions(), new[] { Profile(K3, K2, K1) }, selected: K1));
+        }
+
+        // ---------------------------------------------------------------- UsedKeys: on / off everywhere
+
+        [Fact]
+        public void UsedKeys_AllReferencesOff_WithResidentAndSelected_EmptySetAndReasons()
+        {
+            PurgeReference[] references = { Labelled("profile 'A'", Id), Labelled("profile 'B'", K3, K2, K1), Labelled("the game's mod settings", Id) };
+            Dictionary<string, List<string>> reasons = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
+
+            HashSet<string> used = VersionPurgeRules.UsedKeys(Id, ThreeVersions(), references, "2.0.0", K1, reasons);
+
+            Assert.Empty(used);
+            Assert.Empty(reasons);
+        }
+
+        [Fact]
+        public void UsedKeys_NoReferences_Empty()
+        {
+            Assert.Empty(Used(ThreeVersions(), null, resident: "3.0.0", selected: K3));
+            Assert.Empty(Used(ThreeVersions(), Array.Empty<PurgeReference>(), resident: "3.0.0", selected: K3));
+            Assert.Empty(Used(ThreeVersions(), new PurgeReference[] { null, null }, resident: "3.0.0", selected: K3));
+        }
+
+        [Fact]
+        public void UsedKeys_OneOnOthersOff_OnlyTheOnKey_PlusResident_PlusSelectedWhenShownOn()
+        {
+            // The on reference pins K2; the off ones would have resolved to K3 / K1 and add nothing.
+            PurgeReference[] references = { Profile(Id), Profile(K3), Profile(K3, K2, K1) };
+
+            Assert.Equal(new[] { K2 }, Used(ThreeVersions(), references).ToArray());
+            Assert.Equal(new[] { K1, K2 }, Used(ThreeVersions(), references, resident: "1.0.0").OrderBy(k => k).ToArray());
+            Assert.Equal(new[] { K2, K3 }, Used(ThreeVersions(), references, selected: K3, shownOn: true).OrderBy(k => k).ToArray());
+            Assert.Equal(new[] { K1, K2, K3 }, Used(ThreeVersions(), references, resident: "1.0.0", selected: K3).OrderBy(k => k).ToArray());
+        }
+
+        [Fact]
+        public void UsedKeys_ShownOff_NoSelected_ResidentStillCounts()
+        {
+            HashSet<string> used = Used(ThreeVersions(), new[] { Profile(K3) }, resident: "1.0.0", selected: K3, shownOn: false);
+
+            Assert.Equal(new[] { K1, K2 }, used.OrderBy(k => k).ToArray());
+        }
+
+        [Fact]
+        public void UsedKeys_ShownOn_DefaultsToTrue()
+        {
+            PurgeReference[] references = { Profile(K3) };
+
+            HashSet<string> byDefault = VersionPurgeRules.UsedKeys(Id, ThreeVersions(), references, null, K1);
+            HashSet<string> withReasonsByDefault = VersionPurgeRules.UsedKeys(Id, ThreeVersions(), references, null, K1, new Dictionary<string, List<string>>());
+
+            Assert.Equal(new[] { K1, K2 }, byDefault.OrderBy(k => k).ToArray());
+            Assert.Equal(byDefault.OrderBy(k => k), withReasonsByDefault.OrderBy(k => k));
+            Assert.Equal(byDefault.OrderBy(k => k), Used(ThreeVersions(), references, selected: K1, shownOn: true).OrderBy(k => k));
+        }
+
+        [Fact]
+        public void UsedKeys_EveryEnabledVersionBlocked_CountsAsOff()
+        {
+            // K3 is blocked; the profile disables K2 and K1, so nothing it enables can load: off.
+            List<PurgeCopy> copies = new List<PurgeCopy> { Copy(K3, blocked: true), Copy(K2), Copy(K1) };
+            PurgeReference blockedOnly = Profile(K2, K1);
+
+            Assert.Empty(Used(copies, new[] { blockedOnly }, resident: "3.0.0", selected: K3));
+
+            List<PurgeCopy> allBlocked = new List<PurgeCopy> { Copy(K3, blocked: true), Copy(K2, blocked: true), Copy(K1, blocked: true) };
+            Assert.Empty(Used(allBlocked, new[] { Profile() }, resident: "2.0.0", selected: K2));
+
+            // Next to a reference that has it on, the blocked-only one still adds nothing.
+            Assert.Equal(new[] { K2 }, Used(copies, new[] { blockedOnly, Profile() }).ToArray());
+        }
+
+        [Fact]
+        public void UsedKeys_Reasons_PlainLabelOnly_NoOffNote()
+        {
+            PurgeReference[] references = { Labelled("profile 'Main'"), Labelled("profile 'Off'", Id), Labelled("the game's mod settings", K3) };
+            Dictionary<string, List<string>> reasons = Reasons(ThreeVersions(), references);
+
+            Assert.Equal(new[] { "profile 'Main'" }, reasons[K3]);
+            Assert.Equal(new[] { "the game's mod settings" }, reasons[K2]);
+            Assert.False(reasons.ContainsKey(K1));
+            Assert.DoesNotContain(reasons.Values.SelectMany(v => v), r => r.Contains("mod off") || r.Contains("profile 'Off'"));
         }
 
         [Fact]
@@ -261,11 +358,13 @@ namespace BetterMods.Tests
         [Fact]
         public void UsedKeys_OutsideOnlyKeys_IgnoredFromResidentAndSelected()
         {
+            // On in the profile (pinned to K1), so resident and selected would count - but K3 is outside only.
             List<PurgeCopy> copies = new List<PurgeCopy> { Outside(K3), Copy(K2), Copy(K1) };
+            PurgeReference[] on = { Profile(K2) };
 
-            Assert.Empty(Used(copies, resident: "3.0.0"));
-            Assert.Empty(Used(copies, selected: K3));
-            Assert.Empty(Used(copies, resident: "3.0.0", selected: K3));
+            Assert.Equal(new[] { K1 }, Used(copies, on, resident: "3.0.0").ToArray());
+            Assert.Equal(new[] { K1 }, Used(copies, on, selected: K3).ToArray());
+            Assert.Equal(new[] { K1 }, Used(copies, on, resident: "3.0.0", selected: K3).ToArray());
         }
 
         [Fact]
@@ -279,7 +378,7 @@ namespace BetterMods.Tests
         public void UsedKeys_KeyWithACopyInsideAndOutside_Counts()
         {
             List<PurgeCopy> copies = new List<PurgeCopy> { Outside(K3), Copy(K3, primary: false), Copy(K1) };
-            Assert.Equal(new[] { K3 }, Used(copies, selected: K3).ToArray());
+            Assert.Equal(new[] { K1, K3 }, Used(copies, new[] { Profile(K3) }, selected: K3).OrderBy(k => k).ToArray());
         }
 
         // ---------------------------------------------------------------- ResolveKey: switchedOff
@@ -325,10 +424,8 @@ namespace BetterMods.Tests
 
         // ---------------------------------------------------------------- UsedKeys: reasons
 
-        private const string OffSuffix = " (mod off: the version switching it on uses)";
-
-        private static PurgeReference Labelled(string label, string remembered, params string[] disabled) =>
-            new PurgeReference { DisabledMods = disabled, RememberedKey = remembered, Label = label };
+        private static PurgeReference Labelled(string label, params string[] disabled) =>
+            new PurgeReference { DisabledMods = disabled, Label = label };
 
         private static Dictionary<string, List<string>> Reasons(
             IReadOnlyList<PurgeCopy> copies,
@@ -345,20 +442,20 @@ namespace BetterMods.Tests
         [Fact]
         public void Reasons_ReferenceOn_IsItsLabel()
         {
-            Dictionary<string, List<string>> reasons = Reasons(ThreeVersions(), new[] { Labelled("profile 'Main'", K1) });
+            Dictionary<string, List<string>> reasons = Reasons(ThreeVersions(), new[] { Labelled("profile 'Main'") });
 
             Assert.Equal(new[] { K3 }, reasons.Keys.ToArray());
             Assert.Equal(new[] { "profile 'Main'" }, reasons[K3]);
         }
 
         [Fact]
-        public void Reasons_ReferenceOff_IsItsLabelWithTheOffNote()
+        public void Reasons_ReferenceOff_GivesNoReason()
         {
-            Dictionary<string, List<string>> bare = Reasons(ThreeVersions(), new[] { Labelled("profile 'Main'", K1, Id) });
-            Dictionary<string, List<string>> keys = Reasons(ThreeVersions(), new[] { Labelled("the game's mod settings", K2, K3, K2, K1) });
+            Dictionary<string, List<string>> bare = Reasons(ThreeVersions(), new[] { Labelled("profile 'Main'", Id) });
+            Dictionary<string, List<string>> keys = Reasons(ThreeVersions(), new[] { Labelled("the game's mod settings", K3, K2, K1) });
 
-            Assert.Equal(new[] { "profile 'Main'" + OffSuffix }, bare[K1]);
-            Assert.Equal(new[] { "the game's mod settings" + OffSuffix }, keys[K2]);
+            Assert.Empty(bare);
+            Assert.Empty(keys);
         }
 
         [Theory]
@@ -367,21 +464,21 @@ namespace BetterMods.Tests
         [InlineData("   ")]
         public void Reasons_BlankLabel_ReadsAProfile(string label)
         {
-            Assert.Equal(new[] { "a profile" }, Reasons(ThreeVersions(), new[] { Labelled(label, null) })[K3]);
-            Assert.Equal(new[] { "a profile" + OffSuffix }, Reasons(ThreeVersions(), new[] { Labelled(label, null, Id) })[K3]);
+            Assert.Equal(new[] { "a profile" }, Reasons(ThreeVersions(), new[] { Labelled(label) })[K3]);
+            Assert.Empty(Reasons(ThreeVersions(), new[] { Labelled(label, Id) }));
         }
 
         [Fact]
         public void Reasons_LabelIsTrimmed()
         {
-            Assert.Equal(new[] { "profile 'Main'" }, Reasons(ThreeVersions(), new[] { Labelled("  profile 'Main'  ", null) })[K3]);
+            Assert.Equal(new[] { "profile 'Main'" }, Reasons(ThreeVersions(), new[] { Labelled("  profile 'Main'  ") })[K3]);
         }
 
         [Fact]
         public void Reasons_AWorldsListKeepsNothing_NoSavegameReason()
         {
             // Versions only worlds name (K2, K1) get no reason and no entry: nothing keeps them.
-            Dictionary<string, List<string>> reasons = Reasons(ThreeVersions(), new[] { Labelled("profile 'Main'", null) });
+            Dictionary<string, List<string>> reasons = Reasons(ThreeVersions(), new[] { Labelled("profile 'Main'") });
 
             Assert.Equal(new[] { K3 }, reasons.Keys.ToArray());
             Assert.Equal(new[] { "profile 'Main'" }, reasons[K3]);
@@ -397,13 +494,31 @@ namespace BetterMods.Tests
         [Fact]
         public void Reasons_Resident_IsLoadedThisSession()
         {
-            Assert.Equal(new[] { "loaded this session" }, Reasons(ThreeVersions(), resident: " 2.0.0 ")[K2]);
+            Assert.Equal(new[] { "loaded this session" }, Reasons(ThreeVersions(), new[] { Labelled("profile 'Main'") }, resident: " 2.0.0 ")[K2]);
+        }
+
+        [Fact]
+        public void Reasons_Resident_NoneWhenTheModIsUnused()
+        {
+            Assert.Empty(Reasons(ThreeVersions(), resident: " 2.0.0 "));
+            Assert.Empty(Reasons(ThreeVersions(), new[] { Labelled("profile 'Main'", Id) }, resident: " 2.0.0 "));
         }
 
         [Fact]
         public void Reasons_Selected_IsShownOnItsCard()
         {
-            Assert.Equal(new[] { "shown on its card" }, Reasons(ThreeVersions(), selected: "CARRYON@1.0.0")[K1]);
+            Assert.Equal(new[] { "shown on its card" }, Reasons(ThreeVersions(), new[] { Labelled("profile 'Main'") }, selected: "CARRYON@1.0.0")[K1]);
+        }
+
+        [Fact]
+        public void Reasons_Selected_NoneWhenTheModIsUnusedOrShownOff()
+        {
+            Assert.Empty(Reasons(ThreeVersions(), selected: "CARRYON@1.0.0"));
+            Assert.Empty(Reasons(ThreeVersions(), new[] { Labelled("profile 'Main'", Id) }, selected: "CARRYON@1.0.0"));
+
+            Dictionary<string, List<string>> shownOff = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
+            VersionPurgeRules.UsedKeys(Id, ThreeVersions(), new[] { Labelled("profile 'Main'") }, null, "CARRYON@1.0.0", shownOff, shownOn: false);
+            Assert.Equal(new[] { K3 }, shownOff.Keys.ToArray());
         }
 
         [Fact]
@@ -412,7 +527,7 @@ namespace BetterMods.Tests
             List<PurgeCopy> copies = new List<PurgeCopy> { Copy("CarryOn@3.0.0"), Copy(K1) };
             Dictionary<string, List<string>> reasons = new Dictionary<string, List<string>>(StringComparer.Ordinal);
 
-            VersionPurgeRules.UsedKeys(Id, copies, null, " 3.0.0 ", "CARRYON@1.0.0", reasons);
+            VersionPurgeRules.UsedKeys(Id, copies, new[] { Profile("carryon@3.0.0") }, " 3.0.0 ", "CARRYON@1.0.0", reasons);
 
             Assert.Equal(new[] { "CarryOn@3.0.0", K1 }, reasons.Keys.OrderBy(k => k, StringComparer.Ordinal).ToArray());
         }
@@ -422,7 +537,7 @@ namespace BetterMods.Tests
         {
             Dictionary<string, List<string>> reasons = Reasons(
                 ThreeVersions(),
-                new[] { Labelled("profile 'A'", null), Labelled("profile 'A'", null), Labelled("profile 'B'", null) },
+                new[] { Labelled("profile 'A'"), Labelled("profile 'A'"), Labelled("profile 'B'") },
                 resident: "3.0.0",
                 selected: K3);
 
@@ -434,7 +549,7 @@ namespace BetterMods.Tests
         public void Reasons_OnlyForUsedKeys_AndTheSetIsUnchanged()
         {
             List<PurgeCopy> copies = new List<PurgeCopy> { Outside(K3), Copy(K2), Copy(K1) };
-            PurgeReference[] references = { Labelled("profile 'Main'", null, K2) };
+            PurgeReference[] references = { Labelled("profile 'Main'", K2) };
 
             Dictionary<string, List<string>> reasons = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
             HashSet<string> with = VersionPurgeRules.UsedKeys(Id, copies, references, "3.0.0", K3, reasons);
@@ -462,75 +577,59 @@ namespace BetterMods.Tests
         private static List<PurgeCopy> TeepeeCopies() => new List<PurgeCopy> { TeepeeCopy(T137), TeepeeCopy(T121), TeepeeCopy(T1010) };
 
         /// <summary>
-        /// The live reference as the mods screen builds it (ModsScreenProfileUi.Purge.cs PurgePlanFor): the
-        /// applied profile's remembered version, none while a hidden profile is active.
+        /// The live reference as the mods screen builds it (ModsScreenProfileUi.Purge.cs PurgePlanFor): its
+        /// disabled list and label only - no remembered version any more.
         /// </summary>
-        private static PurgeReference LiveReference(IEnumerable<string> live, string appliedProfileRemembered, bool hiddenProfileActive) =>
-            new PurgeReference
-            {
-                DisabledMods = live,
-                RememberedKey = hiddenProfileActive ? null : appliedProfileRemembered,
-                Label = "the game's mod settings"
-            };
+        private static PurgeReference LiveReference(IEnumerable<string> live) =>
+            new PurgeReference { DisabledMods = live, Label = "the game's mod settings" };
+
+        /// <summary>Teepee off everywhere: nothing used, every copy goes, the mod is uninstalled.</summary>
+        private static void AssertTeepeeUninstalled(HashSet<string> used)
+        {
+            Assert.Empty(used);
+
+            PurgePlan plan = VersionPurgeRules.Plan(TeepeeCopies(), used);
+            Assert.Equal(new[] { T137, T121, T1010 }, Keys(plan.Purge));
+            Assert.Empty(plan.Kept);
+            Assert.True(plan.RemovesEveryCopy);
+        }
 
         [Fact]
-        public void Teepee_OffEverywhere_RememberedMiddle_WorldListsOldest_KeepsOnlyTheRemembered()
+        public void Teepee_OffEverywhere_WorldListsOldest_EveryCopyGoes()
         {
-            // The savegame 'Home' still records teepee@1.0.10, but a world's list no longer keeps a
-            // version (it is offered back when that world starts): only the remembered 1.2.1 stays.
+            // The savegame 'Home' still records teepee@1.0.10, but a world's list keeps nothing, and a
+            // reference with the mod off uses nothing: the mod is unused and uninstalled.
             string[] allOff = { T137, T121, T1010 };
-            PurgeReference profile = Labelled("profile 'Main'", T121, allOff);
-            PurgeReference live = Labelled("the game's mod settings", T121, allOff);
+            PurgeReference profile = Labelled("profile 'Main'", allOff);
+            PurgeReference live = Labelled("the game's mod settings", allOff);
             Dictionary<string, List<string>> reasons = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
 
             HashSet<string> used = VersionPurgeRules.UsedKeys(Teepee, TeepeeCopies(), new[] { profile, live }, null, null, reasons);
 
-            Assert.Equal(new[] { T121 }, used.ToArray());
-
-            PurgePlan plan = VersionPurgeRules.Plan(TeepeeCopies(), used);
-            Assert.Equal(new[] { T137, T1010 }, Keys(plan.Purge));
-            Assert.Equal(new[] { T121 }, Keys(plan.Kept));
-
-            Assert.Equal(
-                "1.2.1 - profile 'Main'" + OffSuffix + ", the game's mod settings" + OffSuffix,
-                VersionPurgeRules.KeptReasonsText(plan.Kept, reasons));
+            AssertTeepeeUninstalled(used);
+            Assert.Empty(reasons);
         }
 
         [Theory]
         [InlineData(null)]
         [InlineData(T121)]
-        public void Teepee_LiveWithoutRememberedKey_TakesTheAppliedProfiles(string selected)
+        public void Teepee_OffInProfileAndLive_EveryCopyGoes_WhateverTheCardShows(string selected)
         {
             string[] allOff = { T137, T121, T1010 };
-            PurgeReference profile = Labelled("profile 'Main'", T121, allOff);
+            PurgeReference profile = Labelled("profile 'Main'", allOff);
+            PurgeReference live = LiveReference(allOff);
 
-            // The old wiring: the live reference had no remembered key, so "off" resolved to the newest.
-            PurgeReference oldLive = new PurgeReference { DisabledMods = allOff, Label = "the game's mod settings" };
-            HashSet<string> before = VersionPurgeRules.UsedKeys(Teepee, TeepeeCopies(), new[] { profile, oldLive }, null, selected);
-            Assert.Contains(T137, before);
-
-            // The screen now gives it the applied profile's remembered key. A world that recorded
-            // teepee@1.0.10 no longer keeps it.
-            PurgeReference newLive = LiveReference(allOff, appliedProfileRemembered: T121, hiddenProfileActive: false);
-            HashSet<string> used = VersionPurgeRules.UsedKeys(Teepee, TeepeeCopies(), new[] { profile, newLive }, null, selected);
-
-            Assert.Equal(new[] { T121 }, used.ToArray());
-
-            PurgePlan plan = VersionPurgeRules.Plan(TeepeeCopies(), used);
-            Assert.Equal(new[] { T137, T1010 }, Keys(plan.Purge));
-            Assert.Equal(new[] { T121 }, Keys(plan.Kept));
+            AssertTeepeeUninstalled(VersionPurgeRules.UsedKeys(Teepee, TeepeeCopies(), new[] { profile, live }, "1.2.1", selected));
+            AssertTeepeeUninstalled(VersionPurgeRules.UsedKeys(Teepee, TeepeeCopies(), new[] { profile, live }, "1.2.1", selected, null, shownOn: false));
         }
 
         [Fact]
-        public void Teepee_HiddenProfileActive_LiveHasNoRememberedKey_KeepsTheNewest()
+        public void Teepee_HiddenProfileActive_LiveOnlyAndOff_EveryCopyGoes()
         {
-            // Documents the wiring: with a hidden profile applied the live list has no profile to take a
-            // remembered version from, so switching it on would use the newest - which then stays.
-            string[] allOff = { T137, T121, T1010 };
-            PurgeReference live = LiveReference(allOff, appliedProfileRemembered: T121, hiddenProfileActive: true);
-
-            Assert.Null(live.RememberedKey);
-            Assert.Equal(new[] { T137 }, VersionPurgeRules.UsedKeys(Teepee, TeepeeCopies(), new[] { live }, null, null).ToArray());
+            // With a hidden profile applied the live list is the only reference; with the mod off there
+            // (bare id or every key listed) nothing is used - not even the newest.
+            AssertTeepeeUninstalled(VersionPurgeRules.UsedKeys(Teepee, TeepeeCopies(), new[] { LiveReference(new[] { T137, T121, T1010 }) }, null, null));
+            AssertTeepeeUninstalled(VersionPurgeRules.UsedKeys(Teepee, TeepeeCopies(), new[] { LiveReference(new[] { Teepee }) }, null, T137));
         }
 
         [Fact]
@@ -578,31 +677,81 @@ namespace BetterMods.Tests
         }
 
         [Fact]
-        public void Plan_SingleVersion_NeverPurged()
+        public void Plan_SingleUnusedVersion_IsPurged()
         {
             PurgePlan plan = VersionPurgeRules.Plan(new List<PurgeCopy> { Copy(K1) }, new HashSet<string>());
-            Assert.False(plan.HasWork);
-            Assert.Equal(new[] { K1 }, Keys(plan.Kept));
+            Assert.True(plan.HasWork);
+            Assert.Equal(new[] { K1 }, Keys(plan.Purge));
+            Assert.Empty(plan.Kept);
+            Assert.True(plan.RemovesEveryCopy);
         }
 
         [Fact]
-        public void Plan_NothingUsed_NewestStays()
+        public void Plan_NothingUsed_EveryCopyGoes()
         {
             PurgePlan plan = VersionPurgeRules.Plan(ThreeVersions(), new HashSet<string>());
-            Assert.Equal(new[] { K3 }, Keys(plan.Kept));
-            Assert.Equal(new[] { K2, K1 }, Keys(plan.Purge));
+            Assert.Empty(plan.Kept);
+            Assert.Equal(new[] { K3, K2, K1 }, Keys(plan.Purge));
+            Assert.True(plan.RemovesEveryCopy);
         }
 
         [Fact]
-        public void Plan_NothingUsed_OutsideCopyIgnored_InFolderCopyIsTheLastOneAndStays()
+        public void Plan_NothingUsed_DuplicatesIncluded_EveryModsFolderCopyGoes()
+        {
+            PurgeCopy k3 = Copy(K3);
+            PurgeCopy k3Dup = Copy(K3, primary: false);
+            PurgeCopy k1 = Copy(K1);
+            PurgeCopy k1Dup = Copy(K1, primary: false);
+            PurgePlan plan = VersionPurgeRules.Plan(new List<PurgeCopy> { k3, k3Dup, k1, k1Dup }, Set());
+
+            Assert.Equal(new[] { k3, k3Dup, k1, k1Dup }, plan.Purge);
+            Assert.Empty(plan.Kept);
+            Assert.True(plan.RemovesEveryCopy);
+        }
+
+        [Fact]
+        public void Plan_NullUsed_IsNothingUsed()
+        {
+            PurgePlan plan = VersionPurgeRules.Plan(ThreeVersions(), null);
+            Assert.Equal(new[] { K3, K2, K1 }, Keys(plan.Purge));
+            Assert.True(plan.RemovesEveryCopy);
+        }
+
+        [Fact]
+        public void Plan_SomeUsed_DoesNotRemoveEveryCopy()
+        {
+            Assert.False(VersionPurgeRules.Plan(ThreeVersions(), Set(K1)).RemovesEveryCopy);
+            Assert.False(VersionPurgeRules.Plan(new List<PurgeCopy> { Copy(K3), Copy(K3, primary: false) }, Set(K3)).RemovesEveryCopy);
+            Assert.False(VersionPurgeRules.Plan(ThreeVersions(), Set(K3, K2, K1)).RemovesEveryCopy);
+        }
+
+        [Fact]
+        public void Plan_EmptyOrOutsideOnly_NoWork_DoesNotRemoveEveryCopy()
+        {
+            PurgePlan none = VersionPurgeRules.Plan(null, null);
+            PurgePlan empty = VersionPurgeRules.Plan(new List<PurgeCopy>(), Set());
+            PurgePlan outside = VersionPurgeRules.Plan(new List<PurgeCopy> { Outside(K3), Outside(K1) }, Set());
+
+            foreach (PurgePlan plan in new[] { none, empty, outside })
+            {
+                Assert.False(plan.HasWork);
+                Assert.False(plan.RemovesEveryCopy);
+                Assert.Empty(plan.Purge);
+                Assert.Empty(plan.Kept);
+            }
+        }
+
+        [Fact]
+        public void Plan_NothingUsed_OutsideCopyIgnored_InFolderCopyGoes()
         {
             PurgeCopy outside = Outside(K2);
             List<PurgeCopy> copies = new List<PurgeCopy> { Copy(K3), outside };
             PurgePlan plan = VersionPurgeRules.Plan(copies, new HashSet<string>());
 
-            Assert.Equal(new[] { K3 }, Keys(plan.Kept));
-            Assert.Empty(plan.Purge);
-            Assert.False(plan.HasWork);
+            Assert.Empty(plan.Kept);
+            Assert.Equal(new[] { K3 }, Keys(plan.Purge));
+            Assert.True(plan.HasWork);
+            Assert.True(plan.RemovesEveryCopy);
             Assert.DoesNotContain(outside, plan.Kept);
             Assert.DoesNotContain(outside, plan.Purge);
         }
@@ -624,14 +773,16 @@ namespace BetterMods.Tests
         }
 
         [Fact]
-        public void Plan_NewestOutside_UsedThere_InFolderNewestIsKept()
+        public void Plan_NewestOutside_UsedThere_IgnoredSoTheInFolderCopiesAreUnused()
         {
-            // UsedKeys never returns an outside-only key; even if handed one, Plan ignores it.
+            // UsedKeys never returns an outside-only key; even if handed one, Plan ignores it - and with no
+            // "last copy" rule nothing in the Mods folder is kept.
             List<PurgeCopy> copies = new List<PurgeCopy> { Outside(K3), Copy(K2), Copy(K1) };
             PurgePlan plan = VersionPurgeRules.Plan(copies, Set(K3));
 
-            Assert.Equal(new[] { K2 }, Keys(plan.Kept));
-            Assert.Equal(new[] { K1 }, Keys(plan.Purge));
+            Assert.Empty(plan.Kept);
+            Assert.Equal(new[] { K2, K1 }, Keys(plan.Purge));
+            Assert.True(plan.RemovesEveryCopy);
         }
 
         [Fact]
@@ -692,14 +843,15 @@ namespace BetterMods.Tests
         }
 
         [Fact]
-        public void Plan_OnlyDuplicatesOfOneVersion_NothingUsed_OneStays()
+        public void Plan_OnlyDuplicatesOfOneVersion_NothingUsed_BothGo()
         {
             PurgeCopy primary = Copy(K1);
             PurgeCopy duplicate = Copy(K1, primary: false);
             PurgePlan plan = VersionPurgeRules.Plan(new List<PurgeCopy> { primary, duplicate }, new HashSet<string>());
 
-            Assert.Same(primary, Assert.Single(plan.Kept));
-            Assert.Same(duplicate, Assert.Single(plan.Purge));
+            Assert.Empty(plan.Kept);
+            Assert.Equal(new[] { primary, duplicate }, plan.Purge);
+            Assert.True(plan.RemovesEveryCopy);
         }
 
         [Fact]
@@ -892,10 +1044,11 @@ namespace BetterMods.Tests
         }
 
         [Fact]
-        public void NothingToPurgeBody_OneVersion_NeverRemovesTheLast()
+        public void NothingToPurgeBody_OneVersion_IsStillUsed()
         {
             Assert.Equal(
-                "No unused versions of Carry On.\n\nOnly one version is installed, and BetterMods never removes the last one.",
+                "No unused versions of Carry On.\n\nIts only installed version is still used: by a profile, the game's own mod settings, "
+                + "the copy this session loaded or the version the list shows.",
                 VersionPurgeRules.NothingToPurgeBody("Carry On", 1));
         }
 
@@ -908,7 +1061,8 @@ namespace BetterMods.Tests
 
             Assert.StartsWith("No unused versions of Carry On.\n\n", body);
             Assert.Contains("Each of its " + kept + " installed versions is still used", body);
-            Assert.DoesNotContain("Only one version", body);
+            Assert.DoesNotContain("Its only installed version", body);
+            Assert.DoesNotContain("never removes", body);
         }
 
         [Theory]
@@ -979,7 +1133,8 @@ namespace BetterMods.Tests
         [Theory]
         [InlineData(-1, "No version of it is installed in the Mods folder.")]
         [InlineData(0, "No version of it is installed in the Mods folder.")]
-        [InlineData(1, "Only one version is installed, and BetterMods never removes the last one.")]
+        [InlineData(1, "Its only installed version is still used: by a profile, the game's own mod settings, "
+                       + "the copy this session loaded or the version the list shows.")]
         [InlineData(3, "Each of its 3 installed versions is still used: by a profile, the game's own mod settings, "
                        + "the copy this session loaded or the version the list shows.")]
         public void NothingToPurgeReason_Cases(int kept, string expected)
@@ -1004,22 +1159,46 @@ namespace BetterMods.Tests
                 VersionPurgeRules.NothingToPurgeReason(2, "  3.0.0 - profile 'Main'; 1.0.0 - savegame 'Home' "));
         }
 
+        [Fact]
+        public void NothingToPurgeReason_OneKept_WithReasons_SaysWhatUsesIt()
+        {
+            Assert.Equal(
+                "Its only installed version is still used: 3.0.0 - profile 'Main', loaded this session.",
+                VersionPurgeRules.NothingToPurgeReason(1, " 3.0.0 - profile 'Main', loaded this session  "));
+        }
+
         [Theory]
         [InlineData(null)]
         [InlineData("")]
         [InlineData("   ")]
         public void NothingToPurgeReason_BlankReasons_IsTheGeneralSentence(string reasons)
         {
+            Assert.Equal(VersionPurgeRules.NothingToPurgeReason(1), VersionPurgeRules.NothingToPurgeReason(1, reasons));
             Assert.Equal(VersionPurgeRules.NothingToPurgeReason(3), VersionPurgeRules.NothingToPurgeReason(3, reasons));
         }
 
         [Theory]
         [InlineData(-1)]
         [InlineData(0)]
-        [InlineData(1)]
-        public void NothingToPurgeReason_NoneOrOneKept_IgnoresTheReasons(int kept)
+        public void NothingToPurgeReason_NoneKept_IgnoresTheReasons(int kept)
         {
             Assert.Equal(VersionPurgeRules.NothingToPurgeReason(kept), VersionPurgeRules.NothingToPurgeReason(kept, "3.0.0 - profile 'Main'"));
+        }
+
+        [Theory]
+        [InlineData(0, null)]
+        [InlineData(0, "3.0.0 - profile 'Main'")]
+        [InlineData(1, null)]
+        [InlineData(1, "3.0.0 - profile 'Main'")]
+        [InlineData(4, null)]
+        [InlineData(4, "3.0.0 - profile 'Main'; 1.0.0 - loaded this session")]
+        public void NothingToPurgeReason_NeverMentionsALastCopyRule(int kept, string reasons)
+        {
+            string text = VersionPurgeRules.NothingToPurgeReason(kept, reasons);
+
+            Assert.DoesNotContain("never removes", text);
+            Assert.DoesNotContain("last one", text);
+            Assert.All(text, c => Assert.True(c >= 0x20 && c < 0x7f, "non-ASCII char U+" + ((int)c).ToString("X4")));
         }
 
         // ---------------------------------------------------------------- kept reasons
@@ -1036,20 +1215,20 @@ namespace BetterMods.Tests
         {
             string text = VersionPurgeRules.KeptReasonsText(
                 new[] { Copy(K3), Copy(K1) },
-                Why((K1, new[] { "savegame 'Home'" }), (K3, new[] { "profile 'Main'" + OffSuffix, "shown on its card" })));
+                Why((K1, new[] { "savegame 'Home'" }), (K3, new[] { "profile 'Main'", "shown on its card" })));
 
-            Assert.Equal("3.0.0 - profile 'Main'" + OffSuffix + ", shown on its card; 1.0.0 - savegame 'Home'", text);
+            Assert.Equal("3.0.0 - profile 'Main', shown on its card; 1.0.0 - savegame 'Home'", text);
         }
 
         [Fact]
-        public void KeptReasonsText_NoReason_IsTheLastCopy()
+        public void KeptReasonsText_NoReason_IsJustTheVersion()
         {
-            Assert.Equal("3.0.0 - the last copy, never removed", VersionPurgeRules.KeptReasonsText(new[] { Copy(K3) }, Why()));
-            Assert.Equal("3.0.0 - the last copy, never removed", VersionPurgeRules.KeptReasonsText(new[] { Copy(K3) }, null));
-            Assert.Equal("3.0.0 - the last copy, never removed",
-                VersionPurgeRules.KeptReasonsText(new[] { Copy(K3) }, Why((K3, Array.Empty<string>()))));
-            Assert.Equal("3.0.0 - the last copy, never removed; 1.0.0 - a savegame",
+            Assert.Equal("3.0.0", VersionPurgeRules.KeptReasonsText(new[] { Copy(K3) }, Why()));
+            Assert.Equal("3.0.0", VersionPurgeRules.KeptReasonsText(new[] { Copy(K3) }, null));
+            Assert.Equal("3.0.0", VersionPurgeRules.KeptReasonsText(new[] { Copy(K3) }, Why((K3, Array.Empty<string>()))));
+            Assert.Equal("3.0.0; 1.0.0 - a savegame",
                 VersionPurgeRules.KeptReasonsText(new[] { Copy(K3), Copy(K1) }, Why((K1, new[] { "a savegame" }))));
+            Assert.DoesNotContain("last copy", VersionPurgeRules.KeptReasonsText(new[] { Copy(K3), Copy(K1) }, null));
         }
 
         [Fact]
@@ -1109,6 +1288,155 @@ namespace BetterMods.Tests
 
             Assert.Contains("\nKept: 3.0.0, 1.0.0\n", body);
             Assert.Equal(VersionPurgeRules.ConfirmBody("Carry On", plan, recycle: true), body);
+        }
+
+        // ---------------------------------------------------------------- uninstall question (every copy goes)
+
+        private const string OffEverywhere = " is switched off in every profile and in the game's mod settings. This removes ";
+        private const string WorldLine = "A world that lists it offers to download it again when it starts.";
+        private const string InUseLine = "A copy that is in use (loaded this session) is left alone; restart the game and purge again.";
+
+        private static PurgePlan UnusedPlan(params PurgeCopy[] copies) => VersionPurgeRules.Plan(copies.ToList(), Set());
+
+        [Fact]
+        public void UninstallTitle_AndButton()
+        {
+            Assert.Equal("Uninstall Carry On?", VersionPurgeRules.UninstallTitle("Carry On"));
+            Assert.Equal("Uninstall", VersionPurgeRules.UninstallButton);
+        }
+
+        [Theory]
+        [InlineData(null)]
+        [InlineData("")]
+        [InlineData("   ")]
+        public void UninstallTitleAndBody_NoName_ThisMod(string name)
+        {
+            Assert.Equal("Uninstall this mod?", VersionPurgeRules.UninstallTitle(name));
+            Assert.StartsWith("this mod" + OffEverywhere, VersionPurgeRules.UninstallBody(name, UnusedPlan(Copy(K1)), recycle: true));
+        }
+
+        [Fact]
+        public void UninstallBody_OneCopy_ItsOnlyInstalledCopy()
+        {
+            PurgePlan plan = UnusedPlan(Copy(K1));
+            Assert.True(plan.RemovesEveryCopy);
+
+            string body = VersionPurgeRules.UninstallBody("Carry On", plan, recycle: true);
+
+            Assert.StartsWith("Carry On" + OffEverywhere + "its only installed copy - the mod will be uninstalled:\n\n", body);
+            Assert.Contains("\n- 1.0.0: carryon_1.0.0.zip\n", body);
+            Assert.DoesNotContain("all 1", body);
+        }
+
+        [Fact]
+        public void UninstallBody_ManyCopies_AllNInstalledCopies_EveryFileListed()
+        {
+            PurgePlan plan = UnusedPlan(Copy(K3), Copy(K3, primary: false), Copy(K2), Copy(K1));
+
+            string body = VersionPurgeRules.UninstallBody("Carry On", plan, recycle: true);
+
+            Assert.StartsWith("Carry On" + OffEverywhere + "all 4 installed copies - the mod will be uninstalled:\n\n", body);
+            Assert.Contains("\n- 3.0.0: carryon_3.0.0.zip\n- 3.0.0: carryon_3.0.0_copy.zip\n- 2.0.0: carryon_2.0.0.zip\n- 1.0.0: carryon_1.0.0.zip\n", body);
+            Assert.DoesNotContain("its only", body);
+            Assert.DoesNotContain("Kept", body);
+            Assert.DoesNotContain("extra copy", body);
+        }
+
+        [Fact]
+        public void UninstallBody_RecycleVsPermanent()
+        {
+            PurgePlan plan = UnusedPlan(Copy(K3), Copy(K1));
+
+            string recycle = VersionPurgeRules.UninstallBody("Carry On", plan, recycle: true);
+            Assert.Contains("\nThey go to the Recycle Bin.\n", recycle);
+            Assert.DoesNotContain("cannot be undone", recycle);
+            Assert.DoesNotContain("permanently", recycle);
+
+            string permanent = VersionPurgeRules.UninstallBody("Carry On", plan, recycle: false);
+            Assert.Contains("\nThey are deleted permanently. This cannot be undone.\n", permanent);
+            Assert.DoesNotContain("Recycle Bin", permanent);
+        }
+
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void UninstallBody_WorldLineAndInUseLine_InUseLast(bool recycle)
+        {
+            string body = VersionPurgeRules.UninstallBody("Carry On", UnusedPlan(Copy(K3), Copy(K1)), recycle);
+
+            Assert.Contains("\n\n" + WorldLine + "\n\n", body);
+            Assert.EndsWith("\n\n" + InUseLine, body);
+        }
+
+        [Theory]
+        [InlineData(1, 1, "its only copy in the Mods folder; 1 copy elsewhere")]
+        [InlineData(1, 2, "its only copy in the Mods folder; 2 copies elsewhere stay untouched:")]
+        [InlineData(3, 1, "all 3 copies in the Mods folder; 1 copy elsewhere")]
+        [InlineData(3, 4, "all 3 copies in the Mods folder; 4 copies elsewhere stay untouched:")]
+        public void UninstallBody_OtherCopies_NotUninstalled_ElsewhereStayUntouched(int copies, int otherCopies, string expected)
+        {
+            PurgeCopy[] all = { Copy(K3), Copy(K2), Copy(K1) };
+            PurgePlan plan = UnusedPlan(all.Take(copies).ToArray());
+
+            string body = VersionPurgeRules.UninstallBody("Carry On", plan, recycle: true, otherCopies: otherCopies);
+
+            Assert.StartsWith("Carry On" + OffEverywhere + expected, body);
+            Assert.Contains("untouched", body);
+            Assert.DoesNotContain("uninstalled", body);
+            Assert.DoesNotContain("installed copies", body);
+            Assert.Contains(WorldLine, body);
+            Assert.Contains(InUseLine, body);
+            foreach (PurgeCopy copy in plan.Purge) Assert.Contains("- " + copy.Version + ": " + VersionPurgeRules.FileName(copy.Path), body);
+        }
+
+        [Theory]
+        [InlineData(0)]
+        [InlineData(-3)]
+        public void UninstallBody_NoOtherCopies_IsUninstalled(int otherCopies)
+        {
+            string body = VersionPurgeRules.UninstallBody("Carry On", UnusedPlan(Copy(K3), Copy(K1)), recycle: true, otherCopies: otherCopies);
+
+            Assert.Contains("the mod will be uninstalled:", body);
+            Assert.DoesNotContain("elsewhere", body);
+            Assert.Equal(VersionPurgeRules.UninstallBody("Carry On", UnusedPlan(Copy(K3), Copy(K1)), recycle: true), body);
+        }
+
+        [Fact]
+        public void UninstallBody_OutsideCopiesOfThePlanAreNotListed()
+        {
+            PurgePlan plan = VersionPurgeRules.Plan(new List<PurgeCopy> { Copy(K3), Copy(K2, inModsFolder: false, path: @"D:\Extra\carryon_2.zip") }, Set());
+
+            string body = VersionPurgeRules.UninstallBody("Carry On", plan, recycle: true, otherCopies: 1);
+
+            Assert.Contains("- 3.0.0: carryon_3.0.0.zip", body);
+            Assert.DoesNotContain("carryon_2.zip", body);
+            Assert.DoesNotContain(@"D:\Extra", body);
+        }
+
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void UninstallBody_NullPlan_Empty(bool recycle)
+        {
+            Assert.Equal("", VersionPurgeRules.UninstallBody("Carry On", null, recycle));
+            Assert.Equal("", VersionPurgeRules.UninstallBody("Carry On", null, recycle, otherCopies: 2));
+        }
+
+        [Theory]
+        [InlineData(true, 0)]
+        [InlineData(false, 2)]
+        public void UninstallTitleAndBody_AreAscii(bool recycle, int otherCopies)
+        {
+            // Regular (not verbatim) strings, so the \u escapes really are non-ASCII characters.
+            PurgePlan plan = UnusedPlan(
+                Copy(K3, path: "C:\\Data\\Mods\\caf\u00e9 \u2603.zip"),
+                new PurgeCopy { Key = "carryon@1.0.0-\u03b2", Version = "1.0.0-\u03b2", Path = "C:\\Data\\Mods\\\u4e2d\u6587\\", InModsFolder = true });
+
+            string text = VersionPurgeRules.UninstallTitle("Caf\u00e9 \u2014 \u00fcber \u4e2d\u6587")
+                          + VersionPurgeRules.UninstallBody("Caf\u00e9 \u2014 \u00fcber \u4e2d\u6587", plan, recycle, otherCopies);
+
+            Assert.All(text, c => Assert.True(c == '\n' || (c >= 0x20 && c < 0x7f), "non-ASCII char U+" + ((int)c).ToString("X4")));
+            Assert.Contains("all 2", text);
         }
 
         // ---------------------------------------------------------------- stale disabled entries
@@ -1524,6 +1852,62 @@ namespace BetterMods.Tests
 
             Assert.NotSame(list, result);
             Assert.Equal(before, list);
+        }
+
+        // ---------------------------------------------------------------- CleanAfterPurge: uninstall (no copy remains)
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void CleanAfterPurge_Uninstall_StaleKeysDropped_BareIdDropped_OtherModsUntouched(bool ignoreCase)
+        {
+            // Every copy of carryon went: all its keys are stale and nothing of it remains.
+            List<string> remaining = VersionPurgeRules.RemainingKeys(
+                new[] { Listed(K3, ModsA3), Listed(K2, ModsA2), Listed(K1, ModsA1) },
+                new[] { ModsA3, ModsA2, ModsA1 });
+            Assert.Empty(remaining);
+
+            HashSet<string> stale = VersionPurgeRules.StaleDisabledKeys(new[] { K3, K2, K1 }, remaining);
+            Assert.Equal(3, stale.Count);
+
+            string[] list = { "othermod@1.0.0", K3, Id, "othermod", K2, " CarryOn@1.0.0 ", "gone" };
+            List<string> result = VersionPurgeRules.CleanAfterPurge(list, Id, stale, remaining, ignoreCase, keepUnresolved: false,
+                out int removed, out List<string> bare);
+
+            Assert.Equal(new[] { "othermod@1.0.0", "othermod", "gone" }, result);
+            Assert.Equal(3, removed);
+            Assert.Equal(new[] { Id }, bare);
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void CleanAfterPurge_Uninstall_KeepUnresolved_BareIdKept_StaleKeysStillDropped(bool ignoreCase)
+        {
+            // A profile for another game version: its install may still load the mod from a folder this
+            // client cannot see, so its "every copy off" stays.
+            string[] list = { "othermod@1.0.0", K3, Id, "othermod", K1 };
+            List<string> result = VersionPurgeRules.CleanAfterPurge(list, Id, new[] { K3, K2, K1 }, Array.Empty<string>(), ignoreCase, keepUnresolved: true,
+                out int removed, out List<string> bare);
+
+            Assert.Equal(new[] { "othermod@1.0.0", Id, "othermod" }, result);
+            Assert.Equal(2, removed);
+            Assert.Empty(bare);
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void CleanAfterPurge_Uninstall_OnlyOtherModsRemain_OtherModsUntouched(bool ignoreCase)
+        {
+            // Remaining keys of other mods never stand in for the purged mod's bare id.
+            string[] list = { "other", Id, "other@2.0.0", K2 };
+            List<string> result = VersionPurgeRules.CleanAfterPurge(list, Id, new[] { K3, K2, K1 }, new[] { "other@2.0.0", "x@1" }, ignoreCase, keepUnresolved: false,
+                out int removed, out List<string> bare);
+
+            Assert.Equal(new[] { "other", "other@2.0.0" }, result);
+            Assert.Equal(1, removed);
+            Assert.Equal(new[] { Id }, bare);
         }
 
         // ---------------------------------------------------------------- log text

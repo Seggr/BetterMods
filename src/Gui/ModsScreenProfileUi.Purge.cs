@@ -113,11 +113,19 @@ namespace BetterMods.Gui
                 }
 
                 bool recycle = ModFilePurger.UsesRecycleBin;
-                string body = PurgeVtml(VersionPurgeRules.ConfirmBody(name, plan, recycle, keptReasons));
 
-                log.Info("[BetterMods] Purge: '" + modId + "' - asking to confirm (" + (recycle ? "Recycle Bin" : "permanent") + ").");
+                // Switched off everywhere: nothing is used and every copy goes - say plainly that this uninstalls it.
+                bool uninstall = plan.RemovesEveryCopy;
+                string title = uninstall ? VersionPurgeRules.UninstallTitle(name) : VersionPurgeRules.ConfirmTitle(name);
+                string body = PurgeVtml(uninstall
+                    ? VersionPurgeRules.UninstallBody(name, plan, recycle, ignored)
+                    : VersionPurgeRules.ConfirmBody(name, plan, recycle, keptReasons));
+                string button = uninstall ? VersionPurgeRules.UninstallButton : recycle ? "Purge" : "Delete";
+
+                log.Info("[BetterMods] Purge: '" + modId + "' - asking to confirm (" + (recycle ? "Recycle Bin" : "permanent")
+                    + (uninstall ? ", every copy: uninstall" : "") + ").");
                 screen?.ElementComposer?.Api?.Gui.PlaySound("menubutton");
-                ShowConfirm(screen, VersionPurgeRules.ConfirmTitle(name), body, recycle ? "Purge" : "Delete", confirmed =>
+                ShowConfirm(screen, title, body, button, confirmed =>
                 {
                     log.Info("[BetterMods] Purge: '" + modId + "' - " + (confirmed ? "confirmed." : "cancelled (or the question could not be shown)."));
                     if (!confirmed) return;
@@ -247,6 +255,8 @@ namespace BetterMods.Gui
                 return false;
             }
 
+            // A reference with the mod off uses nothing (no remembered pick); off in all of them, nothing
+            // keeps a copy and purging uninstalls the mod (VersionPurgeRules.UsedKeys).
             List<PurgeReference> references = new List<PurgeReference>();
             foreach (ModProfile profile in ProfileStore.Profiles)
             {
@@ -254,7 +264,6 @@ namespace BetterMods.Gui
                 references.Add(new PurgeReference
                 {
                     DisabledMods = ProfileStore.GetDisabledMods(profile.Id),
-                    RememberedKey = ModGrouping.RememberedSelection(profile.Id, group.ModId),
                     Label = "profile '" + profile.Name + "'"
                 });
             }
@@ -270,13 +279,9 @@ namespace BetterMods.Gui
                 });
             }
 
-            // The live list is the applied profile's: with the mod off there, switching it on would use
-            // that profile's remembered version, not simply the newest (that kept a second version).
-            ModProfile applied = ProfileStore.HiddenActiveProfile == null ? ProfileStore.ActiveProfile : null;
             references.Add(new PurgeReference
             {
                 DisabledMods = live,
-                RememberedKey = applied != null ? ModGrouping.RememberedSelection(applied.Id, group.ModId) : null,
                 Label = "the game's mod settings"
             });
 
@@ -288,7 +293,8 @@ namespace BetterMods.Gui
                 references,
                 LoadedModVersions.ResidentVersion(group.ModId),
                 group.SelectedKey,
-                reasons);
+                reasons,
+                shownOn: group.Enabled);
 
             ignored = copies.Count(c => !c.InModsFolder);
             plan = VersionPurgeRules.Plan(copies, used);
