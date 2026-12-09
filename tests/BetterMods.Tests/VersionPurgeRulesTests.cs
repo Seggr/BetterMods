@@ -119,6 +119,52 @@ namespace BetterMods.Tests
             Assert.Null(VersionPurgeRules.ResolveKey(Id, null, null, null, null));
         }
 
+        // A migrated profile: the bare id replaced by every installed key (BareIdRules.ReplaceBareIds),
+        // so no bare id is left. It must resolve exactly as the bare-id profile it came from.
+        [Theory]
+        [InlineData("fff", null, K3)]
+        [InlineData("fff", K1, K1)]
+        [InlineData("fff", "CARRYON@2.0.0", K2)]
+        [InlineData("fff", "carryon@0.5.0", K3)]
+        [InlineData("tff", null, K2)]
+        [InlineData("tff", K3, K3)]
+        [InlineData("tff", "carryon@0.5.0", K2)]
+        [InlineData("ttf", null, K1)]
+        [InlineData("ttt", null, K3)]
+        [InlineData("ttt", K2, K2)]
+        public void ResolveKey_MigratedProfile_EveryKeyListed_ResolvesAsTheBareId(string blockedPattern, string remembered, string expected)
+        {
+            string[] keys = { K3, K2, K1 };
+            bool[] blocked = blockedPattern.Select(c => c == 't').ToArray();
+
+            string bare = VersionPurgeRules.ResolveKey(Id, keys, blocked, new[] { Id }, remembered);
+            string migrated = VersionPurgeRules.ResolveKey(Id, keys, blocked, new[] { K3, K2, K1 }, remembered);
+            string migratedOtherOrderAndCase = VersionPurgeRules.ResolveKey(
+                Id, keys, blocked, new[] { "othermod@1.0.0", " CarryOn@1.0.0 ", "carryon@3.0.0", "CARRYON@2.0.0" }, remembered);
+
+            Assert.Equal(expected, bare);
+            Assert.Equal(bare, migrated);
+            Assert.Equal(bare, migratedOtherOrderAndCase);
+        }
+
+        [Theory]
+        [InlineData(null)]
+        [InlineData(K1)]
+        [InlineData("carryon@0.5.0")]
+        public void UsedKeys_MigratedProfile_KeepsWhatTheBareIdProfileKeeps(string remembered)
+        {
+            List<PurgeCopy> copies = new List<PurgeCopy> { Copy(K3, blocked: true), Copy(K2), Copy(K1) };
+            PurgeReference bare = new PurgeReference { DisabledMods = new[] { Id }, RememberedKey = remembered };
+            PurgeReference migrated = new PurgeReference { DisabledMods = new[] { K3, K2, K1 }, RememberedKey = remembered };
+
+            HashSet<string> fromBare = Used(copies, new[] { bare });
+            HashSet<string> fromMigrated = Used(copies, new[] { migrated });
+
+            Assert.Single(fromMigrated);
+            Assert.Equal(fromBare.OrderBy(k => k), fromMigrated.OrderBy(k => k));
+            Assert.Equal(remembered == K1 ? K1 : K2, fromMigrated.Single());
+        }
+
         [Fact]
         public void UsedKeys_EachProfileResolvedOnItsOwn()
         {

@@ -349,5 +349,198 @@ namespace BetterMods.Tests
             Assert.Equal(live, Migrate(live, baseline, installed, out List<string> again));
             Assert.Equal(baseline, again);
         }
+
+        // ---------------------------------------------------------------- MeansAllOff
+
+        private static readonly string[] Newest3 = { "foo@3", "foo@2", "foo@1" };
+
+        private static Func<string, bool> Off(params string[] keys)
+        {
+            HashSet<string> set = new HashSet<string>(keys, StringComparer.OrdinalIgnoreCase);
+            return set.Contains;
+        }
+
+        [Fact]
+        public void MeansAllOff_BareIdInTheSet_IsTrue()
+        {
+            Assert.True(BareIdRules.MeansAllOff(new HashSet<string> { "foo@1", "foo" }, "foo"));
+        }
+
+        [Fact]
+        public void MeansAllOff_OnlyKeysOrAnotherMod_IsFalse()
+        {
+            Assert.False(BareIdRules.MeansAllOff(new HashSet<string> { "foo@1", "foo@2", "bar" }, "foo"));
+            Assert.False(BareIdRules.MeansAllOff(new HashSet<string>(), "foo"));
+        }
+
+        [Theory]
+        [InlineData(null)]
+        [InlineData("")]
+        public void MeansAllOff_BlankId_IsFalse_EvenWhenTheSetHoldsIt(string modId)
+        {
+            Assert.False(BareIdRules.MeansAllOff(new HashSet<string> { "", "foo" }, modId));
+        }
+
+        [Fact]
+        public void MeansAllOff_NullSet_IsFalse()
+        {
+            Assert.False(BareIdRules.MeansAllOff(null, "foo"));
+            Assert.False(BareIdRules.MeansAllOff(null, null));
+        }
+
+        [Fact]
+        public void MeansAllOff_CaseSensitiveSet_MatchesExactly()
+        {
+            HashSet<string> ordinal = new HashSet<string>(StringComparer.Ordinal) { "Foo" };
+
+            Assert.True(BareIdRules.MeansAllOff(ordinal, "Foo"));
+            Assert.False(BareIdRules.MeansAllOff(ordinal, "foo"));
+            Assert.False(BareIdRules.MeansAllOff(ordinal, "FOO"));
+        }
+
+        [Fact]
+        public void MeansAllOff_IgnoreCaseSet_MatchesAnyCase()
+        {
+            HashSet<string> ignoreCase = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "Foo" };
+
+            Assert.True(BareIdRules.MeansAllOff(ignoreCase, "Foo"));
+            Assert.True(BareIdRules.MeansAllOff(ignoreCase, "foo"));
+            Assert.True(BareIdRules.MeansAllOff(ignoreCase, "FOO"));
+            Assert.False(BareIdRules.MeansAllOff(ignoreCase, "foo2"));
+        }
+
+        // ---------------------------------------------------------------- EnabledVersions
+
+        [Fact]
+        public void EnabledVersions_AllOff_IsEmpty()
+        {
+            Assert.Empty(BareIdRules.EnabledVersions(Newest3, null, true, Off()));
+            Assert.Empty(BareIdRules.EnabledVersions(Newest3, new[] { false, false, false }, true, null));
+        }
+
+        [Fact]
+        public void EnabledVersions_NothingDisabled_IsEveryIndex_NewestFirst()
+        {
+            Assert.Equal(new[] { 0, 1, 2 }, BareIdRules.EnabledVersions(Newest3, null, false, Off()));
+            Assert.Equal(new[] { 0, 1, 2 }, BareIdRules.EnabledVersions(Newest3, null, false, null));
+        }
+
+        [Fact]
+        public void EnabledVersions_DisabledVersions_AreSkipped()
+        {
+            Assert.Equal(new[] { 1, 2 }, BareIdRules.EnabledVersions(Newest3, null, false, Off("foo@3")));
+            Assert.Equal(new[] { 0, 2 }, BareIdRules.EnabledVersions(Newest3, null, false, Off("FOO@2")));
+            Assert.Empty(BareIdRules.EnabledVersions(Newest3, null, false, Off("foo@3", "foo@2", "foo@1")));
+        }
+
+        [Fact]
+        public void EnabledVersions_BlockedVersions_AreSkipped()
+        {
+            Assert.Equal(new[] { 1, 2 }, BareIdRules.EnabledVersions(Newest3, new[] { true, false, false }, false, Off()));
+            Assert.Equal(new[] { 0 }, BareIdRules.EnabledVersions(Newest3, new[] { false, true, true }, false, Off()));
+            Assert.Empty(BareIdRules.EnabledVersions(Newest3, new[] { true, true, true }, false, Off()));
+        }
+
+        [Fact]
+        public void EnabledVersions_DisabledAndBlocked_BothSkip()
+        {
+            Assert.Equal(new[] { 2 }, BareIdRules.EnabledVersions(Newest3, new[] { false, true, false }, false, Off("foo@3")));
+        }
+
+        [Fact]
+        public void EnabledVersions_NullBlocked_IsNotBlocked()
+        {
+            Assert.Equal(new[] { 0, 1, 2 }, BareIdRules.EnabledVersions(Newest3, null, false, Off()));
+        }
+
+        [Fact]
+        public void EnabledVersions_ShortBlocked_PastItsEndIsNotBlocked()
+        {
+            Assert.Equal(new[] { 1, 2 }, BareIdRules.EnabledVersions(Newest3, new[] { true }, false, Off()));
+            Assert.Equal(new[] { 0, 1, 2 }, BareIdRules.EnabledVersions(Newest3, Array.Empty<bool>(), false, Off()));
+        }
+
+        [Fact]
+        public void EnabledVersions_MoreThanOne_AllReturned_NewestFirst()
+        {
+            List<int> enabled = BareIdRules.EnabledVersions(
+                new[] { "foo@5", "foo@4", "foo@3", "foo@2", "foo@1" }, new[] { false, true, false, false, false }, false, Off("foo@5", "foo@2"));
+
+            Assert.Equal(new[] { 2, 4 }, enabled);
+        }
+
+        [Fact]
+        public void EnabledVersions_NullOrNoKeys_IsEmpty()
+        {
+            Assert.Empty(BareIdRules.EnabledVersions(null, null, false, Off()));
+            Assert.Empty(BareIdRules.EnabledVersions(Array.Empty<string>(), null, false, Off()));
+        }
+
+        [Fact]
+        public void EnabledVersions_NullKey_IsAskedAsEmptyText()
+        {
+            List<string> asked = new List<string>();
+            List<int> enabled = BareIdRules.EnabledVersions(new[] { null, "foo@1" }, null, false, k => { asked.Add(k); return false; });
+
+            Assert.Equal(new[] { 0, 1 }, enabled);
+            Assert.Equal(new[] { "", "foo@1" }, asked);
+        }
+
+        // ---------------------------------------------------------------- SwitchedOffVersion
+
+        [Fact]
+        public void SwitchedOff_RememberedInstalled_Wins()
+        {
+            Assert.Equal(2, BareIdRules.SwitchedOffVersion(Newest3, null, "foo@1"));
+            Assert.Equal(1, BareIdRules.SwitchedOffVersion(Newest3, new[] { false, false, false }, "foo@2"));
+        }
+
+        [Fact]
+        public void SwitchedOff_RememberedWins_EvenWhenBlocked()
+        {
+            Assert.Equal(0, BareIdRules.SwitchedOffVersion(Newest3, new[] { true, false, false }, "foo@3"));
+            Assert.Equal(2, BareIdRules.SwitchedOffVersion(Newest3, new[] { true, true, true }, "foo@1"));
+        }
+
+        [Theory]
+        [InlineData("FOO@1")]
+        [InlineData("Foo@1")]
+        [InlineData("foo@1")]
+        public void SwitchedOff_Remembered_MatchesIgnoringCase(string remembered)
+        {
+            Assert.Equal(2, BareIdRules.SwitchedOffVersion(Newest3, null, remembered));
+        }
+
+        [Fact]
+        public void SwitchedOff_RememberedNotInstalled_FallsThroughToNewestUnblocked()
+        {
+            Assert.Equal(0, BareIdRules.SwitchedOffVersion(Newest3, null, "foo@0.5"));
+            Assert.Equal(1, BareIdRules.SwitchedOffVersion(Newest3, new[] { true, false, false }, "foo@0.5"));
+            Assert.Equal(2, BareIdRules.SwitchedOffVersion(Newest3, new[] { true, true, false }, "bar@1"));
+        }
+
+        [Fact]
+        public void SwitchedOff_NoRemembered_IsNewestUnblocked()
+        {
+            Assert.Equal(0, BareIdRules.SwitchedOffVersion(Newest3, null, null));
+            Assert.Equal(1, BareIdRules.SwitchedOffVersion(Newest3, new[] { true, false, true }, null));
+            // A short blocked list: past its end is not blocked.
+            Assert.Equal(1, BareIdRules.SwitchedOffVersion(Newest3, new[] { true }, null));
+        }
+
+        [Fact]
+        public void SwitchedOff_EverythingBlocked_IsZero()
+        {
+            Assert.Equal(0, BareIdRules.SwitchedOffVersion(Newest3, new[] { true, true, true }, null));
+            Assert.Equal(0, BareIdRules.SwitchedOffVersion(Newest3, new[] { true, true, true }, "foo@0.5"));
+        }
+
+        [Fact]
+        public void SwitchedOff_NullOrNoKeys_IsZero()
+        {
+            Assert.Equal(0, BareIdRules.SwitchedOffVersion(null, null, null));
+            Assert.Equal(0, BareIdRules.SwitchedOffVersion(null, new[] { true }, "foo@1"));
+            Assert.Equal(0, BareIdRules.SwitchedOffVersion(Array.Empty<string>(), null, "foo@1"));
+        }
     }
 }
