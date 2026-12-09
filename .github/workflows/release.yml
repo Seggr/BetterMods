@@ -3,9 +3,9 @@ name: Release
 # Pushing a tag vX.Y.Z builds the mod and publishes bettermods_X.Y.Z.zip as a GitHub Release.
 # The tag must match modinfo.json's version and point at a commit on main (the build for the stable
 # game version) or on a <major>.<minor>.x branch (the build for that other game version, e.g. 1.23.x).
-# The game version the release is for comes from that commit's modinfo.json, and a release that is not
-# the highest version tag is not marked Latest, so a fix on an older line never displaces a newer
-# line's release.
+# The game version the release is for comes from that commit's modinfo.json. Only a stable release (on
+# main, for a stable game version) that is the highest stable version tag is marked Latest, so a
+# pre-release never takes or blocks Latest and an older stable tag never displaces a newer one.
 # The release notes are a change summary (.github/scripts/release-notes.sh). Uploading to the
 # Vintage Story mod DB stays manual (it has no upload API): see docs/moddb/listing.md.
 
@@ -116,11 +116,24 @@ jobs:
           if [[ "$GAME_VERSION" == *-* ]]; then
             flags+=(--prerelease)
           fi
-          # Only the highest version tag (across all release lines) becomes the Latest release;
-          # versionsort.suffix sorts x.y.z-rc.N below x.y.z.
-          highest="$(git -c versionsort.suffix=- tag -l 'v[0-9]*' --sort=-v:refname | head -n 1)"
-          if [ "$highest" != "$GITHUB_REF_NAME" ]; then
-            echo "$GITHUB_REF_NAME is not the highest version tag ($highest): not marking it Latest"
+          # Only the highest stable version tag becomes the Latest release. A tag is stable when it is on
+          # main and its modinfo.json names a stable game version, so a pre-release (the other release
+          # lines) is never Latest and never blocks a stable one. versionsort.suffix sorts x.y.z-rc.N
+          # below x.y.z.
+          git fetch --no-tags --quiet origin '+refs/heads/main:refs/remotes/origin/main'
+          highest=""
+          for tag in $(git -c versionsort.suffix=- tag -l 'v[0-9]*' --sort=-v:refname); do
+            if git merge-base --is-ancestor "$tag" origin/main \
+              && git show "$tag:modinfo.json" \
+                | jq -e '.dependencies.game | contains("-") | not' > /dev/null; then
+              highest="$tag"
+              break
+            fi
+          done
+          if [ "$highest" = "$GITHUB_REF_NAME" ]; then
+            flags+=(--latest)
+          else
+            echo "$GITHUB_REF_NAME is not the highest stable version tag (${highest:-none}): not marking it Latest"
             flags+=(--latest=false)
           fi
           gh release create "$GITHUB_REF_NAME" "$zip" \
