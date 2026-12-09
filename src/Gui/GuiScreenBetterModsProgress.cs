@@ -86,7 +86,7 @@ namespace BetterMods.Gui
 
         private void Compose()
         {
-            int windowWidth = ScreenManager.GamePlatform.WindowSize.Width;
+            int windowWidth = ScreenManager.GamePlatform.FramebufferSize.Width;
 
             double guiScale = RuntimeEnv.GUIScale;
             if (!(guiScale > 0.01)) guiScale = 1.0;
