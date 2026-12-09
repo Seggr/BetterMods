@@ -124,6 +124,29 @@ namespace BetterMods.Hook
             }
 
             HashSet<string> disabled = new HashSet<string>(HookPaths.ReadDisabledMods(), StringComparer.Ordinal);
+
+            // A bare "bettermods" (left by BetterMods 1.2.7 or older) keeps every copy off, the game's
+            // Mods screen can neither show nor clear it, and BetterMods is not running to: only this
+            // hook can. Removed from the game's live settings, which the game then saves itself - never
+            // by editing the file, which the game has already read by now.
+            string bareProblem = null;
+            List<string> versions = new List<string>();
+            foreach (ModSource mod in installed) versions.Add(mod.Version);
+
+            if (ShouldRemoveBareId(disabled, ModId, versions, out bool switchesOn) &&
+                TryRemoveLiveDisabledEntry(ModId, out bareProblem))
+            {
+                disabled.Remove(ModId);
+                HookLog.Write("Removed the bare '" + ModId + "' entry from the game's disabled mods (disabledMods in " +
+                              HookPaths.ClientSettingsPath + "). BetterMods no longer writes one: the game's Mods screen can " +
+                              "neither show nor clear it. " +
+                              (switchesOn
+                                  ? "BetterMods is switched on again, as the Mods screen already showed it."
+                                  : "Each installed copy is still switched off by its own entry; switch one on in the game's Mods screen.") +
+                              (bareProblem != null ? " " + bareProblem : ""));
+                bareProblem = null;
+            }
+
             List<ModSource> enabled = new List<ModSource>();
             foreach (ModSource mod in installed)
             {
@@ -133,7 +156,7 @@ namespace BetterMods.Hook
             if (enabled.Count == 0)
             {
                 HookLog.Write("Did nothing: BetterMods is switched off in the mod manager (installed: " +
-                              Describe(installed) + ").");
+                              Describe(installed) + "). " + DescribeSwitchOff(disabled, ModId, versions, HookPaths.ClientSettingsPath, bareProblem));
                 return null;
             }
 
@@ -393,6 +416,173 @@ namespace BetterMods.Hook
         {
             if (disabled == null || disabled.Count == 0) return false;
             return disabled.Contains(modId + "@" + version) || disabled.Contains(modId ?? "");
+        }
+
+        // ---------------------------------------------------------------- the bare id (self-heal)
+
+        /// <summary>
+        /// Whether the hook removes the bare <paramref name="modId"/> from the disabled mods: it is
+        /// there (exactly, as the game matches) and at least one copy is installed. Removing it is
+        /// always safe then, because nothing writes a bare id any more and the game's Mods screen keys
+        /// every copy as <c>modid@version</c>:
+        /// <list type="bullet">
+        /// <item>some copy has no <c>modid@version</c> entry (<paramref name="switchesOn"/> true): the
+        /// player switched it on in the Mods screen, which only removes that key, and the bare id is
+        /// what still keeps it off - removing it does what the screen shows;</item>
+        /// <item>every copy has its own entry (<paramref name="switchesOn"/> false): the bare id adds
+        /// nothing, and removing it changes nothing - except that switching a copy on in the Mods
+        /// screen works again.</item>
+        /// </list>
+        /// Versions are the installed copies' (<c>""</c> for none, as <c>ModInfo.Version</c>); nulls are
+        /// skipped. False for null input. Pure.
+        /// </summary>
+        internal static bool ShouldRemoveBareId(
+            ICollection<string> disabled, string modId, IEnumerable<string> installedVersions, out bool switchesOn)
+        {
+            switchesOn = false;
+            if (disabled == null || string.IsNullOrEmpty(modId) || installedVersions == null) return false;
+            if (!disabled.Contains(modId)) return false;
+
+            bool anyInstalled = false;
+            foreach (string version in installedVersions)
+            {
+                if (version == null) continue;
+
+                anyInstalled = true;
+                if (!disabled.Contains(modId + "@" + version)) switchesOn = true;
+            }
+
+            if (!anyInstalled) switchesOn = false;
+            return anyInstalled;
+        }
+
+        /// <summary>
+        /// The "how to switch it back on" half of the hook's "BetterMods is switched off" line: which
+        /// entry of <paramref name="disabled"/> switches off each copy - the bare id, or that copy's
+        /// own <c>modid@version</c> - and how to clear it. <paramref name="bareProblem"/> is why the
+        /// hook could not remove a bare id itself (null when it was not tried). Pure.
+        /// </summary>
+        internal static string DescribeSwitchOff(
+            ICollection<string> disabled, string modId, IEnumerable<string> installedVersions, string settingsPath, string bareProblem)
+        {
+            if (disabled != null && modId != null && disabled.Contains(modId))
+            {
+                return "It is switched off by the bare entry \"" + modId + "\" (no @version) in disabledMods in " + settingsPath +
+                       ", which the game's Mods screen can neither show nor clear" +
+                       (bareProblem != null ? ", and this hook could not remove it (" + bareProblem + ")" : "") +
+                       ". To switch BetterMods back on: close the game, delete that one line from disabledMods in that file, " +
+                       "and start the game again.";
+            }
+
+            List<string> keys = new List<string>();
+            foreach (string version in installedVersions ?? new List<string>())
+            {
+                string quoted = "\"" + modId + "@" + version + "\"";
+                if (disabled != null && disabled.Contains(modId + "@" + version) && !keys.Contains(quoted)) keys.Add(quoted);
+            }
+
+            return "It is switched off by " + (keys.Count == 0 ? "its disabledMods entries" : string.Join(", ", keys)) +
+                   ". To switch BetterMods back on, switch it on in the game's Mods screen and restart the game.";
+        }
+
+        private const string GameLibAssemblyName = "VintagestoryLib";
+        private const string ClientSettingsTypeName = "Vintagestory.Client.NoObf.ClientSettings";
+
+        /// <summary>
+        /// Removes <paramref name="entry"/> (exact) from the game's LIVE <c>ClientSettings.DisabledMods</c>
+        /// and has the game save its settings, by reflection: the setter, then
+        /// <c>ClientSettings.Inst.Save(force: true)</c> - the same calls BetterMods makes in game
+        /// (NOTES, "Mod enable/disable persistence"). True when the live value no longer holds it;
+        /// <paramref name="note"/> then says if the file could not be saved (the next launch removes it
+        /// again). False, with nothing changed and <paramref name="note"/> saying why, when anything is
+        /// not exactly as expected. Never throws.
+        /// <para>
+        /// Not by editing clientsettings.json: the hook runs after the game's first <c>ClientSettings</c>
+        /// read (ClientProgram.cs:155, see <c>HookBootstrap</c>), so an edit of the file would not reach
+        /// this session, and the game's next save of its own copy would put the entry back. The live
+        /// value is what <c>ModLoader.DisableMods</c> reads when the mods are loaded, after this.
+        /// </para>
+        /// </summary>
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        internal static bool TryRemoveLiveDisabledEntry(string entry, out string note)
+        {
+            note = null;
+
+            try
+            {
+                Type settings = FindLoaded(GameLibAssemblyName)?.GetType(ClientSettingsTypeName, throwOnError: false);
+                PropertyInfo property = settings?.GetProperty("DisabledMods", BindingFlags.Public | BindingFlags.Static);
+                FieldInfo instField = settings?.GetField("Inst", BindingFlags.Public | BindingFlags.Static);
+
+                if (property == null || instField == null || !property.CanRead || !property.CanWrite ||
+                    property.PropertyType != typeof(List<string>))
+                {
+                    note = "the game's settings (" + ClientSettingsTypeName + ".DisabledMods) were not found";
+                    return false;
+                }
+
+                object inst = instField.GetValue(null);
+                MethodInfo save = inst?.GetType().GetMethod("Save", BindingFlags.Public | BindingFlags.Instance, null, new[] { typeof(bool) }, null);
+                if (inst == null || save == null || save.ReturnType != typeof(bool))
+                {
+                    note = "the game's settings are not loaded";
+                    return false;
+                }
+
+                // The file said it is there; the game's own copy is what counts from here on.
+                if (!(property.GetValue(null) is List<string> live))
+                {
+                    note = "the game's disabled mods could not be read";
+                    return false;
+                }
+
+                if (!live.Contains(entry))
+                {
+                    note = "The game's live settings already did not hold it.";
+                    return true;
+                }
+
+                List<string> updated = new List<string>(live);
+                updated.RemoveAll(e => string.Equals(e, entry, StringComparison.Ordinal));
+
+                try
+                {
+                    property.SetValue(null, updated);
+                }
+                catch (Exception)
+                {
+                    // A settings watcher can throw after the value was stored (SettingsClass.Set);
+                    // what the game now holds is checked below either way.
+                }
+
+                if (!(property.GetValue(null) is List<string> now) || now.Contains(entry) || now.Count != updated.Count)
+                {
+                    note = "the game did not take the change";
+                    return false;
+                }
+
+                bool saved = false;
+                try
+                {
+                    saved = save.Invoke(inst, new object[] { true }) is bool ok && ok;
+                }
+                catch (Exception)
+                {
+                    // Not saved; the value is live regardless.
+                }
+
+                if (!saved)
+                {
+                    note = "The game could not save its settings file yet; it is removed for this session, and again at the next launch if the game does not save it first.";
+                }
+
+                return true;
+            }
+            catch (Exception e)
+            {
+                note = "unexpected failure: " + e.Message;
+                return false;
+            }
         }
 
         private static string AsString(JsonElement value)

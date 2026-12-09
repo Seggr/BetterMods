@@ -320,6 +320,12 @@ namespace BetterMods.Tests
 
             disk.Pick(V2);
             Assert.Equal(V2, disk.Loads());
+            Assert.DoesNotContain(Bare, disk.Live);
+
+            // Off again: every copy by its own key, no bare id written.
+            disk.Pick(null);
+            Assert.Null(disk.Loads());
+            Assert.DoesNotContain(disk.Live, BareIdRules.IsBareId);
         }
 
         [Fact]

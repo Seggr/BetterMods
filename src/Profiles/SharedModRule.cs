@@ -29,7 +29,10 @@ namespace BetterMods.Profiles
             return string.Equals(modId?.Trim(), ModId, StringComparison.OrdinalIgnoreCase);
         }
 
-        /// <summary>True for the bare id and for <c>id@version</c>, whatever the version.</summary>
+        /// <summary>
+        /// True for the bare id and for <c>id@version</c>, whatever the version. A bare id is only ever
+        /// READ (the game still honours one: every copy off); nothing in BetterMods writes one any more.
+        /// </summary>
         public static bool IsSharedEntry(string entry)
         {
             if (string.IsNullOrWhiteSpace(entry)) return false;
@@ -91,22 +94,30 @@ namespace BetterMods.Profiles
         /// <summary>
         /// The live list after the player chose <paramref name="enabledKey"/> (null for off) among
         /// <paramref name="versionKeys"/>. Same on-disk form as any other mod: on leaves that one key
-        /// enabled and clears the bare id; off disables every key and the bare id. Keys are written
-        /// exactly as given, replacing any entry that differs from one only in case or padding.
-        /// Entries for versions not in <paramref name="versionKeys"/>, and every other mod's, are left
-        /// alone.
+        /// enabled, off disables every key. A bare <c>bettermods</c> is never written - the game's own
+        /// Mods screen can neither show nor clear one, so after a restart nothing could switch
+        /// BetterMods back on - and any bare id already there is cleared either way: the keys written
+        /// say everything. Keys are written exactly as given, replacing any entry that differs from
+        /// one only in case or padding. Entries for versions not in <paramref name="versionKeys"/>, and
+        /// every other mod's, are left alone.
+        /// <para>
+        /// Off with no version key to disable returns <paramref name="live"/> unchanged (a copy): there
+        /// is nothing to write, and dropping a bare id there would switch BetterMods on. The caller
+        /// refuses that case (<c>ProfileStore.SetSharedSelection</c>).
+        /// </para>
         /// </summary>
         public static List<string> Select(IEnumerable<string> live, IEnumerable<string> versionKeys, string enabledKey)
         {
             string enabled = string.IsNullOrWhiteSpace(enabledKey) ? null : enabledKey;
 
             // Exact, like the game: a key in another case is another copy, and has to go off too.
+            // A bare id among the keys is not a version and is never written back.
             List<string> off = (versionKeys ?? Enumerable.Empty<string>())
-                .Where(key => IsSharedEntry(key) && !string.Equals(key, enabled, StringComparison.Ordinal))
+                .Where(key => IsSharedEntry(key) && key.IndexOf('@') >= 0 && !string.Equals(key, enabled, StringComparison.Ordinal))
                 .Distinct(StringComparer.Ordinal)
                 .ToList();
 
-            if (enabled == null && !off.Contains(ModId, StringComparer.Ordinal)) off.Add(ModId);
+            if (enabled == null && off.Count == 0) return new List<string>(live ?? Enumerable.Empty<string>());
 
             List<string> result = (live ?? Enumerable.Empty<string>())
                 .Where(entry => !IsSharedEntry(entry)

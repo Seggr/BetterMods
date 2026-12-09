@@ -324,12 +324,13 @@ namespace BetterMods.Tests
         }
 
         [Fact]
-        public void Select_EveryLiveState_OffDisablesEveryVersionAndTheBareId()
+        public void Select_EveryLiveState_OffDisablesEveryVersion_AndWritesNoBareId()
         {
             foreach (List<string> live in EveryLiveState())
             {
                 List<string> result = SharedModRule.Select(live, Three, null);
-                string[] expected = live.Where(e => e == Stale || e == Other).Concat(Three).Append(Bare).ToArray();
+                // A live bare id is cleared: the per-version keys say everything.
+                string[] expected = live.Where(e => e == Stale || e == Other).Concat(Three).ToArray();
 
                 AssertEntries(result, expected);
                 Assert.Null(GameLoads(result, Three));
@@ -342,15 +343,70 @@ namespace BetterMods.Tests
         {
             List<string> off = SharedModRule.Select(L(Other), L(V1), null);
 
-            AssertEntries(off, Other, V1, Bare);
+            AssertEntries(off, Other, V1);
+            Assert.Null(GameLoads(off, L(V1)));
             AssertEntries(SharedModRule.Select(off, L(V1), V1), Other);
         }
 
         [Fact]
-        public void Select_NoneInstalled_OffStillWritesTheBareId()
+        public void Select_NoneInstalled_OffLeavesTheLiveListUnchanged()
         {
-            AssertEntries(SharedModRule.Select(L(Other), L(), null), Other, Bare);
-            AssertEntries(SharedModRule.Select(null, null, null), Bare);
+            // Nothing to disable, so nothing is written - no bare id either.
+            AssertEntries(SharedModRule.Select(L(Other), L(), null), Other);
+            Assert.Empty(SharedModRule.Select(null, null, null));
+            Assert.Empty(SharedModRule.Select(L(), null, null));
+        }
+
+        [Fact]
+        public void Select_OffWithNoVersionKey_ReturnsAnUnchangedCopy_KeepingALiveBareId()
+        {
+            // Dropping the bare id here would switch BetterMods ON; the caller refuses this case.
+            string[] before = { Bare, Other, Stale, "BetterMods", " bettermods@2.0.0 ", "", null };
+
+            foreach (List<string> keys in new[] { null, L(), L(Bare), L(Bare, "BetterMods", "", null, "  "), L("bettermodsx@1.0.0", Other) })
+            {
+                List<string> live = L(before);
+                List<string> result = SharedModRule.Select(live, keys, null);
+
+                Assert.NotSame(live, result);
+                Assert.Equal(before, result);
+                Assert.Equal(before, live);
+            }
+        }
+
+        [Fact]
+        public void Select_ABareIdAmongTheKeys_IsIgnored_AndNeverWritten()
+        {
+            AssertEntries(SharedModRule.Select(L(Other), L(Bare, V2, V1), null), Other, V2, V1);
+            AssertEntries(SharedModRule.Select(L(Other), L(V2, Bare, V1), V1), Other, V2);
+            AssertEntries(SharedModRule.Select(L(Bare, Other), L(Bare, V1), V1), Other);
+            AssertEntries(SharedModRule.Select(L(Bare, Other), L("BetterMods", V1), null), Other, V1);
+        }
+
+        [Fact]
+        public void Select_EveryLiveStateAndChoice_NeverWritesABareId()
+        {
+            List<string> failures = new List<string>();
+            List<List<string>> keySets = new List<List<string>> { Three, Both, L(V1), L(Bare, V2, V1), L("BetterMods@2.0.0", V2) };
+
+            foreach (List<string> live in EveryLiveState())
+            {
+                foreach (List<string> keys in keySets)
+                {
+                    foreach (string pick in keys.Where(k => k != Bare).Cast<string>().Append(null))
+                    {
+                        List<string> result = SharedModRule.Select(live, keys, pick);
+                        int bareBefore = live.Count(BareIdRules.IsBareId);
+                        int bareAfter = result.Count(BareIdRules.IsBareId);
+
+                        // Never adds one; only ever keeps one that was there, and only when nothing was written.
+                        bool ok = bareAfter <= bareBefore && (bareAfter == 0 || result.SequenceEqual(live));
+                        if (!ok) failures.Add($"live {Show(live)}, keys {Show(keys)}, pick {pick ?? "off"}: {Show(result)}");
+                    }
+                }
+            }
+
+            Assert.True(failures.Count == 0, failures.Count + " wrong:\n" + string.Join("\n", failures.Take(20)));
         }
 
         [Fact]
@@ -371,7 +427,7 @@ namespace BetterMods.Tests
             List<string> live = L("BetterMods", " bettermods@1.0.0 ", "BETTERMODS@2.0.0", V1, V1, Other);
 
             AssertEntries(SharedModRule.Select(live, Both, V2), Other, V1);
-            AssertEntries(SharedModRule.Select(live, Both, null), Other, V1, V2, Bare);
+            AssertEntries(SharedModRule.Select(live, Both, null), Other, V1, V2);
         }
 
         [Fact]
@@ -389,7 +445,7 @@ namespace BetterMods.Tests
             Assert.False(SharedModRule.IsDisabled(other, upper));
 
             List<string> off = SharedModRule.Select(other, keys, null);
-            AssertEntries(off, Other, V2, upper, V1, Bare);
+            AssertEntries(off, Other, V2, upper, V1);
             Assert.All(keys, key => Assert.True(SharedModRule.IsDisabled(off, key)));
         }
 
@@ -746,6 +802,7 @@ namespace BetterMods.Tests
                 SharedModRule.Project(live, live),
                 SharedModRule.Select(live, keys, V2),
                 SharedModRule.Select(live, keys, null),
+                SharedModRule.Select(live, null, null),
                 SharedModRule.Install(live, keys, V3, false, out _),
                 SharedModRule.Install(live, keys, V3, true, out _),
                 SharedModRule.Install(live, keys, null, false, out _)
@@ -882,8 +939,13 @@ namespace BetterMods.Tests
             s.Off();
             s.Check("off", null);
 
+            // No bare id is written any more, so a copy added from outside while off has no entry
+            // and the game loads it - as it would any other mod's new copy.
             s.External(v6);
-            s.Check("one-click install of 6 while off", null);
+            s.Check("one-click install of 6 while off loads it", v6);
+
+            s.Off();
+            s.Check("off again", null);
 
             s.Pick(v6);
             s.Check("on with 6", v6);

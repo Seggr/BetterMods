@@ -35,10 +35,10 @@ namespace BetterMods.Profiles
         /// <summary>
         /// Disabled mods in <c>"modid@version"</c> form, mirroring <c>ClientSettings.DisabledMods</c>.
         /// <para>
-        /// Since schema v4 a BARE <c>modid</c> may also appear, alongside — never instead of — the
-        /// per-version entries, and means "every installed copy of this mod is off, including any this
-        /// machine could not enumerate". <c>ModLoader.DisableMods</c> honours it (ModLoader.cs:325).
-        /// See <c>ProfileStore.SetVersionSelection</c> for why it exists.
+        /// A profile written by BetterMods 1.2.7 or older (schema v4+) may also hold a BARE <c>modid</c>,
+        /// meaning "every installed copy of this mod is off". <c>ModLoader.DisableMods</c> honours it
+        /// (ModLoader.cs:325), so it is still read as that, but it is never written any more and
+        /// <c>ProfileStore.MigrateBareIds</c> replaces it - see <c>BareIdRules</c>.
         /// </para>
         /// </summary>
         public List<string> DisabledMods = new List<string>();

@@ -203,6 +203,11 @@ namespace BetterMods.Tests
             Assert.False(IsOff(plan.Disabled, "coremod@1.0.0"));
             Assert.False(IsOff(plan.Disabled, "game@1.22.7"));
             Assert.DoesNotContain(plan.Disabled, e => e.StartsWith("bettermods", StringComparison.OrdinalIgnoreCase));
+
+            // The stored bare "jsonpatch" is read as off, and written back as each copy's own key.
+            Assert.DoesNotContain(plan.Disabled, BareIdRules.IsBareId);
+            Assert.Contains("jsonpatch@2.0.0", plan.Disabled);
+            Assert.Contains("jsonpatch@1.0.0", plan.Disabled);
         }
 
         // ================================================================ OffersTaggedRelease

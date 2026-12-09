@@ -39,8 +39,9 @@ namespace BetterMods.Profiles
     public sealed class ImportPlan
     {
         /// <summary>
-        /// The new profile's disabled set (<c>"modid@version"</c> plus a bare <c>modid</c> for every
-        /// mod switched off as a whole), obeying "one version on, siblings off". Never mentions
+        /// The new profile's disabled set (<c>"modid@version"</c> only - a mod switched off as a whole
+        /// has every installed key listed, never a bare <c>modid</c>), obeying "one version on, siblings
+        /// off". Never mentions
         /// BetterMods (shared, <see cref="SharedModRule"/>) and never switches a core mod off.
         /// </summary>
         public readonly List<string> Disabled = new List<string>();
@@ -87,7 +88,7 @@ namespace BetterMods.Profiles
         /// switches the downloaded one on in the new profile), and the mod goes to
         /// <see cref="ImportPlan.Downloads"/> or, when the DB cannot be asked for that version,
         /// <see cref="ImportPlan.Unavailable"/>;</item>
-        /// <item>not listed: every copy off, plus the bare id; counted in <see cref="ImportPlan.TurnedOff"/>.</item>
+        /// <item>not listed: every copy off (each by its own key); counted in <see cref="ImportPlan.TurnedOff"/>.</item>
         /// </list>
         /// Listed mods that are not installed at all go to Downloads / Unavailable with no existing keys.
         /// Mod ids match case-insensitively. Never throws for null input (an empty plan).
@@ -231,8 +232,9 @@ namespace BetterMods.Profiles
         /// migrating a profile made for another game version runs through exactly the same
         /// <see cref="Plan"/> as a shared file.
         /// <para>
-        /// A stored profile says only what is OFF, as <c>"modid@version"</c> plus a bare <c>"modid"</c>
-        /// for "every copy off"; anything it does not mention is ON, the way the game reads
+        /// A stored profile says only what is OFF, as <c>"modid@version"</c> - or, in one written by an
+        /// older BetterMods, a bare <c>"modid"</c> for "every copy off", still read here; anything it
+        /// does not mention is ON, the way the game reads
         /// <c>DisabledMods</c>. So the enabled list can only be worked out against what is installed
         /// HERE. Per installed mod id (BetterMods, game-provided ids and core mods skipped - the plan
         /// keeps those as they are anyway):
@@ -306,22 +308,16 @@ namespace BetterMods.Profiles
             };
         }
 
-        /// <summary>Every key but <paramref name="enabledKey"/> disabled; the bare id too when the whole mod is off.</summary>
+        /// <summary>
+        /// Every key but <paramref name="enabledKey"/> disabled - all of them when the whole mod is off.
+        /// Never a bare id: the game's Mods screen can neither show nor clear one.
+        /// </summary>
         private static void AddSelection(List<string> disabled, List<string> keys, string enabledKey)
         {
-            string modId = null;
             foreach (string key in keys)
             {
-                if (modId == null)
-                {
-                    int at = key.IndexOf('@');
-                    modId = at < 0 ? key : key.Substring(0, at);
-                }
-
                 if (!string.Equals(key, enabledKey, StringComparison.OrdinalIgnoreCase)) disabled.Add(key);
             }
-
-            if (enabledKey == null && !string.IsNullOrEmpty(modId)) disabled.Add(modId);
         }
     }
 }

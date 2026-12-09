@@ -17,8 +17,9 @@ namespace BetterMods.Profiles
         /// <item><description>3 — adds <see cref="SavegameBinding.ModList"/>.</description></item>
         /// <item><description>4 — adds <see cref="LastAppliedClientDisabled"/>, and allows a BARE
         /// <c>modid</c> (no <c>@version</c>) in <see cref="ModProfile.DisabledMods"/> as
-        /// "every installed copy of this mod is off" — see
-        /// <c>ProfileStore.SetVersionSelection</c>.</description></item>
+        /// "every installed copy of this mod is off". No longer written by builds after 1.2.7 - the
+        /// game's Mods screen can neither show nor clear one - only read, and replaced by every
+        /// installed copy's key (<c>ProfileStore.MigrateBareIds</c>).</description></item>
         /// <item><description>5 — adds <see cref="TrustedLinkHosts"/>.</description></item>
         /// <item><description>6 — adds <see cref="ModProfile.GameVersion"/> (major.minor; an empty
         /// one is adopted for the running client on load), and every persisted type keeps keys it does
@@ -40,6 +41,12 @@ namespace BetterMods.Profiles
         /// did; a v4 file read by older code simply pushes the bare id through to
         /// <c>ClientSettings.DisabledMods</c>, where <c>ModLoader.DisableMods</c> understands it
         /// (ModLoader.cs:325). Both directions therefore keep working.
+        /// </para>
+        /// <para>
+        /// The move away from bare ids needed no bump: it adds no field, and
+        /// <c>ProfileStore.MigrateBareIds</c> is idempotent, so it runs with every reconciliation
+        /// instead of once behind a schema marker (it needs the installed mods, which a load may come
+        /// before). Older builds read the result - per-version keys only - as they always did.
         /// </para>
         /// </summary>
         public const int CurrentVersion = 7;

@@ -307,6 +307,38 @@ namespace BetterMods.Hook.Tests
         }
 
         [Fact]
+        public void BareId_GameSettingsOutOfReach_LoadsNothing_AndLogsTheManualFix()
+        {
+            // The sandbox has no ClientSettings to remove the bare id from: it stays, and the log
+            // says which line to delete from which file.
+            box.ExtractAsGame(box.Install(Old));
+            box.Install(New);
+            box.WriteSettings(disabled: new[] { "bettermods", "bettermods@" + Old });
+
+            AssertLoadsNothing("BetterMods is switched off in the mod manager");
+            string log = box.Locate().Log;
+            Assert.Contains("the bare entry \"bettermods\"", log);
+            Assert.Contains("this hook could not remove it", log);
+            Assert.Contains("delete that one line", log);
+            Assert.DoesNotContain("Removed the bare", log);
+        }
+
+        [Fact]
+        public void EveryVersionDisabled_LogsTheEntries_AndPointsToTheModsScreen()
+        {
+            box.ExtractAsGame(box.Install(Old));
+            box.Install(New);
+            box.WriteSettings(disabled: new[] { "bettermods@" + Old, "bettermods@" + New });
+
+            AssertLoadsNothing("BetterMods is switched off in the mod manager");
+            string log = box.Locate().Log;
+            Assert.Contains("\"bettermods@" + Old + "\"", log);
+            Assert.Contains("\"bettermods@" + New + "\"", log);
+            Assert.Contains("switch it on in the game's Mods screen", log);
+            Assert.DoesNotContain("bare entry", log);
+        }
+
+        [Fact]
         public void ModPathsOmitsTheDownloadFolder_KeepsOld()
         {
             string custom = Path.Combine(box.Root, "custom-mods");
