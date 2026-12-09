@@ -172,8 +172,8 @@ namespace BetterMods.Gui
 
                 float scroll = ModListScroll.Capture(ElementComposer, ScrollbarKey);
 
-                int windowWidth = ScreenManager.GamePlatform.WindowSize.Width;
-                int windowHeight = ScreenManager.GamePlatform.WindowSize.Height;
+                int windowWidth = ScreenManager.GamePlatform.FramebufferSize.Width;
+                int windowHeight = ScreenManager.GamePlatform.FramebufferSize.Height;
 
                 double guiScale = RuntimeEnv.GUIScale;
                 if (!(guiScale > 0.01)) guiScale = 1.0;
