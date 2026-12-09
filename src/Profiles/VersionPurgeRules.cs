@@ -48,6 +48,26 @@ namespace BetterMods.Profiles
         public string RememberedKey;
     }
 
+    /// <summary>
+    /// What removing a purge's stale disabled entries did (<c>ProfileStore.RemoveStaleDisabledKeys</c>):
+    /// the entries dropped from the live <c>ClientSettings.DisabledMods</c>, the profiles changed, and the
+    /// problem for the player, or null.
+    /// </summary>
+    public sealed class PurgeKeyCleanup
+    {
+        /// <summary>Entries removed from the live setting.</summary>
+        public int LiveRemoved;
+
+        /// <summary>Profiles changed, of every game version.</summary>
+        public int ProfilesChanged;
+
+        /// <summary>How many of <see cref="ProfilesChanged"/> are for another game version.</summary>
+        public int OtherVersionProfilesChanged;
+
+        /// <summary>What could not be read, changed or saved; null when everything held.</summary>
+        public string Problem;
+    }
+
     /// <summary>What "Purge unused versions" does to one mod.</summary>
     public sealed class PurgePlan
     {
@@ -297,6 +317,114 @@ namespace BetterMods.Profiles
                 return path.Trim();
             }
         }
+
+        // ---------------------------------------------------------------- stale disabled entries
+
+        /// <summary>
+        /// The <c>modid@version</c> keys of every listed copy that is still there after a purge:
+        /// <paramref name="listed"/> holds each copy in the mod list (key, path) - every copy, the ones
+        /// outside the Mods folder too, since the game still loads those - and a copy whose path is one
+        /// of <paramref name="removedPaths"/> is gone. Paths are compared made absolute and exactly
+        /// (both come from the same <c>ModContainer.SourcePath</c>); a copy with no readable path is
+        /// never taken for gone. Keys trimmed, blanks skipped, each key once (case-insensitive).
+        /// </summary>
+        public static List<string> RemainingKeys(IEnumerable<KeyValuePair<string, string>> listed, IEnumerable<string> removedPaths)
+        {
+            HashSet<string> removed = new HashSet<string>(StringComparer.Ordinal);
+            foreach (string path in removedPaths ?? Enumerable.Empty<string>())
+            {
+                string full = FullPathOrNull(path);
+                if (full != null) removed.Add(full);
+            }
+
+            List<string> keys = new List<string>();
+            HashSet<string> seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (KeyValuePair<string, string> copy in listed ?? Enumerable.Empty<KeyValuePair<string, string>>())
+            {
+                if (string.IsNullOrWhiteSpace(copy.Key)) continue;
+
+                string full = FullPathOrNull(copy.Value);
+                if (full != null && removed.Contains(full)) continue;
+
+                string key = copy.Key.Trim();
+                if (seen.Add(key)) keys.Add(key);
+            }
+
+            return keys;
+        }
+
+        /// <summary>
+        /// The disabled-list keys a purge has made stale: each <c>modid@version</c> in
+        /// <paramref name="deletedKeys"/> (the copies the purge really removed) of which no copy is left
+        /// in <paramref name="remainingKeys"/> (<see cref="RemainingKeys"/>). A version with a copy still
+        /// listed - a duplicate kept, a copy outside the Mods folder - keeps its key. Bare ids (no
+        /// <c>@</c>) are never returned: <see cref="BareIdRules"/> owns those. Trimmed, compared
+        /// case-insensitively (as a profile is applied); the set uses that comparer, each key spelled as
+        /// first deleted. Never null.
+        /// </summary>
+        public static HashSet<string> StaleDisabledKeys(IEnumerable<string> deletedKeys, IEnumerable<string> remainingKeys)
+        {
+            HashSet<string> remaining = new HashSet<string>(
+                (remainingKeys ?? Enumerable.Empty<string>()).Where(k => !string.IsNullOrWhiteSpace(k)).Select(k => k.Trim()),
+                StringComparer.OrdinalIgnoreCase);
+
+            HashSet<string> stale = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (string key in deletedKeys ?? Enumerable.Empty<string>())
+            {
+                if (string.IsNullOrWhiteSpace(key) || BareIdRules.IsBareId(key)) continue;
+
+                string trimmed = key.Trim();
+                if (!remaining.Contains(trimmed)) stale.Add(trimmed);
+            }
+
+            return stale;
+        }
+
+        /// <summary>
+        /// <paramref name="list"/> without every entry that matches one of <paramref name="stale"/>
+        /// (trimmed, case-insensitive, as a profile is applied); <paramref name="removed"/> counts the
+        /// entries dropped (a key listed twice counts twice). Every other entry keeps its exact text and
+        /// its place. A bare id is never removed, also when <paramref name="stale"/> holds one, and nothing
+        /// is added. Never null; null input gives an empty list.
+        /// </summary>
+        public static List<string> RemoveKeys(IEnumerable<string> list, IEnumerable<string> stale, out int removed)
+        {
+            removed = 0;
+
+            HashSet<string> drop = new HashSet<string>(
+                (stale ?? Enumerable.Empty<string>()).Where(k => !string.IsNullOrWhiteSpace(k) && !BareIdRules.IsBareId(k)).Select(k => k.Trim()),
+                StringComparer.OrdinalIgnoreCase);
+
+            List<string> kept = new List<string>();
+            foreach (string entry in list ?? Enumerable.Empty<string>())
+            {
+                if (drop.Count > 0 && !string.IsNullOrWhiteSpace(entry) && !BareIdRules.IsBareId(entry) && drop.Contains(entry.Trim()))
+                {
+                    removed++;
+                    continue;
+                }
+
+                kept.Add(entry);
+            }
+
+            return kept;
+        }
+
+        /// <summary>The <c>[BetterMods] Purge:</c> log line after the stale disabled entries were removed.</summary>
+        public static string StaleCleanupLogText(string modId, PurgeKeyCleanup cleanup)
+        {
+            int live = cleanup?.LiveRemoved ?? 0;
+            int profiles = cleanup?.ProfilesChanged ?? 0;
+            int other = cleanup?.OtherVersionProfilesChanged ?? 0;
+
+            string text = "[BetterMods] Purge: '" + modId + "' - removed " + Count(live, "stale disabled entry", "stale disabled entries")
+                          + " from the game settings and " + profiles + " profile(s)";
+            if (other > 0) text += " (" + other + " of them for another game version)";
+            return text + ".";
+        }
+
+        /// <summary>The error toast when the stale disabled entries could not be removed or saved.</summary>
+        public static string CleanupFailedToastText(string name) => "Purge of " + Name(name) + ": the mod settings could not be updated";
 
         // ---------------------------------------------------------------- texts (ASCII: Cairo's toy font API)
 

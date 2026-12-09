@@ -393,6 +393,9 @@ namespace BetterMods.Gui
             if (problems > 0) log.Error(resultLine);
             else log.Info(resultLine);
 
+            // Before the reload: the mod list still holds the removed copies, so it tells which are gone.
+            bool cleanupFailed = gone.Count > 0 && !RemoveStaleDisabledKeys(screen, modId, gone, log);
+
             // Reloaded now; the status line below rebuilds the mods screen from it on the next frame (or the
             // question below does, when it returns to the screen).
             if (gone.Count > 0) ReloadModsAfterPurge(screen);
@@ -400,6 +403,7 @@ namespace BetterMods.Gui
             string summary = VersionPurgeRules.SummaryText(name, versions, extras, inUse, failed);
 
             if (problems > 0) PurgeProblem(screen, log, summary, VersionPurgeRules.ProblemToastText(problems, total));
+            else if (cleanupFailed) PurgeProblem(screen, log, summary, VersionPurgeRules.CleanupFailedToastText(name));
             else ModUpdateService.ReportSummary(summary, isError: false);
 
             if (noBin.Count == 0) return;
@@ -419,6 +423,52 @@ namespace BetterMods.Gui
 
                 RunPurge(screen, modId, name, plan, noBin, permanent: true, log);
             });
+        }
+
+        /// <summary>
+        /// The <c>modid@version</c> entries of the versions <paramref name="gone"/> took with it leave every
+        /// disabled list (<see cref="ProfileStore.RemoveStaleDisabledKeys"/>), so they do not pile up. A
+        /// version stays listed while ANY copy of it is left in the mod list - a duplicate, a copy outside
+        /// the Mods folder that the game still loads - so this reads the list as it was before the reload,
+        /// minus the removed paths. Main thread, before <see cref="ReloadModsAfterPurge"/>. False, after
+        /// logging the problem, when something could not be read, changed or saved; the purge itself
+        /// stands. Never throws.
+        /// </summary>
+        private static bool RemoveStaleDisabledKeys(GuiScreenMods screen, string modId, List<PurgeCopy> gone, OperationLog log)
+        {
+            try
+            {
+                List<ModContainer> listed = InstalledModScanner.MenuMods(screen?.ScreenManager ?? ClientProgram.screenManager, out bool reliable);
+                if (!reliable)
+                {
+                    log.Error("[BetterMods] Purge: '" + modId + "' - the mod list could not be read, so the removed versions' disabled entries stay.");
+                    return false;
+                }
+
+                List<string> remaining = VersionPurgeRules.RemainingKeys(
+                    listed.Select(m => new KeyValuePair<string, string>(InstalledModScanner.EntryKey(m), m?.SourcePath)),
+                    gone.Select(c => c.Path));
+
+                HashSet<string> stale = VersionPurgeRules.StaleDisabledKeys(gone.Select(c => c.Key), remaining);
+                if (stale.Count == 0)
+                {
+                    log.Info("[BetterMods] Purge: '" + modId + "' - no stale disabled entries (a copy of each removed version is still listed).");
+                    return true;
+                }
+
+                PurgeKeyCleanup cleanup = ProfileStore.RemoveStaleDisabledKeys(stale);
+                log.Info(VersionPurgeRules.StaleCleanupLogText(modId, cleanup) + " Keys: " + string.Join(", ", stale.OrderBy(k => k, StringComparer.OrdinalIgnoreCase)) + ".");
+
+                if (cleanup.Problem == null) return true;
+
+                log.Error("[BetterMods] Purge: '" + modId + "' - the stale disabled entries were not all removed: " + cleanup.Problem + ".");
+                return false;
+            }
+            catch (Exception e)
+            {
+                log.Error("[BetterMods] Purge: '" + modId + "' - removing the stale disabled entries failed.", e);
+                return false;
+            }
         }
 
         /// <summary>

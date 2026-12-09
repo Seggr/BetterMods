@@ -707,5 +707,345 @@ namespace BetterMods.Tests
         {
             Assert.EndsWith("\n\n" + VersionPurgeRules.NothingToPurgeReason(kept), VersionPurgeRules.NothingToPurgeBody("Carry On", kept));
         }
+
+        // ---------------------------------------------------------------- stale disabled entries
+
+        private static KeyValuePair<string, string> Listed(string key, string path) => new KeyValuePair<string, string>(key, path);
+
+        private const string ModsA3 = @"C:\Data\Mods\carryon_3.0.0.zip";
+        private const string ModsA2 = @"C:\Data\Mods\carryon_2.0.0.zip";
+        private const string ModsA1 = @"C:\Data\Mods\carryon_1.0.0.zip";
+
+        // A path Path.GetFullPath rejects (embedded NUL).
+        private const string Unreadable = "C:\\Data\\Mods\\bad\0name.zip";
+
+        [Fact]
+        public void RemainingKeys_RemovedPathDropsItsCopy()
+        {
+            List<string> keys = VersionPurgeRules.RemainingKeys(
+                new[] { Listed(K3, ModsA3), Listed(K2, ModsA2), Listed(K1, ModsA1) },
+                new[] { ModsA2, ModsA1 });
+
+            Assert.Equal(new[] { K3 }, keys);
+        }
+
+        [Fact]
+        public void RemainingKeys_PathsComparedMadeAbsolute()
+        {
+            // A non-normalised spelling and a trailing separator still match once made absolute.
+            List<string> keys = VersionPurgeRules.RemainingKeys(
+                new[] { Listed(K3, ModsA3), Listed(K2, @"C:\Data\Mods\carryon_2.0.0\") },
+                new[] { @"C:\Data\Mods\sub\..\carryon_2.0.0", @" C:\Data\Mods\.\carryon_3.0.0.zip " });
+
+            Assert.Empty(keys);
+        }
+
+        [Fact]
+        public void RemainingKeys_PathMatchIsOrdinal()
+        {
+            // Exact match only: a removed path differing in case is not the listed copy.
+            List<string> keys = VersionPurgeRules.RemainingKeys(
+                new[] { Listed(K2, ModsA2) },
+                new[] { ModsA2.ToUpperInvariant() });
+
+            Assert.Equal(new[] { K2 }, keys);
+        }
+
+        [Theory]
+        [InlineData(null)]
+        [InlineData("")]
+        [InlineData("   ")]
+        public void RemainingKeys_CopyWithoutPath_NeverGone(string path)
+        {
+            List<string> keys = VersionPurgeRules.RemainingKeys(
+                new[] { Listed(K2, path) },
+                new[] { path, ModsA2, Unreadable, null, "", " " });
+
+            Assert.Equal(new[] { K2 }, keys);
+        }
+
+        [Fact]
+        public void RemainingKeys_CopyWithUnreadablePath_NeverGone()
+        {
+            List<string> keys = VersionPurgeRules.RemainingKeys(
+                new[] { Listed(K2, Unreadable), Listed(K1, ModsA1) },
+                new[] { Unreadable, ModsA2 });
+
+            Assert.Equal(new[] { K2, K1 }, keys);
+        }
+
+        [Fact]
+        public void RemainingKeys_KeysTrimmed_BlanksSkipped_EachOnceCaseInsensitive()
+        {
+            List<string> keys = VersionPurgeRules.RemainingKeys(
+                new[]
+                {
+                    Listed(" carryon@3.0.0 ", @"C:\Data\Mods\a.zip"),
+                    Listed(null, @"C:\Data\Mods\b.zip"),
+                    Listed("", @"C:\Data\Mods\c.zip"),
+                    Listed("  ", @"C:\Data\Mods\d.zip"),
+                    Listed("CARRYON@3.0.0", @"C:\Data\Mods\e.zip"),
+                    Listed(K2, @"C:\Data\Mods\f.zip"),
+                    Listed(K3, @"C:\Data\Mods\g.zip")
+                },
+                null);
+
+            Assert.Equal(new[] { K3, K2 }, keys);
+        }
+
+        [Fact]
+        public void RemainingKeys_DuplicateAtAnotherPath_KeepsItsKey()
+        {
+            List<string> keys = VersionPurgeRules.RemainingKeys(
+                new[] { Listed(K2, ModsA2), Listed(K2, @"C:\Data\Mods\carryon_2.0.0_copy.zip") },
+                new[] { ModsA2 });
+
+            Assert.Equal(new[] { K2 }, keys);
+        }
+
+        [Fact]
+        public void RemainingKeys_OutsideCopy_KeepsItsKey()
+        {
+            List<string> keys = VersionPurgeRules.RemainingKeys(
+                new[] { Listed(K2, ModsA2), Listed(K2, @"D:\Extra\carryon_2.0.0.zip") },
+                new[] { ModsA2 });
+
+            Assert.Equal(new[] { K2 }, keys);
+        }
+
+        [Fact]
+        public void RemainingKeys_NullInputs_Safe()
+        {
+            Assert.Empty(VersionPurgeRules.RemainingKeys(null, null));
+            Assert.Empty(VersionPurgeRules.RemainingKeys(null, new[] { ModsA1 }));
+            Assert.Equal(new[] { K1 }, VersionPurgeRules.RemainingKeys(new[] { Listed(K1, ModsA1) }, null));
+            Assert.Equal(new[] { K1 }, VersionPurgeRules.RemainingKeys(new[] { Listed(K1, ModsA1) }, new string[] { null }));
+        }
+
+        [Fact]
+        public void StaleDisabledKeys_DeletedNotRemaining()
+        {
+            HashSet<string> stale = VersionPurgeRules.StaleDisabledKeys(new[] { K2, K1 }, new[] { K3, K2 });
+            Assert.Equal(new[] { K1 }, stale.ToArray());
+        }
+
+        [Fact]
+        public void StaleDisabledKeys_TrimmedAndCaseInsensitive()
+        {
+            HashSet<string> stale = VersionPurgeRules.StaleDisabledKeys(new[] { " carryon@1.0.0 ", "CARRYON@1.0.0", K2 }, new[] { K3 });
+
+            Assert.Equal(2, stale.Count);
+            Assert.Contains("carryon@1.0.0", stale);
+            Assert.Contains(K2, stale);
+            Assert.DoesNotContain(" carryon@1.0.0 ", stale);
+        }
+
+        [Fact]
+        public void StaleDisabledKeys_NeverBareIdsOrBlanks()
+        {
+            HashSet<string> stale = VersionPurgeRules.StaleDisabledKeys(new[] { Id, " carryon ", null, "", "  ", K1 }, null);
+
+            Assert.Equal(new[] { K1 }, stale.ToArray());
+        }
+
+        [Fact]
+        public void StaleDisabledKeys_SetHasCaseInsensitiveComparer()
+        {
+            HashSet<string> stale = VersionPurgeRules.StaleDisabledKeys(new[] { K1 }, null);
+
+            Assert.Contains("CarryOn@1.0.0", stale);
+            Assert.True(stale.Comparer.Equals("CARRYON@1.0.0", "carryon@1.0.0"));
+            Assert.False(stale.Add("CarryOn@1.0.0"));
+        }
+
+        [Fact]
+        public void StaleDisabledKeys_RemainingCopyDiffersOnlyByCaseOrWhitespace_KeyKept()
+        {
+            Assert.Empty(VersionPurgeRules.StaleDisabledKeys(new[] { K1 }, new[] { "  CARRYON@1.0.0  " }));
+            Assert.Empty(VersionPurgeRules.StaleDisabledKeys(new[] { " CarryOn@1.0.0" }, new[] { K1 }));
+        }
+
+        [Fact]
+        public void StaleDisabledKeys_EveryDeletedVersionStillHasACopy_Empty()
+        {
+            Assert.Empty(VersionPurgeRules.StaleDisabledKeys(new[] { K2, K1 }, new[] { K3, K2, K1 }));
+        }
+
+        [Fact]
+        public void StaleDisabledKeys_NullInputs_Safe()
+        {
+            Assert.Empty(VersionPurgeRules.StaleDisabledKeys(null, null));
+            Assert.Empty(VersionPurgeRules.StaleDisabledKeys(null, new[] { K1 }));
+            Assert.Equal(new[] { K1 }, VersionPurgeRules.StaleDisabledKeys(new[] { K1 }, null).ToArray());
+            Assert.Equal(new[] { K1 }, VersionPurgeRules.StaleDisabledKeys(new[] { K1 }, new string[] { null, " " }).ToArray());
+        }
+
+        [Fact]
+        public void RemoveKeys_TrimmedCaseInsensitiveMatches()
+        {
+            List<string> result = VersionPurgeRules.RemoveKeys(
+                new[] { " CarryOn@1.0.0 ", K3, "CARRYON@2.0.0" },
+                new[] { "  carryon@1.0.0", K2 },
+                out int removed);
+
+            Assert.Equal(new[] { K3 }, result);
+            Assert.Equal(2, removed);
+        }
+
+        [Fact]
+        public void RemoveKeys_ListedTwice_RemovedAndCountedTwice()
+        {
+            List<string> result = VersionPurgeRules.RemoveKeys(new[] { K1, K3, "carryon@1.0.0 " }, new[] { K1 }, out int removed);
+
+            Assert.Equal(new[] { K3 }, result);
+            Assert.Equal(2, removed);
+        }
+
+        [Fact]
+        public void RemoveKeys_OtherEntriesKeepExactTextAndPosition()
+        {
+            string[] list = { " othermod@1.0.0 ", K1, "CarryOn@3.0.0", "", null, "  ", Id, "othermod" };
+            List<string> result = VersionPurgeRules.RemoveKeys(list, new[] { K1 }, out int removed);
+
+            Assert.Equal(new[] { " othermod@1.0.0 ", "CarryOn@3.0.0", "", null, "  ", Id, "othermod" }, result);
+            Assert.Equal(1, removed);
+        }
+
+        [Fact]
+        public void RemoveKeys_BareIdNeverRemoved_EvenWhenStale()
+        {
+            List<string> result = VersionPurgeRules.RemoveKeys(new[] { Id, " CarryOn ", K1 }, new[] { Id, "carryon" }, out int removed);
+
+            Assert.Equal(new[] { Id, " CarryOn ", K1 }, result);
+            Assert.Equal(0, removed);
+        }
+
+        [Fact]
+        public void RemoveKeys_OtherModsAndRemainingVersionsUntouched_NothingAdded()
+        {
+            string[] list = { "othermod@1.0.0", K3, K2, "othermod@2.0.0" };
+            List<string> result = VersionPurgeRules.RemoveKeys(list, new[] { K1, "othermod@9.9.9" }, out int removed);
+
+            Assert.Equal(list, result);
+            Assert.Equal(0, removed);
+        }
+
+        [Fact]
+        public void RemoveKeys_ReturnsANewList()
+        {
+            List<string> list = new List<string> { K3, K1 };
+            List<string> result = VersionPurgeRules.RemoveKeys(list, new[] { K1 }, out _);
+
+            Assert.NotSame(list, result);
+            Assert.Equal(new[] { K3, K1 }, list);
+        }
+
+        [Fact]
+        public void RemoveKeys_NullList_EmptyAndZero()
+        {
+            List<string> result = VersionPurgeRules.RemoveKeys(null, new[] { K1 }, out int removed);
+
+            Assert.NotNull(result);
+            Assert.Empty(result);
+            Assert.Equal(0, removed);
+        }
+
+        [Fact]
+        public void RemoveKeys_NullOrEmptyStale_ListUnchanged()
+        {
+            string[] list = { K3, " CarryOn@1.0.0 ", Id, null };
+
+            List<string> fromNull = VersionPurgeRules.RemoveKeys(list, null, out int removedNull);
+            Assert.Equal(list, fromNull);
+            Assert.Equal(0, removedNull);
+
+            List<string> fromEmpty = VersionPurgeRules.RemoveKeys(list, Array.Empty<string>(), out int removedEmpty);
+            Assert.Equal(list, fromEmpty);
+            Assert.Equal(0, removedEmpty);
+
+            List<string> fromBlanks = VersionPurgeRules.RemoveKeys(list, new[] { null, "", " " }, out int removedBlanks);
+            Assert.Equal(list, fromBlanks);
+            Assert.Equal(0, removedBlanks);
+        }
+
+        [Fact]
+        public void StaleCleanupLogText_Singular()
+        {
+            Assert.Equal(
+                "[BetterMods] Purge: 'carryon' - removed 1 stale disabled entry from the game settings and 2 profile(s).",
+                VersionPurgeRules.StaleCleanupLogText(Id, new PurgeKeyCleanup { LiveRemoved = 1, ProfilesChanged = 2 }));
+        }
+
+        [Theory]
+        [InlineData(0)]
+        [InlineData(2)]
+        [InlineData(5)]
+        public void StaleCleanupLogText_Plural(int live)
+        {
+            Assert.Equal(
+                "[BetterMods] Purge: 'carryon' - removed " + live + " stale disabled entries from the game settings and 1 profile(s).",
+                VersionPurgeRules.StaleCleanupLogText(Id, new PurgeKeyCleanup { LiveRemoved = live, ProfilesChanged = 1 }));
+        }
+
+        [Fact]
+        public void StaleCleanupLogText_OtherGameVersionOnlyWhenPositive()
+        {
+            Assert.Equal(
+                "[BetterMods] Purge: 'carryon' - removed 2 stale disabled entries from the game settings and 3 profile(s) (1 of them for another game version).",
+                VersionPurgeRules.StaleCleanupLogText(Id, new PurgeKeyCleanup { LiveRemoved = 2, ProfilesChanged = 3, OtherVersionProfilesChanged = 1 }));
+
+            Assert.DoesNotContain("another game version",
+                VersionPurgeRules.StaleCleanupLogText(Id, new PurgeKeyCleanup { LiveRemoved = 2, ProfilesChanged = 3, OtherVersionProfilesChanged = 0 }));
+            Assert.DoesNotContain("another game version",
+                VersionPurgeRules.StaleCleanupLogText(Id, new PurgeKeyCleanup { LiveRemoved = 2, ProfilesChanged = 3, OtherVersionProfilesChanged = -1 }));
+        }
+
+        [Fact]
+        public void StaleCleanupLogText_NullCleanup_ReadsAsZeros()
+        {
+            Assert.Equal(
+                "[BetterMods] Purge: 'carryon' - removed 0 stale disabled entries from the game settings and 0 profile(s).",
+                VersionPurgeRules.StaleCleanupLogText(Id, null));
+        }
+
+        [Theory]
+        [InlineData(null)]
+        [InlineData("")]
+        [InlineData("   ")]
+        public void CleanupFailedToastText_BlankName_ThisMod(string name)
+        {
+            Assert.Equal("Purge of this mod: the mod settings could not be updated", VersionPurgeRules.CleanupFailedToastText(name));
+        }
+
+        [Fact]
+        public void CleanupFailedToastText_Name()
+        {
+            Assert.Equal("Purge of Carry On: the mod settings could not be updated", VersionPurgeRules.CleanupFailedToastText("Carry On"));
+        }
+
+        [Fact]
+        public void EndToEnd_StaleKeys_BetterRuins_PurgeTwoKeepNewest()
+        {
+            const string R5 = "betterruins@0.6.5";
+            const string R4 = "betterruins@0.6.4";
+            const string R0 = "betterruins@0.6.0";
+            const string P5 = @"C:\Data\Mods\betterruins_0.6.5.zip";
+            const string P4 = @"C:\Data\Mods\betterruins_0.6.4.zip";
+            const string P0 = @"C:\Data\Mods\betterruins_0.6.0.zip";
+
+            List<string> remaining = VersionPurgeRules.RemainingKeys(
+                new[] { Listed(R5, P5), Listed(R4, P4), Listed(R0, P0) },
+                new[] { P4, P0 });
+            Assert.Equal(new[] { R5 }, remaining);
+
+            HashSet<string> stale = VersionPurgeRules.StaleDisabledKeys(new[] { R4, R0 }, remaining);
+            Assert.Equal(new[] { R0, R4 }, stale.OrderBy(k => k, StringComparer.Ordinal).ToArray());
+
+            string[] disabled = { R0, "betterruins", "othermod@1.2.3", R4, R5 };
+            List<string> result = VersionPurgeRules.RemoveKeys(disabled, stale, out int removed);
+
+            Assert.Equal(new[] { "betterruins", "othermod@1.2.3", R5 }, result);
+            Assert.Equal(2, removed);
+        }
     }
 }

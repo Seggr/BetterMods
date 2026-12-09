@@ -2108,6 +2108,107 @@ namespace BetterMods.Profiles
         public static bool TryGetLiveDisabledMods(out List<string> live) => TryReadClientDisabledMods(out live);
 
         /// <summary>
+        /// After "Purge unused versions": drops the <paramref name="stale"/> <c>modid@version</c> keys
+        /// (<see cref="VersionPurgeRules.StaleDisabledKeys"/> - versions with no copy left) from the live
+        /// <c>ClientSettings.DisabledMods</c>, the baseline, and every stored profile - this game
+        /// version's and another's (they share the data folder, so the same Mods folder, and
+        /// <see cref="MirrorSharedState(List{string})"/> already rewrites them). Matching is
+        /// <see cref="VersionPurgeRules.RemoveKeys"/>'s; bare ids and every other entry are left alone.
+        /// <para>
+        /// The live list goes through <see cref="WriteClientSetting"/> and the baseline moves only when the
+        /// new value is live, by the same keys and nothing else - so whatever was changed behind our back
+        /// is still there for <see cref="ReconcileActiveFromClientSettings"/>, and it can neither re-add a
+        /// removed key to the active profile (live without it, baseline with it would read as "switched on
+        /// elsewhere"; baseline without it, live with it as "switched off elsewhere") nor see a change that
+        /// was not made. Profiles are cleaned even when the live list cannot be; one <see cref="Save"/>.
+        /// </para>
+        /// <para>
+        /// Never throws. <see cref="PurgeKeyCleanup.Problem"/> says what could not be read, changed or
+        /// saved; a suspended store is not a problem here (both surfaces already say nothing is saved).
+        /// Leaves no write problem behind for the profile surfaces' status line.
+        /// </para>
+        /// </summary>
+        public static PurgeKeyCleanup RemoveStaleDisabledKeys(ICollection<string> stale)
+        {
+            PurgeKeyCleanup result = new PurgeKeyCleanup();
+            if (stale == null || stale.Count == 0) return result;
+
+            lock (Lock)
+            {
+                string earlier = writeProblem;
+                try
+                {
+                    EnsureLoaded();
+
+                    bool changed = false;
+
+                    if (!TryReadClientDisabledMods(out List<string> live))
+                    {
+                        result.Problem = "the game's own mod settings could not be read, so they keep the stale entries";
+                    }
+                    else
+                    {
+                        List<string> cleaned = VersionPurgeRules.RemoveKeys(live, stale, out int liveRemoved);
+                        bool liveHolds = true;
+
+                        if (liveRemoved > 0)
+                        {
+                            writeProblem = null;
+                            liveHolds = WriteClientSetting(cleaned);
+
+                            if (!liveHolds) result.Problem = "the game's own mod settings could not be changed";
+                            else if (writeProblem != null) result.Problem = "the game could not save its settings file";
+
+                            if (liveHolds) result.LiveRemoved = liveRemoved;
+                        }
+
+                        // Null is "no baseline" and must survive.
+                        List<string> baseline = config.LastAppliedClientDisabled;
+                        if (liveHolds && baseline != null)
+                        {
+                            List<string> cleanedBaseline = VersionPurgeRules.RemoveKeys(baseline, stale, out int baselineRemoved);
+                            if (baselineRemoved > 0)
+                            {
+                                SetBaseline(cleanedBaseline);
+                                changed = true;
+                            }
+                        }
+                    }
+
+                    foreach (ModProfile profile in profiles)
+                    {
+                        if (profile?.DisabledMods == null) continue;
+
+                        List<string> cleanedProfile = VersionPurgeRules.RemoveKeys(profile.DisabledMods, stale, out int removed);
+                        if (removed == 0) continue;
+
+                        profile.DisabledMods = cleanedProfile;
+                        changed = true;
+                        result.ProfilesChanged++;
+                        if (!Visible(profile)) result.OtherVersionProfilesChanged++;
+                    }
+
+                    if (changed && !Save() && !PersistenceSuspended)
+                    {
+                        result.Problem ??= "the profiles could not be saved";
+                    }
+                }
+                catch (Exception e)
+                {
+                    BetterModsModSystem.Logger?.Error("[BetterMods] Removing stale disabled entries after a purge failed.");
+                    BetterModsModSystem.Logger?.Error(e);
+                    result.Problem ??= "removing them failed (" + e.GetType().Name + ")";
+                }
+                finally
+                {
+                    writeProblem = earlier;
+                }
+            }
+
+            return result;
+        }
+
+        /// <summary>
         /// <paramref name="profile"/>'s disabled set as it takes effect: its own entries for every other
         /// mod (none for null), the live ones for BetterMods. Caller holds the lock.
         /// </summary>

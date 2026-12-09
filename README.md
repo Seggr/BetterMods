@@ -820,7 +820,9 @@ is ignored - never removed, and never counted as a version or a duplicate. A ver
 - the game has it loaded this session, or the row shows it.
 
 The same version installed twice counts once: the extra copies go and one stays. The last version in
-the `Mods` folder is never removed, and nothing is purged while mods are being installed.
+the `Mods` folder is never removed, and nothing is purged while mods are being installed. Once a
+version is gone - no copy of it left anywhere the game loads mods from - its "switched off" entries
+are removed too, from the game's settings and from every profile, so they do not pile up.
 
 It asks first and lists every version and file that will go. On **Windows** they go to the
 **Recycle Bin**; on Linux and macOS they are **deleted permanently**, and the question says so. A
