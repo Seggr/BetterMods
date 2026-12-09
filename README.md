@@ -819,8 +819,11 @@ is ignored - never removed, and never counted as a version or a duplicate. A ver
   off, the version switching it on would use. Profiles kept for other game versions count too;
 - the game's own current settings use it (the same rule; with the mod off, the version the profile
   they came from would switch on - not also the newest);
-- a world last loaded with it ([Worlds remember their profile and mods](#worlds-remember-their-profile-and-mods));
 - the game has it loaded this session, or the row shows it.
+
+A world does **not** keep a version: if a world last loaded with a version that is purged, starting
+that world [offers to download it again](#missing-mods-when-you-start-a-world) - unless a newer
+version of the mod is installed by then.
 
 The same version installed twice counts once: the extra copies go and one stays. The last version in
 the `Mods` folder is never removed, and nothing is purged while mods are being installed. Once a
@@ -829,7 +832,7 @@ are removed too, from the game's settings and from every profile, so they do not
 "switched off" entry for the mod (its id with no version, which older BetterMods wrote and the game's
 own Mods screen can neither show nor clear) does not survive a purge either: it becomes one entry per
 version that is left, so those stay off. When nothing uses a version, the question and the "nothing
-to purge" note say what keeps each version that stays (a profile, a world, the game's settings).
+to purge" note say what keeps each version that stays (a profile, the game's settings, this session).
 
 It asks first and lists every version and file that will go. On **Windows** they go to the
 **Recycle Bin**; on Linux and macOS they are **deleted permanently**, and the question says so. A

@@ -110,8 +110,10 @@ namespace BetterMods.Profiles
     /// A version is <b>used</b> when any of these points at it: a profile of this client or of another
     /// game version sharing the data folder (resolved by the <see cref="BareIdRules"/> calls
     /// <c>ModGrouping.Resolve</c> makes - the newest version that is neither disabled nor blocked; with
-    /// the mod off, the version switching it on would use), the live <c>ClientSettings.DisabledMods</c> resolved the same way, any savegame's
-    /// recorded mod list, the version this process has loaded, and the version the card shows.
+    /// the mod off, the version switching it on would use), the live <c>ClientSettings.DisabledMods</c> resolved the same way,
+    /// the version this process has loaded, and the version the card shows. A savegame's recorded mod
+    /// list does NOT keep a version: a world that still names one is offered it back, from the mod DB,
+    /// when it is next started (<c>Profiles.WorldRestoreRules</c>).
     /// </para>
     /// </summary>
     public static class VersionPurgeRules
@@ -161,26 +163,25 @@ namespace BetterMods.Profiles
         /// Every installed key of <paramref name="modId"/> something uses (see the class summary).
         /// <paramref name="copies"/> newest version first (as <c>ModVersionGroup.Versions</c>);
         /// <paramref name="references"/> are the profiles and the live settings;
-        /// <paramref name="savegameModLists"/> each world's recorded <c>modid@version</c> list;
         /// <paramref name="residentVersion"/> the version this process has loaded (null for none);
         /// <paramref name="selectedKey"/> the version the card shows. Only keys with a Mods-folder copy
         /// are returned; copies elsewhere are ignored, also when resolving a profile's version.
         /// <para>
         /// <paramref name="reasons"/>, when given, receives for each used key (installed spelling) what
-        /// uses it, in the order found, each reason once (<see cref="KeptReasonsText"/> shows them);
-        /// <paramref name="savegameNames"/> names the worlds of <paramref name="savegameModLists"/> by
-        /// index (null, blank or short: "a savegame").
+        /// uses it, in the order found, each reason once (<see cref="KeptReasonsText"/> shows them).
+        /// </para>
+        /// <para>
+        /// Savegames are deliberately not an input: a world's recorded mod list keeps no version (see the
+        /// class summary).
         /// </para>
         /// </summary>
         public static HashSet<string> UsedKeys(
             string modId,
             IReadOnlyList<PurgeCopy> copies,
             IEnumerable<PurgeReference> references,
-            IEnumerable<IEnumerable<string>> savegameModLists,
             string residentVersion,
             string selectedKey,
-            IDictionary<string, List<string>> reasons = null,
-            IReadOnlyList<string> savegameNames = null)
+            IDictionary<string, List<string>> reasons = null)
         {
             HashSet<string> used = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             if (copies == null || copies.Count == 0) return used;
@@ -223,18 +224,6 @@ namespace BetterMods.Profiles
                 string key = ResolveKey(modId, keys, blocked, reference.DisabledMods, reference.RememberedKey, out bool off);
                 string label = string.IsNullOrWhiteSpace(reference.Label) ? "a profile" : reference.Label.Trim();
                 Use(key, off ? label + " (mod off: the version switching it on uses)" : label);
-            }
-
-            int world = 0;
-            foreach (IEnumerable<string> list in savegameModLists ?? Enumerable.Empty<IEnumerable<string>>())
-            {
-                string name = savegameNames != null && world < savegameNames.Count && !string.IsNullOrWhiteSpace(savegameNames[world])
-                    ? "savegame '" + savegameNames[world].Trim() + "'"
-                    : "a savegame";
-                world++;
-
-                if (list == null) continue;
-                foreach (string entry in list) Use(entry, name);
             }
 
             if (!string.IsNullOrWhiteSpace(residentVersion) && !string.IsNullOrEmpty(modId)) Use(modId.Trim() + "@" + residentVersion.Trim(), "loaded this session");
@@ -514,7 +503,7 @@ namespace BetterMods.Profiles
 
         /// <summary>
         /// What keeps each of <paramref name="kept"/>, one line: "1.3.7 - profile 'Main' (mod off: the
-        /// version switching it on uses); 1.0.10 - savegame 'Home'". <paramref name="reasons"/> as filled by
+        /// version switching it on uses); 1.0.10 - loaded this session". <paramref name="reasons"/> as filled by
         /// <see cref="UsedKeys"/> (matched case-insensitively); a copy with no reason is the one BetterMods
         /// never removes ("the last copy, never removed"). Each version once. Empty for no copies.
         /// </summary>
@@ -572,8 +561,8 @@ namespace BetterMods.Profiles
         /// Why there is nothing to remove, one sentence (the info toast's second line). <paramref name="kept"/>
         /// as in <see cref="NothingToPurgeBody"/>. <paramref name="keptReasons"/> is
         /// <see cref="KeptReasonsText"/> for the kept copies: with several versions kept it says what uses
-        /// each one, so a switched-off mod that keeps a version for a savegame does not read as "used by a
-        /// profile". Null or blank gives the general sentence.
+        /// each one, so a switched-off mod that keeps a version only because this session loaded it does not read as
+        /// "used by a profile". Null or blank gives the general sentence.
         /// </summary>
         public static string NothingToPurgeReason(int kept, string keptReasons = null)
         {
@@ -584,7 +573,7 @@ namespace BetterMods.Profiles
             if (!string.IsNullOrWhiteSpace(keptReasons)) return "Each of its " + kept + " installed versions is still used: " + keptReasons.Trim() + ".";
 
             return "Each of its " + kept + " installed versions is still used: by a profile, the game's own mod settings, "
-                   + "a savegame, the copy this session loaded or the version the list shows.";
+                   + "the copy this session loaded or the version the list shows.";
         }
 
         /// <summary>The second line of every purge error toast.</summary>
@@ -625,7 +614,7 @@ namespace BetterMods.Profiles
             HashSet<string> kept = new HashSet<string>(plan.Kept.Select(c => c.Key ?? ""), StringComparer.OrdinalIgnoreCase);
             List<string> lines = new List<string>
             {
-                "No profile, savegame or running game uses these copies of " + Name(name) + ":",
+                "No profile or running game uses these copies of " + Name(name) + ":",
                 ""
             };
 

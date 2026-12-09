@@ -17,9 +17,10 @@ namespace BetterMods.Gui
     /// <summary>
     /// "Purge unused versions" - the last entry of a compact mod row's "..." menu on the main-menu mods
     /// screen. Gathers what uses which version of the mod (every profile, the other game versions'
-    /// profiles, the live settings, every savegame's recorded mod list, the version this process has
-    /// loaded, the version the card shows), lets <see cref="VersionPurgeRules"/> decide what may go,
-    /// asks, then hands the copies to <see cref="ModFilePurger"/> and rescans.
+    /// profiles, the live settings, the version this process has loaded, the version the card shows -
+    /// not savegames: a world is offered its missing mods back when it starts), lets
+    /// <see cref="VersionPurgeRules"/> decide what may go, asks, then hands the copies to
+    /// <see cref="ModFilePurger"/> and rescans.
     /// </summary>
     public static partial class ModsScreenProfileUi
     {
@@ -279,18 +280,15 @@ namespace BetterMods.Gui
                 Label = "the game's mod settings"
             });
 
-            List<List<string>> worlds = ProfileStore.SavegameModLists(out List<string> worldNames);
             Dictionary<string, List<string>> reasons = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
 
             HashSet<string> used = VersionPurgeRules.UsedKeys(
                 group.ModId,
                 copies,
                 references,
-                worlds,
                 LoadedModVersions.ResidentVersion(group.ModId),
                 group.SelectedKey,
-                reasons,
-                worldNames);
+                reasons);
 
             ignored = copies.Count(c => !c.InModsFolder);
             plan = VersionPurgeRules.Plan(copies, used);
