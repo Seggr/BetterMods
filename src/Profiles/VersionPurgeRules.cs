@@ -39,24 +39,37 @@ namespace BetterMods.Profiles
     {
         /// <summary>
         /// The disabled entries: <c>modid@version</c>, or a bare <c>modid</c> an older BetterMods wrote (every
-        /// copy off; still read, never written - <see cref="BareIdRules"/>). Another game version's profiles
-        /// arrive as stored: only this game version's are migrated here.
+        /// copy off; still read, never written - <see cref="BareIdRules"/>), as stored.
         /// </summary>
         public IEnumerable<string> DisabledMods;
 
-        /// <summary>The version the session remembers for this profile while the mod is off (<c>ModGrouping</c>'s pending choice), or null.</summary>
+        /// <summary>
+        /// The version the session remembers for this profile while the mod is off (<c>ModGrouping</c>'s
+        /// pending choice), or null. For the live settings: the remembered choice of the profile they were
+        /// applied from, so an off mod counts the one version switching it back on would use - not that
+        /// one AND the newest.
+        /// </summary>
         public string RememberedKey;
+
+        /// <summary>What this reference is, for the texts ("profile 'Main'", "the game's mod settings"); null reads "a profile".</summary>
+        public string Label;
     }
 
     /// <summary>
-    /// What removing a purge's stale disabled entries did (<c>ProfileStore.RemoveStaleDisabledKeys</c>):
-    /// the entries dropped from the live <c>ClientSettings.DisabledMods</c>, the profiles changed, and the
-    /// problem for the player, or null.
+    /// What cleaning the disabled lists after a purge did (<c>ProfileStore.CleanDisabledListsAfterPurge</c>):
+    /// the stale entries dropped from the live <c>ClientSettings.DisabledMods</c>, the bare ids of the mod
+    /// replaced, the profiles changed, and the problem for the player, or null.
     /// </summary>
     public sealed class PurgeKeyCleanup
     {
-        /// <summary>Entries removed from the live setting.</summary>
+        /// <summary>Stale <c>modid@version</c> entries removed from the live setting.</summary>
         public int LiveRemoved;
+
+        /// <summary>
+        /// Bare ids of the purged mod replaced (or dropped) in the live setting and the profiles - the
+        /// baseline is not counted. See <see cref="VersionPurgeRules.CleanAfterPurge"/>.
+        /// </summary>
+        public int BareIdsReplaced;
 
         /// <summary>Profiles changed, of every game version.</summary>
         public int ProfilesChanged;
@@ -117,6 +130,19 @@ namespace BetterMods.Profiles
             string modId, IReadOnlyList<string> keysNewestFirst, IReadOnlyList<bool> blocked,
             IEnumerable<string> disabled, string remembered)
         {
+            return ResolveKey(modId, keysNewestFirst, blocked, disabled, remembered, out _);
+        }
+
+        /// <summary>
+        /// <see cref="ResolveKey(string, IReadOnlyList{string}, IReadOnlyList{bool}, IEnumerable{string}, string)"/>;
+        /// <paramref name="switchedOff"/> is true when the mod is off in <paramref name="disabled"/> (the key is then
+        /// the version switching it on would use).
+        /// </summary>
+        public static string ResolveKey(
+            string modId, IReadOnlyList<string> keysNewestFirst, IReadOnlyList<bool> blocked,
+            IEnumerable<string> disabled, string remembered, out bool switchedOff)
+        {
+            switchedOff = false;
             if (keysNewestFirst == null || keysNewestFirst.Count == 0) return null;
 
             HashSet<string> off = new HashSet<string>(
@@ -126,6 +152,7 @@ namespace BetterMods.Profiles
             bool allOff = BareIdRules.MeansAllOff(off, modId?.Trim());
             List<int> enabled = BareIdRules.EnabledVersions(keysNewestFirst, blocked, allOff, off.Contains);
 
+            switchedOff = enabled.Count == 0;
             int index = enabled.Count > 0 ? enabled[0] : BareIdRules.SwitchedOffVersion(keysNewestFirst, blocked, remembered);
             return keysNewestFirst[index];
         }
@@ -138,6 +165,12 @@ namespace BetterMods.Profiles
         /// <paramref name="residentVersion"/> the version this process has loaded (null for none);
         /// <paramref name="selectedKey"/> the version the card shows. Only keys with a Mods-folder copy
         /// are returned; copies elsewhere are ignored, also when resolving a profile's version.
+        /// <para>
+        /// <paramref name="reasons"/>, when given, receives for each used key (installed spelling) what
+        /// uses it, in the order found, each reason once (<see cref="KeptReasonsText"/> shows them);
+        /// <paramref name="savegameNames"/> names the worlds of <paramref name="savegameModLists"/> by
+        /// index (null, blank or short: "a savegame").
+        /// </para>
         /// </summary>
         public static HashSet<string> UsedKeys(
             string modId,
@@ -145,7 +178,9 @@ namespace BetterMods.Profiles
             IEnumerable<PurgeReference> references,
             IEnumerable<IEnumerable<string>> savegameModLists,
             string residentVersion,
-            string selectedKey)
+            string selectedKey,
+            IDictionary<string, List<string>> reasons = null,
+            IReadOnlyList<string> savegameNames = null)
         {
             HashSet<string> used = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             if (copies == null || copies.Count == 0) return used;
@@ -162,29 +197,49 @@ namespace BetterMods.Profiles
             }
 
             // Every key is added in its installed spelling, whatever case the reference used.
-            void Use(string key)
+            void Use(string key, string why)
             {
                 if (string.IsNullOrWhiteSpace(key)) return;
 
                 string match = keys.FirstOrDefault(k => string.Equals(k, key.Trim(), StringComparison.OrdinalIgnoreCase));
-                if (match != null) used.Add(match);
+                if (match == null) return;
+
+                used.Add(match);
+                if (reasons == null) return;
+
+                if (!reasons.TryGetValue(match, out List<string> list))
+                {
+                    list = new List<string>();
+                    reasons[match] = list;
+                }
+
+                if (!list.Contains(why)) list.Add(why);
             }
 
             foreach (PurgeReference reference in references ?? Enumerable.Empty<PurgeReference>())
             {
                 if (reference == null) continue;
-                Use(ResolveKey(modId, keys, blocked, reference.DisabledMods, reference.RememberedKey));
+
+                string key = ResolveKey(modId, keys, blocked, reference.DisabledMods, reference.RememberedKey, out bool off);
+                string label = string.IsNullOrWhiteSpace(reference.Label) ? "a profile" : reference.Label.Trim();
+                Use(key, off ? label + " (mod off: the version switching it on uses)" : label);
             }
 
+            int world = 0;
             foreach (IEnumerable<string> list in savegameModLists ?? Enumerable.Empty<IEnumerable<string>>())
             {
+                string name = savegameNames != null && world < savegameNames.Count && !string.IsNullOrWhiteSpace(savegameNames[world])
+                    ? "savegame '" + savegameNames[world].Trim() + "'"
+                    : "a savegame";
+                world++;
+
                 if (list == null) continue;
-                foreach (string entry in list) Use(entry);
+                foreach (string entry in list) Use(entry, name);
             }
 
-            if (!string.IsNullOrWhiteSpace(residentVersion) && !string.IsNullOrEmpty(modId)) Use(modId.Trim() + "@" + residentVersion.Trim());
+            if (!string.IsNullOrWhiteSpace(residentVersion) && !string.IsNullOrEmpty(modId)) Use(modId.Trim() + "@" + residentVersion.Trim(), "loaded this session");
 
-            Use(selectedKey);
+            Use(selectedKey, "shown on its card");
             return used;
         }
 
@@ -358,7 +413,7 @@ namespace BetterMods.Profiles
         /// <paramref name="deletedKeys"/> (the copies the purge really removed) of which no copy is left
         /// in <paramref name="remainingKeys"/> (<see cref="RemainingKeys"/>). A version with a copy still
         /// listed - a duplicate kept, a copy outside the Mods folder - keeps its key. Bare ids (no
-        /// <c>@</c>) are never returned: <see cref="BareIdRules"/> owns those. Trimmed, compared
+        /// <c>@</c>) are never returned: <see cref="CleanAfterPurge"/> replaces those. Trimmed, compared
         /// case-insensitively (as a profile is applied); the set uses that comparer, each key spelled as
         /// first deleted. Never null.
         /// </summary>
@@ -384,8 +439,9 @@ namespace BetterMods.Profiles
         /// <paramref name="list"/> without every entry that matches one of <paramref name="stale"/>
         /// (trimmed, case-insensitive, as a profile is applied); <paramref name="removed"/> counts the
         /// entries dropped (a key listed twice counts twice). Every other entry keeps its exact text and
-        /// its place. A bare id is never removed, also when <paramref name="stale"/> holds one, and nothing
-        /// is added. Never null; null input gives an empty list.
+        /// its place. A bare id is not touched here, also when <paramref name="stale"/> holds one - removing
+        /// it would switch every copy ON; <see cref="CleanAfterPurge"/> replaces it by the keys of the copies
+        /// that remain. Nothing is added. Never null; null input gives an empty list.
         /// </summary>
         public static List<string> RemoveKeys(IEnumerable<string> list, IEnumerable<string> stale, out int removed)
         {
@@ -410,17 +466,79 @@ namespace BetterMods.Profiles
             return kept;
         }
 
-        /// <summary>The <c>[BetterMods] Purge:</c> log line after the stale disabled entries were removed.</summary>
+        /// <summary>
+        /// One disabled list after "Purge unused versions" of <paramref name="modId"/>: the
+        /// <paramref name="stale"/> keys removed (<see cref="RemoveKeys"/>), then every bare id of that mod
+        /// - "every copy off", which the game's Mods screen can neither show nor clear - replaced by the
+        /// <c>modid@version</c> key of each copy that is left (<paramref name="remainingKeys"/>, from
+        /// <see cref="RemainingKeys"/>), so exactly those copies stay off. With no copy left the bare id is
+        /// dropped, as it keeps nothing off - unless <paramref name="keepUnresolved"/> (a profile for another
+        /// game version, whose install may load the mod from a folder this client cannot see). This is
+        /// <see cref="BareIdRules.ReplaceBareIds"/> limited to the one mod: <paramref name="ignoreCase"/>
+        /// false for the live setting and the baseline (the game's exact match), true for a stored profile.
+        /// Every other mod's entries, bare or not, keep their text and place.
+        /// <para>
+        /// <paramref name="removed"/> counts the stale entries dropped; <paramref name="bareReplaced"/> lists
+        /// the bare ids replaced or dropped, as found. Never null; null input gives an empty list.
+        /// </para>
+        /// </summary>
+        public static List<string> CleanAfterPurge(
+            IEnumerable<string> list, string modId, IEnumerable<string> stale, IEnumerable<string> remainingKeys,
+            bool ignoreCase, bool keepUnresolved, out int removed, out List<string> bareReplaced)
+        {
+            List<string> cleaned = RemoveKeys(list, stale, out removed);
+
+            if (string.IsNullOrWhiteSpace(modId))
+            {
+                bareReplaced = new List<string>();
+                return cleaned;
+            }
+
+            return BareIdRules.ReplaceBareIds(cleaned, remainingKeys, ignoreCase, out bareReplaced, onlyModId: modId, keepUnmatched: keepUnresolved);
+        }
+
+        /// <summary>The <c>[BetterMods] Purge:</c> log line after the disabled lists were cleaned.</summary>
         public static string StaleCleanupLogText(string modId, PurgeKeyCleanup cleanup)
         {
             int live = cleanup?.LiveRemoved ?? 0;
+            int bare = cleanup?.BareIdsReplaced ?? 0;
             int profiles = cleanup?.ProfilesChanged ?? 0;
             int other = cleanup?.OtherVersionProfilesChanged ?? 0;
 
             string text = "[BetterMods] Purge: '" + modId + "' - removed " + Count(live, "stale disabled entry", "stale disabled entries")
-                          + " from the game settings and " + profiles + " profile(s)";
+                          + " from the game settings, replaced " + Count(bare, "bare id", "bare ids")
+                          + " by the remaining versions' keys, " + profiles + " profile(s) changed";
             if (other > 0) text += " (" + other + " of them for another game version)";
             return text + ".";
+        }
+
+        /// <summary>
+        /// What keeps each of <paramref name="kept"/>, one line: "1.3.7 - profile 'Main' (mod off: the
+        /// version switching it on uses); 1.0.10 - savegame 'Home'". <paramref name="reasons"/> as filled by
+        /// <see cref="UsedKeys"/> (matched case-insensitively); a copy with no reason is the one BetterMods
+        /// never removes ("the last copy, never removed"). Each version once. Empty for no copies.
+        /// </summary>
+        public static string KeptReasonsText(IEnumerable<PurgeCopy> kept, IDictionary<string, List<string>> reasons)
+        {
+            List<string> parts = new List<string>();
+            HashSet<string> seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (PurgeCopy copy in kept ?? Enumerable.Empty<PurgeCopy>())
+            {
+                if (copy == null || !seen.Add(copy.Key ?? "")) continue;
+
+                List<string> why = null;
+                if (reasons != null && copy.Key != null)
+                {
+                    string match = reasons.Keys.FirstOrDefault(k => string.Equals(k, copy.Key, StringComparison.OrdinalIgnoreCase));
+                    if (match != null) why = reasons[match];
+                }
+
+                string text = why != null && why.Count > 0 ? string.Join(", ", why) : "the last copy, never removed";
+                parts.Add(VersionText(copy) + " - " + ModUpdateRules.AsciiLine(text, 200));
+            }
+
+            return string.Join("; ", parts);
         }
 
         /// <summary>The error toast when the stale disabled entries could not be removed or saved.</summary>
@@ -452,13 +570,18 @@ namespace BetterMods.Profiles
 
         /// <summary>
         /// Why there is nothing to remove, one sentence (the info toast's second line). <paramref name="kept"/>
-        /// as in <see cref="NothingToPurgeBody"/>.
+        /// as in <see cref="NothingToPurgeBody"/>. <paramref name="keptReasons"/> is
+        /// <see cref="KeptReasonsText"/> for the kept copies: with several versions kept it says what uses
+        /// each one, so a switched-off mod that keeps a version for a savegame does not read as "used by a
+        /// profile". Null or blank gives the general sentence.
         /// </summary>
-        public static string NothingToPurgeReason(int kept)
+        public static string NothingToPurgeReason(int kept, string keptReasons = null)
         {
             if (kept <= 0) return "No version of it is installed in the Mods folder.";
 
             if (kept == 1) return "Only one version is installed, and BetterMods never removes the last one.";
+
+            if (!string.IsNullOrWhiteSpace(keptReasons)) return "Each of its " + kept + " installed versions is still used: " + keptReasons.Trim() + ".";
 
             return "Each of its " + kept + " installed versions is still used: by a profile, the game's own mod settings, "
                    + "a savegame, the copy this session loaded or the version the list shows.";
@@ -492,9 +615,10 @@ namespace BetterMods.Profiles
 
         /// <summary>
         /// The confirm question's body, plain text (the caller escapes it for VTML): every copy that
-        /// goes, with its file name, where it goes, and what stays.
+        /// goes, with its file name, where it goes, and what stays - with what keeps it when
+        /// <paramref name="keptReasons"/> (<see cref="KeptReasonsText"/>) is given.
         /// </summary>
-        public static string ConfirmBody(string name, PurgePlan plan, bool recycle)
+        public static string ConfirmBody(string name, PurgePlan plan, bool recycle, string keptReasons = null)
         {
             if (plan == null) return "";
 
@@ -519,7 +643,9 @@ namespace BetterMods.Profiles
             if (plan.Kept.Count > 0)
             {
                 lines.Add("");
-                lines.Add("Kept: " + string.Join(", ", plan.Kept.Select(VersionText)));
+                lines.Add("Kept: " + (string.IsNullOrWhiteSpace(keptReasons)
+                    ? string.Join(", ", plan.Kept.Select(VersionText))
+                    : keptReasons.Trim()));
             }
 
             lines.Add("");

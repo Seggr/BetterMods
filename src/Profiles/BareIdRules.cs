@@ -42,14 +42,29 @@ namespace BetterMods.Profiles
         /// there were none (the result then equals the input). Blank installed keys, and installed
         /// "keys" without an <c>@</c>, are ignored. Never throws for null input.
         /// </para>
+        /// <para>
+        /// <paramref name="onlyModId"/>, when given, limits the work to the bare ids of that one mod
+        /// (matched trimmed and case-insensitively, so a mis-cased one is handled too; the replacement
+        /// itself still follows <paramref name="ignoreCase"/>); every other bare id keeps its text and
+        /// place and is not listed in <paramref name="replaced"/>. "Purge unused versions" uses it.
+        /// </para>
+        /// <para>
+        /// <paramref name="keepUnmatched"/> true keeps a bare id with no copy in
+        /// <paramref name="installedKeys"/> as it is (not listed in <paramref name="replaced"/>) instead
+        /// of dropping it - for a list whose installed copies this client cannot see completely (a
+        /// profile for another game version: that install may load the mod from a folder of its own),
+        /// where dropping it could switch a copy on.
+        /// </para>
         /// </summary>
         public static List<string> ReplaceBareIds(
-            IEnumerable<string> entries, IEnumerable<string> installedKeys, bool ignoreCase, out List<string> replaced)
+            IEnumerable<string> entries, IEnumerable<string> installedKeys, bool ignoreCase, out List<string> replaced,
+            string onlyModId = null, bool keepUnmatched = false)
         {
             replaced = new List<string>();
             List<string> source = new List<string>(entries ?? Enumerable.Empty<string>());
             if (!source.Any(IsBareId)) return source;
 
+            string only = string.IsNullOrWhiteSpace(onlyModId) ? null : onlyModId.Trim();
             StringComparer comparer = ignoreCase ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
             List<string> installed = (installedKeys ?? Enumerable.Empty<string>())
                 .Where(key => !string.IsNullOrWhiteSpace(key) && key.IndexOf('@') > 0)
@@ -62,18 +77,24 @@ namespace BetterMods.Profiles
 
             foreach (string entry in source)
             {
-                if (!IsBareId(entry))
+                if (!IsBareId(entry) || (only != null && !string.Equals(entry.Trim(), only, StringComparison.OrdinalIgnoreCase)))
+                {
+                    result.Add(entry);
+                    continue;
+                }
+
+                string modId = Normal(entry, ignoreCase);
+                List<string> copies = installed.Where(key => comparer.Equals(ModIdOf(key), modId)).ToList();
+
+                if (copies.Count == 0 && keepUnmatched)
                 {
                     result.Add(entry);
                     continue;
                 }
 
                 replaced.Add(entry);
-                string modId = Normal(entry, ignoreCase);
-
-                foreach (string key in installed)
+                foreach (string key in copies)
                 {
-                    if (!comparer.Equals(ModIdOf(key), modId)) continue;
                     if (present.Add(key)) result.Add(key);
                 }
             }

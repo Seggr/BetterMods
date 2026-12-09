@@ -1904,6 +1904,11 @@ namespace BetterMods.Profiles
         /// list plus BetterMods copies not listed yet (<see cref="InstalledSharedKeys"/>) - so the same
         /// copies stay off (<see cref="BareIdRules.ReplaceBareIds"/>). With the list unreadable they
         /// wait for the next run.</item>
+        /// <item>The same for each stored profile for ANOTHER game version (it shares this data folder,
+        /// so this Mods folder), against the copies in the data folder's Mods folder only: those are the
+        /// copies both installs load. A bare id with no copy there is left as it is - that install may load
+        /// the mod from a folder of its own, and dropping the bare id could switch it on there; its own
+        /// BetterMods replaces it against its own list.</item>
         /// </list>
         /// The live setting goes through <see cref="WriteClientSetting"/>; if that fails, live and
         /// baseline are left as they were (and in step) for the next run. No problem is left for a
@@ -1914,7 +1919,7 @@ namespace BetterMods.Profiles
             try
             {
                 if (live == null || !live.Concat(config.LastAppliedClientDisabled ?? new List<string>())
-                        .Concat(profiles.Where(Visible).SelectMany(p => p.DisabledMods ?? new List<string>()))
+                        .Concat(profiles.SelectMany(p => p?.DisabledMods ?? new List<string>()))
                         .Any(BareIdRules.IsBareId))
                 {
                     return live;
@@ -1923,7 +1928,7 @@ namespace BetterMods.Profiles
                 List<string> baseline = config.LastAppliedClientDisabled;
                 List<string> updated = BareIdRules.DropStaleBareIds(live, baseline, out List<string> stale);
 
-                List<string> installed = InstalledKeysForMigration(out bool listReadable);
+                List<string> installed = InstalledKeysForMigration(out bool listReadable, out List<string> modsFolderKeys);
                 List<string> replaced = new List<string>();
                 if (listReadable) updated = BareIdRules.ReplaceBareIds(updated, installed, ignoreCase: false, out replaced);
 
@@ -1965,19 +1970,24 @@ namespace BetterMods.Profiles
                     if (inBaseline.Count > 0) SetBaseline(migratedBaseline);
                 }
 
-                // A profile for another game version lists that install's mods, not these.
+                // A profile for another game version is migrated against the copies both installs load
+                // (the shared Mods folder), and keeps a bare id it cannot resolve from here.
                 if (listReadable)
                 {
                     foreach (ModProfile profile in profiles)
                     {
-                        if (!Visible(profile) || profile.DisabledMods == null) continue;
+                        if (profile?.DisabledMods == null) continue;
 
-                        List<string> migrated = BareIdRules.ReplaceBareIds(profile.DisabledMods, installed, ignoreCase: true, out List<string> inProfile);
+                        bool own = Visible(profile);
+                        List<string> migrated = BareIdRules.ReplaceBareIds(
+                            profile.DisabledMods, own ? installed : modsFolderKeys, ignoreCase: true, out List<string> inProfile,
+                            keepUnmatched: !own);
                         if (inProfile.Count == 0) continue;
 
                         profile.DisabledMods = migrated;
-                        LogEscaped("[BetterMods] Profile '" + profile.Name + "': replaced the bare mod id(s) " + Quote(inProfile) +
-                                   " by the key of each installed copy.");
+                        LogEscaped("[BetterMods] Profile '" + profile.Name + "'" +
+                                   (own ? "" : " (" + ProfileGameVersionRules.Label(profile.GameVersion) + ")") +
+                                   ": replaced the bare mod id(s) " + Quote(inProfile) + " by the key of each installed copy.");
                     }
                 }
             }
@@ -1994,17 +2004,31 @@ namespace BetterMods.Profiles
         /// <summary>
         /// Every installed copy's <c>"modid@version"</c>: the menu's list plus BetterMods copies it does
         /// not hold yet. <paramref name="listReadable"/> as <see cref="InstalledSharedKeys"/>.
+        /// <paramref name="modsFolderKeys"/> is the part of it in the data folder's Mods folder (not the
+        /// game install): what an install of another game version sharing this data folder loads too.
         /// </summary>
-        private static List<string> InstalledKeysForMigration(out bool listReadable)
+        private static List<string> InstalledKeysForMigration(out bool listReadable, out List<string> modsFolderKeys)
         {
             List<string> keys = new List<string>();
+            modsFolderKeys = new List<string>();
+
+            string modsFolder = GamePaths.DataPathMods;
+            string install = GamePaths.Binaries;
+
             foreach (Vintagestory.Common.ModContainer mod in InstalledModScanner.MenuMods(ClientProgram.screenManager, out listReadable))
             {
                 string key = InstalledModScanner.EntryKey(mod);
-                if (key != null) keys.Add(key);
+                if (key == null) continue;
+
+                keys.Add(key);
+                if (VersionPurgeRules.IsDeletableLocation(mod.SourcePath, modsFolder, install)) modsFolderKeys.Add(key);
             }
 
-            keys.AddRange(InstalledSharedKeys(out bool _));
+            // BetterMods' own copies are mirrored from the live setting into every profile anyway
+            // (MirrorSharedState); the ones installed this session are in the Mods folder.
+            List<string> shared = InstalledSharedKeys(out bool _);
+            keys.AddRange(shared);
+            modsFolderKeys.AddRange(shared);
             return keys;
         }
 
@@ -2108,12 +2132,18 @@ namespace BetterMods.Profiles
         public static bool TryGetLiveDisabledMods(out List<string> live) => TryReadClientDisabledMods(out live);
 
         /// <summary>
-        /// After "Purge unused versions": drops the <paramref name="stale"/> <c>modid@version</c> keys
-        /// (<see cref="VersionPurgeRules.StaleDisabledKeys"/> - versions with no copy left) from the live
-        /// <c>ClientSettings.DisabledMods</c>, the baseline, and every stored profile - this game
-        /// version's and another's (they share the data folder, so the same Mods folder, and
-        /// <see cref="MirrorSharedState(List{string})"/> already rewrites them). Matching is
-        /// <see cref="VersionPurgeRules.RemoveKeys"/>'s; bare ids and every other entry are left alone.
+        /// After "Purge unused versions" of <paramref name="modId"/>, in the live
+        /// <c>ClientSettings.DisabledMods</c>, the baseline, and every stored profile - this game version's
+        /// and another's (they share the data folder, so the same Mods folder, and
+        /// <see cref="MirrorSharedState(List{string})"/> already rewrites them) - with
+        /// <see cref="VersionPurgeRules.CleanAfterPurge"/>: the <paramref name="stale"/>
+        /// <c>modid@version</c> keys (<see cref="VersionPurgeRules.StaleDisabledKeys"/> - versions with no
+        /// copy left) are dropped, and every bare id of the mod is replaced by the keys of the copies that
+        /// remain, so it stays off for exactly those copies and no bare id of it is left behind.
+        /// <paramref name="remainingKeys"/> is every copy still listed (the live setting, the baseline, this
+        /// game version's profiles); <paramref name="modsFolderRemainingKeys"/> those in the data folder's Mods
+        /// folder, for another game version's profiles, where a bare id with no such copy is kept. Every
+        /// other mod's entries are left alone.
         /// <para>
         /// The live list goes through <see cref="WriteClientSetting"/> and the baseline moves only when the
         /// new value is live, by the same keys and nothing else - so whatever was changed behind our back
@@ -2128,10 +2158,13 @@ namespace BetterMods.Profiles
         /// Leaves no write problem behind for the profile surfaces' status line.
         /// </para>
         /// </summary>
-        public static PurgeKeyCleanup RemoveStaleDisabledKeys(ICollection<string> stale)
+        public static PurgeKeyCleanup CleanDisabledListsAfterPurge(
+            string modId, ICollection<string> stale, IReadOnlyCollection<string> remainingKeys, IReadOnlyCollection<string> modsFolderRemainingKeys)
         {
             PurgeKeyCleanup result = new PurgeKeyCleanup();
-            if (stale == null || stale.Count == 0) return result;
+            if (string.IsNullOrWhiteSpace(modId)) return result;
+
+            stale ??= new List<string>();
 
             lock (Lock)
             {
@@ -2148,10 +2181,11 @@ namespace BetterMods.Profiles
                     }
                     else
                     {
-                        List<string> cleaned = VersionPurgeRules.RemoveKeys(live, stale, out int liveRemoved);
+                        List<string> cleaned = VersionPurgeRules.CleanAfterPurge(
+                            live, modId, stale, remainingKeys, ignoreCase: false, keepUnresolved: false, out int liveRemoved, out List<string> liveBare);
                         bool liveHolds = true;
 
-                        if (liveRemoved > 0)
+                        if (liveRemoved > 0 || liveBare.Count > 0)
                         {
                             writeProblem = null;
                             liveHolds = WriteClientSetting(cleaned);
@@ -2159,15 +2193,22 @@ namespace BetterMods.Profiles
                             if (!liveHolds) result.Problem = "the game's own mod settings could not be changed";
                             else if (writeProblem != null) result.Problem = "the game could not save its settings file";
 
-                            if (liveHolds) result.LiveRemoved = liveRemoved;
+                            if (liveHolds)
+                            {
+                                result.LiveRemoved = liveRemoved;
+                                result.BareIdsReplaced += liveBare.Count;
+                            }
                         }
 
-                        // Null is "no baseline" and must survive.
+                        // Null is "no baseline" and must survive. It moves only with a live value that holds,
+                        // by the same rule, so the next reconciliation sees no change that was not made.
                         List<string> baseline = config.LastAppliedClientDisabled;
                         if (liveHolds && baseline != null)
                         {
-                            List<string> cleanedBaseline = VersionPurgeRules.RemoveKeys(baseline, stale, out int baselineRemoved);
-                            if (baselineRemoved > 0)
+                            List<string> cleanedBaseline = VersionPurgeRules.CleanAfterPurge(
+                                baseline, modId, stale, remainingKeys, ignoreCase: false, keepUnresolved: false,
+                                out int baselineRemoved, out List<string> baselineBare);
+                            if (baselineRemoved > 0 || baselineBare.Count > 0)
                             {
                                 SetBaseline(cleanedBaseline);
                                 changed = true;
@@ -2179,13 +2220,17 @@ namespace BetterMods.Profiles
                     {
                         if (profile?.DisabledMods == null) continue;
 
-                        List<string> cleanedProfile = VersionPurgeRules.RemoveKeys(profile.DisabledMods, stale, out int removed);
-                        if (removed == 0) continue;
+                        bool own = Visible(profile);
+                        List<string> cleanedProfile = VersionPurgeRules.CleanAfterPurge(
+                            profile.DisabledMods, modId, stale, own ? remainingKeys : modsFolderRemainingKeys,
+                            ignoreCase: true, keepUnresolved: !own, out int removed, out List<string> bare);
+                        if (removed == 0 && bare.Count == 0) continue;
 
                         profile.DisabledMods = cleanedProfile;
                         changed = true;
+                        result.BareIdsReplaced += bare.Count;
                         result.ProfilesChanged++;
-                        if (!Visible(profile)) result.OtherVersionProfilesChanged++;
+                        if (!own) result.OtherVersionProfilesChanged++;
                     }
 
                     if (changed && !Save() && !PersistenceSuspended)
@@ -2195,7 +2240,7 @@ namespace BetterMods.Profiles
                 }
                 catch (Exception e)
                 {
-                    BetterModsModSystem.Logger?.Error("[BetterMods] Removing stale disabled entries after a purge failed.");
+                    BetterModsModSystem.Logger?.Error("[BetterMods] Cleaning the disabled lists after a purge failed.");
                     BetterModsModSystem.Logger?.Error(e);
                     result.Problem ??= "removing them failed (" + e.GetType().Name + ")";
                 }
@@ -2540,21 +2585,43 @@ namespace BetterMods.Profiles
         /// <c>modid@version</c>), the never-observed (null) ones left out. Read-only: "Purge unused versions"
         /// keeps every version a known world last loaded with.
         /// </summary>
-        public static List<List<string>> SavegameModLists()
+        public static List<List<string>> SavegameModLists() => SavegameModLists(out _);
+
+        /// <summary>
+        /// <see cref="SavegameModLists()"/>, with <paramref name="names"/> alongside: each world's name,
+        /// else its file name, else null.
+        /// </summary>
+        public static List<List<string>> SavegameModLists(out List<string> names)
         {
             lock (Lock)
             {
                 EnsureLoaded();
 
                 List<List<string>> lists = new List<List<string>>();
+                names = new List<string>();
                 if (config.SavegameBindings == null) return lists;
 
                 foreach (SavegameBinding binding in config.SavegameBindings)
                 {
-                    if (binding?.ModList != null) lists.Add(new List<string>(binding.ModList));
+                    if (binding?.ModList == null) continue;
+
+                    lists.Add(new List<string>(binding.ModList));
+                    names.Add(!string.IsNullOrWhiteSpace(binding.WorldName) ? binding.WorldName : SaveFileNameOrNull(binding.SaveFilePath));
                 }
 
                 return lists;
+            }
+        }
+
+        private static string SaveFileNameOrNull(string path)
+        {
+            try
+            {
+                return string.IsNullOrWhiteSpace(path) ? null : Path.GetFileNameWithoutExtension(path.Trim());
+            }
+            catch (ArgumentException)
+            {
+                return null;
             }
         }
 

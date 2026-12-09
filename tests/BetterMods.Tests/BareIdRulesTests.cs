@@ -203,6 +203,159 @@ namespace BetterMods.Tests
             }
         }
 
+        // ---------------------------------------------------------------- ReplaceBareIds: onlyModId, keepUnmatched
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void ReplaceOnly_OnlyThatModsBareIdsChange_OthersKeepTextAndPlace(bool ignoreCase)
+        {
+            List<string> result = BareIdRules.ReplaceBareIds(
+                L("bar", "x@1", "foo", "baz", "foo@1"), L("foo@2", "foo@1", "bar@1", "baz@1"), ignoreCase, out List<string> replaced,
+                onlyModId: "foo");
+
+            Assert.Equal(L("bar", "x@1", "foo@2", "baz", "foo@1"), result);
+            Assert.Equal(L("foo"), replaced);
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void ReplaceOnly_OtherModsBareIdWithNoCopy_IsKept_NotDropped(bool ignoreCase)
+        {
+            // Without onlyModId "qux" (no copy) would be dropped; limited to foo it is left alone.
+            List<string> result = BareIdRules.ReplaceBareIds(L("qux", "foo"), L("foo@1"), ignoreCase, out List<string> replaced, onlyModId: "foo");
+
+            Assert.Equal(L("qux", "foo@1"), result);
+            Assert.Equal(L("foo"), replaced);
+        }
+
+        [Theory]
+        [InlineData(" foo ")]
+        [InlineData("FOO")]
+        public void ReplaceOnly_OnlyModIdIsMatchedTrimmedAndIgnoringCase(string onlyModId)
+        {
+            List<string> result = BareIdRules.ReplaceBareIds(L("foo", "bar"), L("foo@1", "bar@1"), true, out List<string> replaced, onlyModId: onlyModId);
+
+            Assert.Equal(L("foo@1", "bar"), result);
+            Assert.Equal(L("foo"), replaced);
+        }
+
+        [Fact]
+        public void ReplaceOnly_ExactMatch_MisCasedBareId_IsSelected_ButMatchesNoCopy_AndIsDropped()
+        {
+            // Documented: the mod's bare ids are picked trimmed and case-insensitively, but with
+            // ignoreCase false the replacement is the game's exact match - "Foo" keeps nothing off.
+            List<string> result = BareIdRules.ReplaceBareIds(L("Foo", " foo", "x@1", "bar"), L("foo@1", "foo@2"), false, out List<string> replaced,
+                onlyModId: "foo");
+
+            Assert.Equal(L("x@1", "bar"), result);
+            Assert.Equal(L("Foo", " foo"), replaced);
+        }
+
+        [Fact]
+        public void ReplaceOnly_ExactMatch_MisCasedBareId_TakesTheKeysSpelledLikeIt()
+        {
+            List<string> result = BareIdRules.ReplaceBareIds(L("Foo"), L("foo@1", "Foo@2"), false, out List<string> replaced, onlyModId: "foo");
+
+            Assert.Equal(L("Foo@2"), result);
+            Assert.Equal(L("Foo"), replaced);
+        }
+
+        [Fact]
+        public void ReplaceOnly_ExactMatch_MisCasedBareId_WithKeepUnmatched_IsKept()
+        {
+            List<string> result = BareIdRules.ReplaceBareIds(L("Foo", "x@1"), L("foo@1"), false, out List<string> replaced,
+                onlyModId: "foo", keepUnmatched: true);
+
+            Assert.Equal(L("Foo", "x@1"), result);
+            Assert.Empty(replaced);
+        }
+
+        [Fact]
+        public void ReplaceOnly_IgnoreCase_MisCasedBareId_IsReplaced()
+        {
+            List<string> result = BareIdRules.ReplaceBareIds(L(" Foo ", "x@1"), L("foo@1", "foo@2"), true, out List<string> replaced, onlyModId: "foo");
+
+            Assert.Equal(L("foo@1", "foo@2", "x@1"), result);
+            Assert.Equal(L(" Foo "), replaced);
+        }
+
+        [Theory]
+        [InlineData(null)]
+        [InlineData("")]
+        [InlineData("   ")]
+        public void ReplaceOnly_BlankOnlyModId_IsEveryMod(string onlyModId)
+        {
+            List<string> result = BareIdRules.ReplaceBareIds(L("foo", "bar", "qux"), L("foo@1", "bar@1"), false, out List<string> replaced, onlyModId: onlyModId);
+
+            Assert.Equal(L("foo@1", "bar@1"), result);
+            Assert.Equal(L("foo", "bar", "qux"), replaced);
+        }
+
+        [Fact]
+        public void ReplaceOnly_NoBareIdOfThatMod_ReturnsAnEqualCopy()
+        {
+            List<string> entries = L("bar", "x@1");
+            List<string> result = BareIdRules.ReplaceBareIds(entries, L("foo@1", "bar@1"), false, out List<string> replaced, onlyModId: "foo");
+
+            Assert.NotSame(entries, result);
+            Assert.Equal(entries, result);
+            Assert.Empty(replaced);
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void KeepUnmatched_BareIdWithNoCopy_IsKept_AndNotReported(bool ignoreCase)
+        {
+            List<string> result = BareIdRules.ReplaceBareIds(L("qux", "foo", "a@1"), L("foo@1", "foo@2"), ignoreCase, out List<string> replaced,
+                keepUnmatched: true);
+
+            Assert.Equal(L("qux", "foo@1", "foo@2", "a@1"), result);
+            Assert.Equal(L("foo"), replaced);
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void KeepUnmatched_NoInstalledKeys_ChangesNothing(bool ignoreCase)
+        {
+            List<string> entries = L("foo", "bar", "a@1");
+
+            Assert.Equal(entries, BareIdRules.ReplaceBareIds(entries, null, ignoreCase, out List<string> replaced, keepUnmatched: true));
+            Assert.Empty(replaced);
+        }
+
+        [Fact]
+        public void KeepUnmatched_WithOnlyModId_OnlyThatModIsResolved()
+        {
+            List<string> result = BareIdRules.ReplaceBareIds(L("foo", "bar"), L("bar@1"), true, out List<string> replaced,
+                onlyModId: "foo", keepUnmatched: true);
+
+            // foo has no copy: kept. bar has one, but is not the mod asked for: kept as well.
+            Assert.Equal(L("foo", "bar"), result);
+            Assert.Empty(replaced);
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void Defaults_MatchTheExplicitDefaults(bool ignoreCase)
+        {
+            List<string> entries = L("foo", "x@1", "qux", "bar", "foo@1");
+            List<string> installed = L("foo@2", "foo@1", "bar@1");
+
+            List<string> implicitDefaults = BareIdRules.ReplaceBareIds(entries, installed, ignoreCase, out List<string> replacedImplicit);
+            List<string> explicitDefaults = BareIdRules.ReplaceBareIds(entries, installed, ignoreCase, out List<string> replacedExplicit,
+                onlyModId: null, keepUnmatched: false);
+
+            Assert.Equal(L("foo@2", "x@1", "bar@1", "foo@1"), implicitDefaults);
+            Assert.Equal(implicitDefaults, explicitDefaults);
+            Assert.Equal(L("foo", "qux", "bar"), replacedImplicit);
+            Assert.Equal(replacedImplicit, replacedExplicit);
+        }
+
         // ---------------------------------------------------------------- DropStaleBareIds
 
         [Fact]
