@@ -1,0 +1,453 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using BetterMods.Profiles;
+using BetterMods.Startup;
+using BetterMods.Updates;
+using HarmonyLib;
+using Vintagestory.API.Common;
+using Vintagestory.API.Config;
+using Vintagestory.Client;
+using Vintagestory.Client.NoObf;
+using Vintagestory.Common;
+
+namespace BetterMods.Gui
+{
+    /// <summary>
+    /// "Purge unused versions" - the last entry of a compact mod row's "..." menu on the main-menu mods
+    /// screen. Gathers what uses which version of the mod (every profile, the other game versions'
+    /// profiles, the live settings, every savegame's recorded mod list, the version this process has
+    /// loaded, the version the card shows), lets <see cref="VersionPurgeRules"/> decide what may go,
+    /// asks, then hands the copies to <see cref="ModFilePurger"/> and rescans.
+    /// </summary>
+    public static partial class ModsScreenProfileUi
+    {
+        /// <summary>
+        /// Why <paramref name="group"/> gets no "Purge unused versions" entry, or null when it does
+        /// (<see cref="VersionPurgeRules.Exclusion"/>). Cheap - it runs for every row. Never throws.
+        /// </summary>
+        internal static string PurgeExclusion(ModVersionGroup group)
+        {
+            try
+            {
+                if (group == null || group.Versions.Count == 0) return "no group";
+
+                bool core = group.Versions.Concat(group.Duplicates).Any(m => m?.Info?.CoreMod == true);
+
+                return VersionPurgeRules.Exclusion(group.ModId, core, EarlyLoader.WasEarlyLoaded(group.ModId));
+            }
+            catch (Exception e)
+            {
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not decide whether a mod's versions can be purged: " + e.Message);
+                return "error";
+            }
+        }
+
+        /// <summary>
+        /// The menu entry. Runs from the row's left-click delegate, inside the composer's walk: the
+        /// question is pushed on the next frame (<see cref="ShowConfirm"/>), the deletes run in the
+        /// background, and the rescan is deferred. Never throws.
+        /// <para>
+        /// Success shows no window: the header's status line says what was purged and the list reloads.
+        /// "Nothing to purge", "excluded" and "busy" are not errors, but the status line can be dropped by
+        /// the native header (<c>MinStatusWidth</c>), so they also get a brief, click-through info toast
+        /// (<see cref="PurgeNote"/>). A problem - a copy that could not be removed, a purger that would not
+        /// start, an exception, settings that could not be read - gets an error toast that opens this run's
+        /// log (<see cref="PurgeProblem"/>). Every step logs one <c>[BetterMods] Purge:</c> line, to the game
+        /// log and to the run's <see cref="OperationLog"/>.
+        /// </para>
+        /// </summary>
+        private static void PurgeUnusedVersions(GuiScreenMods screen, ModVersionGroup cardGroup)
+        {
+            if (cardGroup == null)
+            {
+                OperationLog unknown = new OperationLog(VersionPurgeRules.MessageTitle);
+                unknown.Error("[BetterMods] Purge: the row has no mod group; nothing to do.");
+                PurgeProblem(screen, unknown, "Could not tell which mod this row is. Nothing was purged",
+                    VersionPurgeRules.FailedToastText(null));
+                return;
+            }
+
+            string modId = cardGroup.ModId;
+            string name = PurgeDisplayName(cardGroup);
+            OperationLog log = new OperationLog(VersionPurgeRules.ConfirmTitle(name).TrimEnd('?'));
+
+            try
+            {
+                log.Info("[BetterMods] Purge: '" + modId + "' - " + cardGroup.Versions.Count + " version(s), "
+                    + cardGroup.Duplicates.Count + " duplicate(s) in the mod list.");
+
+                if (PurgeBusy())
+                {
+                    log.Info("[BetterMods] Purge: '" + modId + "' - not now, " + BusyReason() + ".");
+                    PurgeNote(log, VersionPurgeRules.BusyText, null);
+                    return;
+                }
+
+                if (!PurgePlanFor(modId, cardGroup, out PurgePlan plan, out int ignored, out string problem, out bool problemIsError))
+                {
+                    if (problemIsError)
+                    {
+                        log.Error("[BetterMods] Purge: '" + modId + "' - refused: " + problem + ".");
+                        PurgeProblem(screen, log, problem, VersionPurgeRules.FailedToastText(name));
+                    }
+                    else
+                    {
+                        log.Info("[BetterMods] Purge: '" + modId + "' - refused: " + problem + ".");
+                        PurgeNote(log, problem, null);
+                    }
+
+                    return;
+                }
+
+                log.Info("[BetterMods] Purge: '" + modId + "' plan - " + plan.Purge.Count + " to remove, "
+                    + plan.Kept.Count + " kept (Mods-folder copies only; " + ignored + " other cop" + (ignored == 1 ? "y" : "ies") + " ignored).");
+
+                if (!plan.HasWork)
+                {
+                    PurgeNote(log, VersionPurgeRules.NothingToPurgeText(name), VersionPurgeRules.NothingToPurgeReason(plan.Kept.Count));
+                    return;
+                }
+
+                bool recycle = ModFilePurger.UsesRecycleBin;
+                string body = PurgeVtml(VersionPurgeRules.ConfirmBody(name, plan, recycle));
+
+                log.Info("[BetterMods] Purge: '" + modId + "' - asking to confirm (" + (recycle ? "Recycle Bin" : "permanent") + ").");
+                screen?.ElementComposer?.Api?.Gui.PlaySound("menubutton");
+                ShowConfirm(screen, VersionPurgeRules.ConfirmTitle(name), body, recycle ? "Purge" : "Delete", confirmed =>
+                {
+                    log.Info("[BetterMods] Purge: '" + modId + "' - " + (confirmed ? "confirmed." : "cancelled (or the question could not be shown)."));
+                    if (!confirmed) return;
+
+                    // Something may have started while the question was up.
+                    if (PurgeBusy())
+                    {
+                        log.Info("[BetterMods] Purge: '" + modId + "' - not now, " + BusyReason() + ".");
+                        PurgeNote(log, VersionPurgeRules.BusyText, null);
+                        return;
+                    }
+
+                    RunPurge(screen, modId, name, plan, plan.Purge, permanent: !recycle, log);
+                });
+            }
+            catch (Exception e)
+            {
+                log.Error("[BetterMods] Purge: could not purge the unused versions of '" + modId + "'.", e);
+                PurgeProblem(screen, log, "Could not purge the unused versions of " + name + " (see the log)", VersionPurgeRules.FailedToastText(name));
+            }
+        }
+
+        /// <summary>Which of <see cref="PurgeBusy"/>'s conditions holds, for the log.</summary>
+        private static string BusyReason()
+        {
+            if (ModFilePurger.IsRunning) return "another purge is running";
+            if (ModUpdateService.IsInstalling) return "an update install is running";
+            if (DependencyFixService.IsRunning) return "Fix dependencies is running";
+            if (ModInstallQueue.IsRunning) return "the install queue is running";
+            return "busy";
+        }
+
+        /// <summary>
+        /// Something that is not an error ("nothing to purge", "excluded", "busy"): the header's status line
+        /// and a brief, click-through info toast, since the native header may not show the status line at
+        /// all. No window. Never throws.
+        /// </summary>
+        private static void PurgeNote(OperationLog log, string line, string detail)
+        {
+            try
+            {
+                ModUpdateService.ReportSummary(line, isError: false);
+                BetterModsToast.ShowInfo(line, detail);
+                log?.Info("[BetterMods] Purge: told the player - " + line);
+            }
+            catch (Exception e)
+            {
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Purge: could not tell the player '" + line + "': " + e.Message);
+            }
+        }
+
+        /// <summary>
+        /// A problem: <paramref name="line"/> on the header's status line (in the error colour) and an error
+        /// toast reading <paramref name="toastText"/>; clicking it opens <paramref name="log"/> in
+        /// <see cref="GuiScreenBetterModsLog"/> over whatever main-menu screen is up then. Never throws.
+        /// </summary>
+        private static void PurgeProblem(GuiScreenMods screen, OperationLog log, string line, string toastText)
+        {
+            try
+            {
+                ModUpdateService.ReportSummary(line, isError: true);
+                log?.Info("[BetterMods] Purge: told the player - " + line);
+
+                ScreenManager manager = screen?.ScreenManager;
+                BetterModsToast.ShowError(toastText, VersionPurgeRules.ToastDetail, () =>
+                {
+                    ScreenManager target = manager ?? screen?.ScreenManager;
+                    if (target == null) return;
+
+                    GuiScreen current = PurgeCurrentScreenRef?.Invoke(target) ?? screen;
+                    GuiScreenBetterModsLog.Open(target, current, log);
+                });
+            }
+            catch (Exception e)
+            {
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Purge: could not show the problem '" + line + "': " + e.Message);
+            }
+        }
+
+        /// <summary><c>ScreenManager.CurrentScreen</c> (internal): the screen the log window opens over and returns to.</summary>
+        private static readonly AccessTools.FieldRef<ScreenManager, GuiScreen> PurgeCurrentScreenRef =
+            GameFields.Ref<ScreenManager, GuiScreen>("CurrentScreen", "the purge log window opens over the mods screen");
+
+        private static bool PurgeBusy()
+        {
+            return ModUpdateService.IsInstalling || DependencyFixService.IsRunning || ModInstallQueue.IsRunning || ModFilePurger.IsRunning;
+        }
+
+        /// <summary>
+        /// What purging <paramref name="modId"/> would do, from the group the screen shows now (the
+        /// card's own as a fallback). False, with the reason for the status line, when anything it
+        /// needs cannot be read - never purge on a guess. <paramref name="problemIsError"/> tells a real
+        /// problem (unreadable settings, unlisted copies, a failed exclusion check) from an ordinary refusal
+        /// (an excluded mod).
+        /// </summary>
+        private static bool PurgePlanFor(string modId, ModVersionGroup cardGroup, out PurgePlan plan, out int ignored, out string problem, out bool problemIsError)
+        {
+            plan = null;
+            ignored = 0;
+            problem = null;
+            problemIsError = false;
+
+            if (!GroupsByModId.TryGetValue(modId ?? "", out ModVersionGroup group)) group = cardGroup;
+
+            string exclusion = PurgeExclusion(group);
+            if (exclusion != null)
+            {
+                problem = "Cannot purge " + PurgeDisplayName(group) + ": " + exclusion;
+                problemIsError = exclusion == "error";
+                return false;
+            }
+
+            if (!ProfileStore.TryGetLiveDisabledMods(out List<string> live))
+            {
+                problem = "Not purging: the game's own mod settings could not be read";
+                problemIsError = true;
+                return false;
+            }
+
+            List<PurgeCopy> copies = PurgeCopies(group);
+            if (copies.Count == 0)
+            {
+                problem = "Not purging: the installed copies of " + PurgeDisplayName(group) + " could not be listed";
+                problemIsError = true;
+                return false;
+            }
+
+            List<PurgeReference> references = new List<PurgeReference>();
+            foreach (ModProfile profile in ProfileStore.Profiles)
+            {
+                if (profile == null) continue;
+                references.Add(new PurgeReference
+                {
+                    DisabledMods = ProfileStore.GetDisabledMods(profile.Id),
+                    RememberedKey = ModGrouping.RememberedSelection(profile.Id, group.ModId)
+                });
+            }
+
+            // Profiles of another game version sharing this data folder load from the same Mods folder.
+            foreach (ModProfile profile in ProfileStore.OtherVersionProfiles)
+            {
+                if (profile == null) continue;
+                references.Add(new PurgeReference { DisabledMods = new List<string>(profile.DisabledMods ?? new List<string>()) });
+            }
+
+            references.Add(new PurgeReference { DisabledMods = live });
+
+            HashSet<string> used = VersionPurgeRules.UsedKeys(
+                group.ModId,
+                copies,
+                references,
+                ProfileStore.SavegameModLists(),
+                LoadedModVersions.ResidentVersion(group.ModId),
+                group.SelectedKey);
+
+            ignored = copies.Count(c => !c.InModsFolder);
+            plan = VersionPurgeRules.Plan(copies, used);
+            return true;
+        }
+
+        /// <summary>
+        /// Every copy in the group, newest version first, each version's primary copy before its duplicates.
+        /// Only a copy in the data folder's Mods folder that is not read-only is marked
+        /// <see cref="PurgeCopy.InModsFolder"/>; <see cref="VersionPurgeRules"/> ignores the rest.
+        /// </summary>
+        private static List<PurgeCopy> PurgeCopies(ModVersionGroup group)
+        {
+            List<PurgeCopy> copies = new List<PurgeCopy>();
+            string mods = GamePaths.DataPathMods;
+            string install = GamePaths.Binaries;
+
+            for (int i = 0; i < group.Versions.Count && i < group.Keys.Count; i++)
+            {
+                string key = group.Keys[i];
+                copies.Add(ToPurgeCopy(group.Versions[i], key, primary: true, mods, install));
+
+                foreach (ModContainer duplicate in group.Duplicates)
+                {
+                    if (string.Equals(InstalledModScanner.EntryKey(duplicate), key, StringComparison.OrdinalIgnoreCase))
+                    {
+                        copies.Add(ToPurgeCopy(duplicate, key, primary: false, mods, install));
+                    }
+                }
+            }
+
+            return copies;
+        }
+
+        private static PurgeCopy ToPurgeCopy(ModContainer mod, string key, bool primary, string modsFolder, string install)
+        {
+            string path = mod?.SourcePath;
+            return new PurgeCopy
+            {
+                Key = key,
+                Version = mod?.Info?.Version,
+                Path = path,
+                Primary = primary,
+                Blocked = mod?.Error == ModError.Blocked,
+                InModsFolder = VersionPurgeRules.IsDeletableLocation(path, modsFolder, install) && !IsReadOnlyFile(path)
+            };
+        }
+
+        private static bool IsReadOnlyFile(string path)
+        {
+            try
+            {
+                return File.Exists(path) && (File.GetAttributes(path) & FileAttributes.ReadOnly) != 0;
+            }
+            catch (Exception)
+            {
+                return true;
+            }
+        }
+
+        /// <summary>
+        /// Removes <paramref name="copies"/>, then reports and rescans. A Recycle Bin that turns out not
+        /// to work is never a silent permanent delete: those copies get a second question first.
+        /// <para>
+        /// Success: the status line and a reloaded list, nothing else. Any copy left behind (in use, locked,
+        /// access denied, an I/O error, or never reached because the purger threw) - on the first run or on
+        /// the permanent-delete fallback - is a problem: an error toast that opens <paramref name="log"/>.
+        /// </para>
+        /// </summary>
+        private static void RunPurge(GuiScreenMods screen, string modId, string name, PurgePlan plan, IReadOnlyList<PurgeCopy> copies, bool permanent, OperationLog log)
+        {
+            int total = copies?.Count ?? 0;
+            log.Info("[BetterMods] Purge: '" + modId + "' - removing " + total + " copy(ies)" + (permanent ? " permanently." : " to the Recycle Bin."));
+
+            bool started = ModFilePurger.Start(copies, permanent, results =>
+            {
+                try
+                {
+                    ReportPurgeResults(screen, modId, name, plan, total, results ?? new List<PurgeResult>(), log);
+                }
+                catch (Exception e)
+                {
+                    log.Error("[BetterMods] Purge: '" + modId + "' - reporting the result failed.", e);
+                    PurgeProblem(screen, log, "Could not report the purge of " + name + " (see the log)", VersionPurgeRules.FailedToastText(name));
+                }
+            }, log);
+
+            if (started) return;
+
+            if (PurgeBusy())
+            {
+                log.Info("[BetterMods] Purge: '" + modId + "' - the purger did not start (" + BusyReason() + ").");
+                PurgeNote(log, VersionPurgeRules.BusyText, null);
+                return;
+            }
+
+            log.Error("[BetterMods] Purge: '" + modId + "' - the purger did not start; nothing was removed.");
+            PurgeProblem(screen, log, "Could not start purging " + name + "; nothing was removed", VersionPurgeRules.FailedToastText(name));
+        }
+
+        /// <summary>What one <see cref="ModFilePurger"/> run did: status line, reload, the permanent-delete question, and a toast for any problem.</summary>
+        private static void ReportPurgeResults(GuiScreenMods screen, string modId, string name, PurgePlan plan, int total, List<PurgeResult> results, OperationLog log)
+        {
+            HashSet<string> keptKeys = new HashSet<string>(plan.Kept.Select(c => c.Key ?? ""), StringComparer.OrdinalIgnoreCase);
+            List<PurgeCopy> gone = results.Where(r => r.Outcome == PurgeOutcome.Removed || r.Outcome == PurgeOutcome.Missing).Select(r => r.Copy).ToList();
+            List<PurgeCopy> noBin = results.Where(r => r.Outcome == PurgeOutcome.RecycleUnavailable).Select(r => r.Copy).ToList();
+            int inUse = results.Count(r => r.Outcome == PurgeOutcome.InUse);
+            int failed = results.Count(r => r.Outcome == PurgeOutcome.Failed);
+
+            // A copy the purger never got to (it threw part-way) has no result at all.
+            int unreached = Math.Max(0, total - results.Count);
+            if (unreached > 0) log.Error("[BetterMods] Purge: '" + modId + "' - " + unreached + " copy(ies) were never reached.");
+            failed += unreached;
+
+            int versions = VersionPurgeRules.VersionCount(gone.Where(c => !keptKeys.Contains(c.Key ?? "")));
+            int extras = gone.Count(c => keptKeys.Contains(c.Key ?? ""));
+            int problems = inUse + failed;
+
+            string resultLine = "[BetterMods] Purge: '" + modId + "' result - " + gone.Count + " removed, " + inUse + " in use, "
+                                + failed + " failed, " + noBin.Count + " without a Recycle Bin.";
+            if (problems > 0) log.Error(resultLine);
+            else log.Info(resultLine);
+
+            // Reloaded now; the status line below rebuilds the mods screen from it on the next frame (or the
+            // question below does, when it returns to the screen).
+            if (gone.Count > 0) ReloadModsAfterPurge(screen);
+
+            string summary = VersionPurgeRules.SummaryText(name, versions, extras, inUse, failed);
+
+            if (problems > 0) PurgeProblem(screen, log, summary, VersionPurgeRules.ProblemToastText(problems, total));
+            else ModUpdateService.ReportSummary(summary, isError: false);
+
+            if (noBin.Count == 0) return;
+
+            log.Info("[BetterMods] Purge: '" + modId + "' - asking to delete permanently instead.");
+            ShowConfirm(screen, VersionPurgeRules.ConfirmTitle(name), PurgeVtml(VersionPurgeRules.PermanentFallbackBody(name, noBin)), "Delete", confirmed =>
+            {
+                log.Info("[BetterMods] Purge: '" + modId + "' - permanent delete " + (confirmed ? "confirmed." : "cancelled."));
+                if (!confirmed) return;
+
+                if (PurgeBusy())
+                {
+                    log.Info("[BetterMods] Purge: '" + modId + "' - not now, " + BusyReason() + ".");
+                    PurgeNote(log, VersionPurgeRules.BusyText, null);
+                    return;
+                }
+
+                RunPurge(screen, modId, name, plan, noBin, permanent: true, log);
+            });
+        }
+
+        /// <summary>
+        /// The removed copies must leave the game's mod list: reloaded on the spot (this runs as a main-thread task, outside any
+        /// composer walk). The screen is rebuilt from it by the status line's change notice (<see cref="ModUpdateService.ReportSummary"/>),
+        /// or when the permanent-delete question returns to it.
+        /// </summary>
+        private static void ReloadModsAfterPurge(GuiScreenMods screen)
+        {
+            try
+            {
+                screen?.ScreenManager?.loadMods();
+            }
+            catch (Exception e)
+            {
+                // Not a failed purge: the files are gone, only the list is stale until the next rescan.
+                BetterModsModSystem.Logger?.Error("[BetterMods] Could not reload the mod list after a purge.");
+                BetterModsModSystem.Logger?.Error(e);
+            }
+        }
+
+        /// <summary>A plain-text body for the VTML question: file names may hold '&amp;' as well as angle brackets.</summary>
+        private static string PurgeVtml(string text) => Vtml(text?.Replace("&", "&amp;"));
+
+        private static string PurgeDisplayName(ModVersionGroup group)
+        {
+            string name = group?.Selected?.Info?.Name;
+            if (string.IsNullOrWhiteSpace(name)) name = group?.ModId;
+            return ModUpdateRules.AsciiLine(name, 60);
+        }
+    }
+}

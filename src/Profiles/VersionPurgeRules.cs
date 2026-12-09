@@ -1,0 +1,486 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using BetterMods.Updates;
+
+namespace BetterMods.Profiles
+{
+    /// <summary>One installed copy of a mod, as "Purge unused versions" sees it.</summary>
+    public sealed class PurgeCopy
+    {
+        /// <summary><c>modid@version</c>.</summary>
+        public string Key;
+
+        /// <summary>The version alone, for the texts.</summary>
+        public string Version;
+
+        /// <summary>The file or folder on disk (<c>ModContainer.SourcePath</c>).</summary>
+        public string Path;
+
+        /// <summary>
+        /// The copy the mod list's group holds for its key. False for a further copy of an
+        /// <c>id@version</c> already on disk (<c>ModVersionGroup.Duplicates</c>).
+        /// </summary>
+        public bool Primary = true;
+
+        /// <summary>The game blocks this release: it is never really enabled (<c>ModGrouping.Resolve</c>).</summary>
+        public bool Blocked;
+
+        /// <summary>
+        /// A properly installed copy: a file or folder inside the data folder's Mods folder (not the
+        /// game install), not read-only. Purge ignores every other copy completely (an --addModPath
+        /// folder, the game's own folder, a read-only file): it is not counted, kept, listed or removed.
+        /// </summary>
+        public bool InModsFolder;
+    }
+
+    /// <summary>A disabled set that decides which version of a mod something uses: a profile, or the live settings.</summary>
+    public sealed class PurgeReference
+    {
+        /// <summary>The disabled entries (<c>modid@version</c>, or a bare <c>modid</c> for every copy off).</summary>
+        public IEnumerable<string> DisabledMods;
+
+        /// <summary>The version the session remembers for this profile while the mod is off (<c>ModGrouping</c>'s pending choice), or null.</summary>
+        public string RememberedKey;
+    }
+
+    /// <summary>What "Purge unused versions" does to one mod.</summary>
+    public sealed class PurgePlan
+    {
+        /// <summary>Copies that go, newest version first. Includes the extra copies of a version that stays.</summary>
+        public readonly List<PurgeCopy> Purge = new List<PurgeCopy>();
+
+        /// <summary>
+        /// Copies that stay: one per used version, or the newest version's when nothing is used
+        /// (BetterMods never removes the last one). Mods-folder copies only.
+        /// </summary>
+        public readonly List<PurgeCopy> Kept = new List<PurgeCopy>();
+
+        public bool HasWork => Purge.Count > 0;
+    }
+
+    /// <summary>
+    /// The pure half of "Purge unused versions" (a mod row's "..." menu on the main-menu mods screen):
+    /// which installed versions of a mod something still uses, and which copies may therefore go.
+    /// No game types and no I/O, so every rule here is unit tested; the mods screen gathers the inputs
+    /// and <c>Updates.ModFilePurger</c> does the deleting.
+    /// <para>
+    /// Only properly installed copies count (<see cref="PurgeCopy.InModsFolder"/>): a copy anywhere
+    /// else is not loaded from the data folder's Mods folder, so every rule here ignores it - it is not
+    /// a version, not a duplicate, never removed, never listed and never the "last copy" that stays.
+    /// </para>
+    /// <para>
+    /// A version is <b>used</b> when any of these points at it: a profile of this client or of another
+    /// game version sharing the data folder (resolved the way <c>ModGrouping.Resolve</c> does - the
+    /// newest version that is neither disabled nor blocked; with the mod off, the version switching it
+    /// on would use), the live <c>ClientSettings.DisabledMods</c> resolved the same way, any savegame's
+    /// recorded mod list, the version this process has loaded, and the version the card shows.
+    /// </para>
+    /// </summary>
+    public static class VersionPurgeRules
+    {
+        /// <summary>
+        /// The version <paramref name="disabled"/> uses of a mod whose installed keys are
+        /// <paramref name="keysNewestFirst"/> (<paramref name="blocked"/> alongside, may be null): the
+        /// newest neither disabled nor blocked. With the mod off - a bare id, or every version listed -
+        /// the version switching it on would use: <paramref name="remembered"/> when installed, else
+        /// the newest not blocked, else the newest. Null when nothing is installed.
+        /// </summary>
+        public static string ResolveKey(
+            string modId, IReadOnlyList<string> keysNewestFirst, IReadOnlyList<bool> blocked,
+            IEnumerable<string> disabled, string remembered)
+        {
+            if (keysNewestFirst == null || keysNewestFirst.Count == 0) return null;
+
+            HashSet<string> off = new HashSet<string>(
+                (disabled ?? Enumerable.Empty<string>()).Where(e => !string.IsNullOrWhiteSpace(e)).Select(e => e.Trim()),
+                StringComparer.OrdinalIgnoreCase);
+
+            bool allOff = !string.IsNullOrEmpty(modId) && off.Contains(modId.Trim());
+            if (!allOff)
+            {
+                for (int i = 0; i < keysNewestFirst.Count; i++)
+                {
+                    if (IsBlocked(blocked, i) || off.Contains(keysNewestFirst[i] ?? "")) continue;
+                    return keysNewestFirst[i];
+                }
+            }
+
+            if (!string.IsNullOrEmpty(remembered))
+            {
+                string match = keysNewestFirst.FirstOrDefault(k => string.Equals(k, remembered, StringComparison.OrdinalIgnoreCase));
+                if (match != null) return match;
+            }
+
+            for (int i = 0; i < keysNewestFirst.Count; i++)
+            {
+                if (!IsBlocked(blocked, i)) return keysNewestFirst[i];
+            }
+
+            return keysNewestFirst[0];
+        }
+
+        /// <summary>
+        /// Every installed key of <paramref name="modId"/> something uses (see the class summary).
+        /// <paramref name="copies"/> newest version first (as <c>ModVersionGroup.Versions</c>);
+        /// <paramref name="references"/> are the profiles and the live settings;
+        /// <paramref name="savegameModLists"/> each world's recorded <c>modid@version</c> list;
+        /// <paramref name="residentVersion"/> the version this process has loaded (null for none);
+        /// <paramref name="selectedKey"/> the version the card shows. Only keys with a Mods-folder copy
+        /// are returned; copies elsewhere are ignored, also when resolving a profile's version.
+        /// </summary>
+        public static HashSet<string> UsedKeys(
+            string modId,
+            IReadOnlyList<PurgeCopy> copies,
+            IEnumerable<PurgeReference> references,
+            IEnumerable<IEnumerable<string>> savegameModLists,
+            string residentVersion,
+            string selectedKey)
+        {
+            HashSet<string> used = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            if (copies == null || copies.Count == 0) return used;
+
+            List<string> keys = new List<string>();
+            List<bool> blocked = new List<bool>();
+            foreach (PurgeCopy copy in copies)
+            {
+                if (copy == null || !copy.InModsFolder || string.IsNullOrWhiteSpace(copy.Key)) continue;
+                if (keys.Any(k => string.Equals(k, copy.Key, StringComparison.OrdinalIgnoreCase))) continue;
+
+                keys.Add(copy.Key);
+                blocked.Add(copy.Blocked);
+            }
+
+            // Every key is added in its installed spelling, whatever case the reference used.
+            void Use(string key)
+            {
+                if (string.IsNullOrWhiteSpace(key)) return;
+
+                string match = keys.FirstOrDefault(k => string.Equals(k, key.Trim(), StringComparison.OrdinalIgnoreCase));
+                if (match != null) used.Add(match);
+            }
+
+            foreach (PurgeReference reference in references ?? Enumerable.Empty<PurgeReference>())
+            {
+                if (reference == null) continue;
+                Use(ResolveKey(modId, keys, blocked, reference.DisabledMods, reference.RememberedKey));
+            }
+
+            foreach (IEnumerable<string> list in savegameModLists ?? Enumerable.Empty<IEnumerable<string>>())
+            {
+                if (list == null) continue;
+                foreach (string entry in list) Use(entry);
+            }
+
+            if (!string.IsNullOrWhiteSpace(residentVersion) && !string.IsNullOrEmpty(modId)) Use(modId.Trim() + "@" + residentVersion.Trim());
+
+            Use(selectedKey);
+            return used;
+        }
+
+        /// <summary>
+        /// Why a mod gets no "Purge unused versions" at all, or null when it does: core mods, the mods
+        /// bundled with the game, BetterMods itself (it manages its own versions) and a mod whose early
+        /// load ran in this process. A copy in the game install does not exclude the mod: it is just not
+        /// a Mods-folder copy (<see cref="PurgeCopy.InModsFolder"/>), and the game's own mods
+        /// (<c>game</c>, <c>survival</c>, <c>creative</c>) are the bundled ids.
+        /// </summary>
+        public static string Exclusion(string modId, bool coreMod, bool earlyLoaded)
+        {
+            if (string.IsNullOrWhiteSpace(modId)) return "it has no mod id";
+            if (coreMod) return "it is a core mod";
+            if (ModUpdateRules.IsBundledModId(modId)) return "it comes with the game";
+            if (SharedModRule.IsShared(modId)) return "BetterMods manages its own versions";
+            if (earlyLoaded) return "it was loaded early this session";
+            return null;
+        }
+
+        /// <summary>
+        /// Splits the Mods-folder copies of <paramref name="copies"/> (newest version first, primaries
+        /// before their duplicates) into what goes and what stays. Every other copy is ignored.
+        /// <list type="bullet">
+        /// <item>A used version keeps ONE copy - the primary, else its first Mods-folder copy - and
+        /// every further copy of it goes.</item>
+        /// <item>An unused version goes entirely.</item>
+        /// <item>Never the last copy: if no Mods-folder copy would be left, the newest version's stays.</item>
+        /// </list>
+        /// </summary>
+        public static PurgePlan Plan(IReadOnlyList<PurgeCopy> copies, ISet<string> used)
+        {
+            PurgePlan plan = new PurgePlan();
+            if (copies == null || copies.Count == 0) return plan;
+
+            List<string> order = new List<string>();
+            Dictionary<string, List<PurgeCopy>> byKey = new Dictionary<string, List<PurgeCopy>>(StringComparer.OrdinalIgnoreCase);
+            foreach (PurgeCopy copy in copies)
+            {
+                if (copy == null || !copy.InModsFolder || string.IsNullOrWhiteSpace(copy.Key)) continue;
+
+                if (!byKey.TryGetValue(copy.Key, out List<PurgeCopy> list))
+                {
+                    list = new List<PurgeCopy>();
+                    byKey[copy.Key] = list;
+                    order.Add(copy.Key);
+                }
+
+                list.Add(copy);
+            }
+
+            PurgeCopy fallback = null;
+            foreach (string key in order)
+            {
+                List<PurgeCopy> list = byKey[key];
+                PurgeCopy keeper = list.FirstOrDefault(c => c.Primary) ?? list[0];
+                fallback ??= keeper;
+
+                bool isUsed = used != null && used.Contains(key);
+                foreach (PurgeCopy copy in list)
+                {
+                    if (isUsed && ReferenceEquals(copy, keeper)) plan.Kept.Add(copy);
+                    else plan.Purge.Add(copy);
+                }
+            }
+
+            if (plan.Kept.Count == 0 && fallback != null)
+            {
+                plan.Purge.Remove(fallback);
+                plan.Kept.Add(fallback);
+            }
+
+            return plan;
+        }
+
+        /// <summary>How many distinct versions <paramref name="copies"/> covers.</summary>
+        public static int VersionCount(IEnumerable<PurgeCopy> copies)
+        {
+            return (copies ?? Enumerable.Empty<PurgeCopy>())
+                .Where(c => c != null && !string.IsNullOrWhiteSpace(c.Key))
+                .Select(c => c.Key)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .Count();
+        }
+
+        /// <summary>
+        /// True when <paramref name="path"/> is <paramref name="folder"/> or inside it. Both are made
+        /// absolute; case-insensitive (the folders BetterMods compares against are the game's own).
+        /// False for a blank or unreadable path.
+        /// </summary>
+        public static bool IsUnder(string path, string folder)
+        {
+            string full = FullPathOrNull(path);
+            string root = FullPathOrNull(folder);
+            if (full == null || root == null) return false;
+
+            return string.Equals(full, root, StringComparison.OrdinalIgnoreCase)
+                   || full.StartsWith(root + System.IO.Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)
+                   || full.StartsWith(root + System.IO.Path.AltDirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
+        }
+
+        /// <summary>
+        /// True when <paramref name="path"/> is a Mods-folder location, the only kind purge counts and
+        /// may remove (<see cref="PurgeCopy.InModsFolder"/>): strictly inside <paramref name="modsFolder"/>
+        /// (the data folder's Mods folder, never the folder itself) and not inside <paramref name="gameInstall"/>.
+        /// </summary>
+        public static bool IsDeletableLocation(string path, string modsFolder, string gameInstall)
+        {
+            string full = FullPathOrNull(path);
+            string mods = FullPathOrNull(modsFolder);
+            if (full == null || mods == null) return false;
+            if (string.Equals(full, mods, StringComparison.OrdinalIgnoreCase)) return false;
+            if (!IsUnder(full, mods)) return false;
+
+            return !IsUnder(full, gameInstall);
+        }
+
+        /// <summary>The file or folder name of a copy, for the confirm text.</summary>
+        public static string FileName(string path)
+        {
+            if (string.IsNullOrWhiteSpace(path)) return "?";
+
+            try
+            {
+                string name = System.IO.Path.GetFileName(System.IO.Path.TrimEndingDirectorySeparator(path.Trim()));
+                return string.IsNullOrEmpty(name) ? path.Trim() : name;
+            }
+            catch (ArgumentException)
+            {
+                return path.Trim();
+            }
+        }
+
+        // ---------------------------------------------------------------- texts (ASCII: Cairo's toy font API)
+
+        /// <summary>The status line while something else is installing.</summary>
+        public const string BusyText = "Not purging while mods are being installed - try again when it finishes";
+
+        /// <summary>The status line when there is nothing to remove.</summary>
+        public static string NothingToPurgeText(string name) => "No unused versions of " + Name(name);
+
+        /// <summary>
+        /// The title of every purge message that is not a question: nothing to purge, cannot purge,
+        /// busy, the result.
+        /// </summary>
+        public const string MessageTitle = "Purge unused versions";
+
+        /// <summary>
+        /// The message when there is nothing to remove: <see cref="NothingToPurgeText"/> and why.
+        /// <paramref name="kept"/> is the plan's <see cref="PurgePlan.Kept"/> count: with nothing to
+        /// purge, one copy per version installed in the Mods folder (copies elsewhere never count).
+        /// </summary>
+        public static string NothingToPurgeBody(string name, int kept)
+        {
+            return NothingToPurgeText(name) + ".\n\n" + NothingToPurgeReason(kept);
+        }
+
+        /// <summary>
+        /// Why there is nothing to remove, one sentence (the info toast's second line). <paramref name="kept"/>
+        /// as in <see cref="NothingToPurgeBody"/>.
+        /// </summary>
+        public static string NothingToPurgeReason(int kept)
+        {
+            if (kept <= 0) return "No version of it is installed in the Mods folder.";
+
+            if (kept == 1) return "Only one version is installed, and BetterMods never removes the last one.";
+
+            return "Each of its " + kept + " installed versions is still used: by a profile, the game's own mod settings, "
+                   + "a savegame, the copy this session loaded or the version the list shows.";
+        }
+
+        /// <summary>The second line of every purge error toast.</summary>
+        public const string ToastDetail = "Click for details";
+
+        /// <summary>
+        /// The error toast after a run that left copies behind: "Purge: 1 of 3 copies could not be removed".
+        /// <paramref name="notRemoved"/> is clamped to 0..<paramref name="total"/> when a total is known (a
+        /// total below 1 leaves the "of N" out).
+        /// </summary>
+        public static string ProblemToastText(int notRemoved, int total)
+        {
+            int left = Math.Max(0, notRemoved);
+            if (total >= 1)
+            {
+                left = Math.Min(left, total);
+                return "Purge: " + left + " of " + Count(total, "copy", "copies") + " could not be removed";
+            }
+
+            return "Purge: " + Count(left, "copy", "copies") + " could not be removed";
+        }
+
+        /// <summary>The error toast when a purge could not run at all (it threw, would not start, or the settings could not be read).</summary>
+        public static string FailedToastText(string name) => "Purge of " + Name(name) + " failed";
+
+        /// <summary>The confirm question's title.</summary>
+        public static string ConfirmTitle(string name) => "Purge unused versions of " + Name(name) + "?";
+
+        /// <summary>
+        /// The confirm question's body, plain text (the caller escapes it for VTML): every copy that
+        /// goes, with its file name, where it goes, and what stays.
+        /// </summary>
+        public static string ConfirmBody(string name, PurgePlan plan, bool recycle)
+        {
+            if (plan == null) return "";
+
+            HashSet<string> kept = new HashSet<string>(plan.Kept.Select(c => c.Key ?? ""), StringComparer.OrdinalIgnoreCase);
+            List<string> lines = new List<string>
+            {
+                "No profile, savegame or running game uses these copies of " + Name(name) + ":",
+                ""
+            };
+
+            foreach (PurgeCopy copy in plan.Purge)
+            {
+                string extra = kept.Contains(copy.Key ?? "") ? " (extra copy)" : "";
+                lines.Add("- " + VersionText(copy) + extra + ": " + ModUpdateRules.AsciiLine(FileName(copy.Path), 80));
+            }
+
+            lines.Add("");
+            lines.Add(recycle
+                ? "They go to the Recycle Bin."
+                : "They are deleted permanently. This cannot be undone.");
+
+            if (plan.Kept.Count > 0)
+            {
+                lines.Add("");
+                lines.Add("Kept: " + string.Join(", ", plan.Kept.Select(VersionText)));
+            }
+
+            lines.Add("");
+            lines.Add("A copy that is in use (loaded this session) is left alone; restart the game and purge again.");
+            return string.Join("\n", lines);
+        }
+
+        /// <summary>The question asked when the Recycle Bin turned out not to be available.</summary>
+        public static string PermanentFallbackBody(string name, IEnumerable<PurgeCopy> copies)
+        {
+            List<string> lines = new List<string>
+            {
+                "The Recycle Bin could not be used, so nothing of " + Name(name) + " was removed. Delete these copies permanently instead?",
+                ""
+            };
+
+            foreach (PurgeCopy copy in copies ?? Enumerable.Empty<PurgeCopy>())
+            {
+                if (copy != null) lines.Add("- " + VersionText(copy) + ": " + ModUpdateRules.AsciiLine(FileName(copy.Path), 80));
+            }
+
+            lines.Add("");
+            lines.Add("This cannot be undone.");
+            return string.Join("\n", lines);
+        }
+
+        /// <summary>
+        /// The status line after a purge: "Purged 2 versions of X; 1 in use - restart and retry".
+        /// <paramref name="removedVersions"/> whole versions gone, <paramref name="extraCopies"/> extra
+        /// copies of a version that stays, <paramref name="inUse"/> copies left because a file was open,
+        /// <paramref name="failed"/> copies that could not be removed for another reason.
+        /// </summary>
+        public static string SummaryText(string name, int removedVersions, int extraCopies, int inUse, int failed)
+        {
+            List<string> parts = new List<string>();
+
+            if (removedVersions > 0 || extraCopies > 0)
+            {
+                string what = removedVersions > 0 ? Count(removedVersions, "version", "versions") : "";
+                if (extraCopies > 0) what += (what.Length > 0 ? " and " : "") + Count(extraCopies, "extra copy", "extra copies");
+                parts.Add("Purged " + what + " of " + Name(name));
+            }
+            else
+            {
+                parts.Add("Purged nothing of " + Name(name));
+            }
+
+            if (inUse > 0) parts.Add(inUse + " in use - restart and retry");
+            if (failed > 0) parts.Add(Count(failed, "copy", "copies") + " could not be removed (see the log)");
+
+            return string.Join("; ", parts);
+        }
+
+        private static string Count(int n, string one, string many) => n + " " + (n == 1 ? one : many);
+
+        private static string Name(string name)
+        {
+            string ascii = ModUpdateRules.AsciiLine(name, 60);
+            return string.IsNullOrEmpty(ascii) ? "this mod" : ascii;
+        }
+
+        private static string VersionText(PurgeCopy copy)
+        {
+            string version = ModUpdateRules.AsciiLine(copy?.Version, 40);
+            return string.IsNullOrEmpty(version) ? "--" : version;
+        }
+
+        private static bool IsBlocked(IReadOnlyList<bool> blocked, int index) => blocked != null && index < blocked.Count && blocked[index];
+
+        private static string FullPathOrNull(string path)
+        {
+            try
+            {
+                return string.IsNullOrWhiteSpace(path) ? null : System.IO.Path.TrimEndingDirectorySeparator(System.IO.Path.GetFullPath(path.Trim()));
+            }
+            catch (Exception)
+            {
+                return null;
+            }
+        }
+    }
+}

@@ -44,6 +44,12 @@ namespace BetterMods.Gui
         /// Null for no button.
         /// </summary>
         public Action<ConfigFileGroup> OpenConfig;
+
+        /// <summary>
+        /// "Purge unused versions" (menu only - a classic card's button row leaves it out). The surface
+        /// sets it only for a mod it may purge; null for no entry. Main-menu mods screen only.
+        /// </summary>
+        public Action<ModVersionGroup> PurgeVersions;
     }
 
     /// <summary>
@@ -196,6 +202,15 @@ namespace BetterMods.Gui
                 {
                     Action<string> openPage = actions.OpenPage;
                     ModCard.AddButton(cell, new ModCardButton("Open mod page", ModCardButtonPriority.Optional, ModCardButtonStyle.Button, () => openPage(modId), ModCardActionKind.OpenPage));
+                }
+
+                // Removes the installed versions nothing uses. Only ever in the "..." menu, where it
+                // sorts last (ModManagerLayoutRules.MenuOrder); the surface leaves it null for a mod it
+                // may not purge.
+                if (actions.PurgeVersions != null && group != null)
+                {
+                    Action<ModVersionGroup> purge = actions.PurgeVersions;
+                    ModCard.AddButton(cell, new ModCardButton("Purge unused versions", ModCardButtonPriority.Optional, ModCardButtonStyle.Button, () => purge(group), ModCardActionKind.PurgeVersions, menuOnly: true));
                 }
 
                 // Last, so rightmost: the update action, or what there is to know about updates.

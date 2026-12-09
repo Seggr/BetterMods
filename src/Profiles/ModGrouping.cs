@@ -220,6 +220,15 @@ namespace BetterMods.Profiles
         }
 
         /// <summary>
+        /// The version the session remembers for <paramref name="modId"/> in <paramref name="profileId"/>
+        /// (what a switched-off group shows and switching it on would use), or null. Read-only.
+        /// </summary>
+        public static string RememberedSelection(string profileId, string modId)
+        {
+            return string.IsNullOrEmpty(modId) ? null : GetPending(profileId, modId);
+        }
+
+        /// <summary>
         /// Orders two version strings newest first.
         /// <para>
         /// <c>GameVersion.IsNewerVersionThan</c> is the game's own comparer (VintagestoryAPI,

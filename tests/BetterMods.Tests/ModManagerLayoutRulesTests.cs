@@ -482,6 +482,7 @@ namespace BetterMods.Tests
             Assert.Equal(3, ModManagerLayoutRules.MenuOrder(ModCardActionKind.OpenPage));
             Assert.Equal(4, ModManagerLayoutRules.MenuOrder(ModCardActionKind.AddShortcut));
             Assert.Equal(5, ModManagerLayoutRules.MenuOrder(ModCardActionKind.Other));
+            Assert.Equal(6, ModManagerLayoutRules.MenuOrder(ModCardActionKind.PurgeVersions));
         }
 
         [Fact]
@@ -495,6 +496,42 @@ namespace BetterMods.Tests
             bool[] framed = { true, true, false, true, true, true };
 
             Assert.Equal(new[] { 1, 4, 5, 0, 3 }, ModManagerLayoutRules.MenuEntries(kinds, framed).ToArray());
+        }
+
+        /// <summary>
+        /// The "..." menu picks a button by the index of the entry shown, so every shown entry must name the
+        /// one source button of its own kind - with the menu-only Purge unused versions among them, wherever
+        /// the card added it, and an unframed label (a badge) left out without shifting the rest.
+        /// </summary>
+        [Theory]
+        [InlineData(0)]
+        [InlineData(3)]
+        [InlineData(7)]
+        public void MenuEntries_EveryKindDispatchesToItsOwnButton(int purgeAt)
+        {
+            List<ModCardActionKind> kinds = new List<ModCardActionKind>
+            {
+                ModCardActionKind.Other, ModCardActionKind.AddShortcut, ModCardActionKind.OpenPage, ModCardActionKind.Other,
+                ModCardActionKind.Settings, ModCardActionKind.FixDependencies, ModCardActionKind.Update
+            };
+            List<bool> framed = new List<bool> { false, true, true, true, true, true, true };
+            kinds.Insert(purgeAt, ModCardActionKind.PurgeVersions);
+            framed.Insert(purgeAt, true);
+
+            IReadOnlyList<int> menu = ModManagerLayoutRules.MenuEntries(kinds, framed);
+
+            Assert.Equal(
+                new[]
+                {
+                    ModCardActionKind.Update, ModCardActionKind.FixDependencies, ModCardActionKind.Settings, ModCardActionKind.OpenPage,
+                    ModCardActionKind.AddShortcut, ModCardActionKind.Other, ModCardActionKind.PurgeVersions
+                },
+                menu.Select(i => kinds[i]).ToArray());
+
+            // Each framed button exactly once, the unframed label never.
+            Assert.Equal(menu.Count, menu.Distinct().Count());
+            Assert.Equal(Enumerable.Range(0, kinds.Count).Where(i => framed[i]), menu.OrderBy(i => i));
+            Assert.Equal(purgeAt, menu[menu.Count - 1]);
         }
 
         [Fact]

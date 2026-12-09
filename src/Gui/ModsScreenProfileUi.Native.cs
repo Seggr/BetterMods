@@ -568,6 +568,11 @@ namespace BetterMods.Gui
                 ModCardButton button = index >= 0 && index < buttons.Count ? buttons[index] : null;
                 if (button == null || !button.Clickable) return VersionMenuPick.KeepOpen;
 
+                if (button.Kind == ModCardActionKind.PurgeVersions)
+                {
+                    BetterModsModSystem.Logger?.Notification("[BetterMods] Purge: picked from the row menu (entry " + (index + 1) + " of " + buttons.Count + ").");
+                }
+
                 try
                 {
                     button.OnClick();

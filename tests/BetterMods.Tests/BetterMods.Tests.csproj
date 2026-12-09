@@ -24,7 +24,9 @@
     <Compile Include="..\..\src\Profiles\ResidentVersionTable.cs" Link="Profiles\ResidentVersionTable.cs" />
     <Compile Include="..\..\src\Profiles\SharedModRule.cs" Link="Profiles\SharedModRule.cs" />
     <Compile Include="..\..\src\Profiles\UnlistedCopies.cs" Link="Profiles\UnlistedCopies.cs" />
+    <Compile Include="..\..\src\Profiles\VersionPurgeRules.cs" Link="Profiles\VersionPurgeRules.cs" />
     <Compile Include="..\..\src\SelfDisableRule.cs" Link="SelfDisableRule.cs" />
+    <Compile Include="..\..\src\OperationLogRules.cs" Link="OperationLogRules.cs" />
     <Compile Include="..\..\src\Updates\ModUpdateRules.cs" Link="Updates\ModUpdateRules.cs" />
     <Compile Include="..\..\src\Updates\ModReleaseRules.cs" Link="Updates\ModReleaseRules.cs" />
     <Compile Include="..\..\src\Updates\ModInstallQueueRules.cs" Link="Updates\ModInstallQueueRules.cs" />

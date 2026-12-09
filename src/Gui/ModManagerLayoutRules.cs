@@ -96,7 +96,10 @@ namespace BetterMods.Gui
         FixDependencies,
         Settings,
         OpenPage,
-        AddShortcut
+        AddShortcut,
+
+        /// <summary>"Purge unused versions" (menu only): last, after everything else.</summary>
+        PurgeVersions
     }
 
     /// <summary>
@@ -634,7 +637,7 @@ namespace BetterMods.Gui
 
         // ---------------------------------------------------------------- overflow menu
 
-        /// <summary>Overflow menu order: update, fix dependencies, Settings, Open mod page, Add Shortcut, then the rest.</summary>
+        /// <summary>Overflow menu order: update, fix dependencies, Settings, Open mod page, Add Shortcut, the rest, then Purge unused versions.</summary>
         public static int MenuOrder(ModCardActionKind kind)
         {
             switch (kind)
@@ -644,6 +647,7 @@ namespace BetterMods.Gui
                 case ModCardActionKind.Settings: return 2;
                 case ModCardActionKind.OpenPage: return 3;
                 case ModCardActionKind.AddShortcut: return 4;
+                case ModCardActionKind.PurgeVersions: return 6;
                 default: return 5;
             }
         }

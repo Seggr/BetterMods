@@ -2270,6 +2270,29 @@ namespace BetterMods.Profiles
         }
 
         /// <summary>
+        /// Snapshot copies of every savegame binding's recorded mod list (<see cref="SavegameBinding.ModList"/>,
+        /// <c>modid@version</c>), the never-observed (null) ones left out. Read-only: "Purge unused versions"
+        /// keeps every version a known world last loaded with.
+        /// </summary>
+        public static List<List<string>> SavegameModLists()
+        {
+            lock (Lock)
+            {
+                EnsureLoaded();
+
+                List<List<string>> lists = new List<List<string>>();
+                if (config.SavegameBindings == null) return lists;
+
+                foreach (SavegameBinding binding in config.SavegameBindings)
+                {
+                    if (binding?.ModList != null) lists.Add(new List<string>(binding.ModList));
+                }
+
+                return lists;
+            }
+        }
+
+        /// <summary>
         /// The binding for a savegame.
         /// <para>
         /// The PATH is tried first when it is known. That is not a demotion of the identifier: a

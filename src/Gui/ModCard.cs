@@ -58,14 +58,21 @@ namespace BetterMods.Gui
     /// </summary>
     public sealed class ModCardButton
     {
-        public ModCardButton(string label, ModCardButtonPriority priority, ModCardButtonStyle style, Action onClick = null, ModCardActionKind kind = ModCardActionKind.Other)
+        public ModCardButton(string label, ModCardButtonPriority priority, ModCardButtonStyle style, Action onClick = null, ModCardActionKind kind = ModCardActionKind.Other, bool menuOnly = false)
         {
             Label = label;
             Priority = priority;
             Style = style;
             OnClick = onClick;
             Kind = kind;
+            MenuOnly = menuOnly;
         }
+
+        /// <summary>
+        /// Only in a compact row's "..." menu: a classic card's visible button row leaves it out
+        /// (Purge unused versions - too rare, and too destructive, for a button on every card).
+        /// </summary>
+        public bool MenuOnly { get; }
 
         /// <summary>What the button does - where it goes in a compact row's overflow menu (<see cref="ModManagerLayoutRules.MenuOrder"/>).</summary>
         public ModCardActionKind Kind { get; }
@@ -368,7 +375,7 @@ namespace BetterMods.Gui
             {
                 for (int i = 0; i < count; i++)
                 {
-                    if ((int)state.Buttons[i].Priority != priority) continue;
+                    if ((int)state.Buttons[i].Priority != priority || state.Buttons[i].MenuOnly) continue;
 
                     double extra = widths[i] + (used > 0.0 ? gap : 0.0);
                     if (used + extra <= available)
