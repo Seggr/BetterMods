@@ -1290,9 +1290,10 @@ namespace BetterMods.Gui
                 // the one before it.
                 double rightOffset = browseWidth + HeaderGap;
 
-                // The queued installs the in-game browser could not run (install needs the main menu).
-                // Picked up here, offered as a button that confirms before downloading anything.
-                int queuedCount = PendingInstalls.Count;
+                // The install queue: 1-click installs from the mod DB website and the in-game browser's
+                // queued installs (install needs the main menu). The button opens the queue panel, which
+                // downloads nothing until its "Install all".
+                int queuedCount = ModInstallQueue.Count;
                 if (queuedCount > 0)
                 {
                     string queuedLabel = "Install " + queuedCount + " queued";
@@ -1428,66 +1429,15 @@ namespace BetterMods.Gui
         }
 
         /// <summary>
-        /// The "Install N queued" header button: the installs the in-game browser could not run because
-        /// a world was open. Lists them in a confirmation; on confirm it clears the queue and hands the
-        /// specs to <see cref="ModUpdateService.StartDependencyInstall"/> - the same installer the
-        /// online browser uses here, which adopts each into the viewed profile. A button handler, so the
-        /// confirmation is pushed on the next frame (<see cref="ShowConfirm"/>).
+        /// The "Install N queued" header button: opens the install queue panel
+        /// (<see cref="GuiScreenModInstallQueue"/>) over this screen - 1-click installs from the mod DB
+        /// website and the installs the in-game browser queued while a world was open. Nothing is
+        /// downloaded until the panel's "Install all". A button handler, so the panel is pushed on the
+        /// next frame.
         /// </summary>
         private static bool OnInstallQueued(GuiScreenMods screen)
         {
-            try
-            {
-                List<PendingInstall> queued = PendingInstalls.Snapshot();
-                if (queued.Count == 0) return true;
-
-                string list = string.Join("\n", queued.Select(p => "- " + Vtml(ModUpdateRules.AsciiLine((p.Name ?? p.ModId) + " " + p.Version, 70))
-                    + (p.Compatible ? "" : " <font opacity=\"0.6\">(not tagged for " + Vtml(ModUpdateRules.AsciiLine(ModUpdateService.GameVersionChecked, 20)) + ")</font>")));
-
-                string body = "Install the mod" + (queued.Count == 1 ? "" : "s") + " you queued from the in-game browser?\n\n" + list +
-                              "\n\nEach is added to the profile you are viewing (switched on); every other profile keeps what it has. Releases not tagged for your game version may not work.";
-
-                string profileId = ViewedProfileId;
-
-                ShowConfirm(screen, "Install queued mods", body, "Install", confirmed =>
-                {
-                    if (!confirmed) return;
-
-                    try
-                    {
-                        List<PendingInstall> specs = PendingInstalls.Snapshot();
-                        if (specs.Count == 0) return;
-
-                        List<DependencyRelease> releases = specs
-                            .Select(p => new DependencyRelease { ModId = p.ModId, Version = p.Version, ExistingKeys = new List<string>() })
-                            .ToList();
-
-                        bool started = ModUpdateService.StartDependencyInstall(releases, profileId, results =>
-                        {
-                            int ok = results?.Count(r => r.InstalledKey != null) ?? 0;
-                            BetterModsModSystem.Logger?.Notification("[BetterMods] Queued install finished: " + ok + " of " + (results?.Count ?? 0) + " installed.");
-                        });
-
-                        // Clear whether or not it started: a started run owns the specs, and a refusal
-                        // (another install running, read-only config) should not leave a stale button that
-                        // keeps re-offering the same thing every open.
-                        PendingInstalls.Clear();
-
-                        if (started) screen?.ElementComposer?.Api?.Gui.PlaySound("menubutton");
-                    }
-                    catch (Exception e)
-                    {
-                        BetterModsModSystem.Logger?.Error("[BetterMods] Could not start the queued installs.");
-                        BetterModsModSystem.Logger?.Error(e);
-                    }
-                });
-            }
-            catch (Exception e)
-            {
-                BetterModsModSystem.Logger?.Error("[BetterMods] The queued-installs button failed.");
-                BetterModsModSystem.Logger?.Error(e);
-            }
-
+            OpenInstallQueue(screen);
             return true;
         }
 

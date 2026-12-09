@@ -439,7 +439,7 @@ namespace BetterMods.Gui
                 buttons.Add(new HeaderButton { Label = updateLabel, Key = UpdateButtonKey, OnClick = () => OnUpdateButton(screen, installs) });
             }
 
-            int queued = PendingInstalls.Count;
+            int queued = ModInstallQueue.Count;
             if (queued > 0)
             {
                 buttons.Add(new HeaderButton { Label = "Install " + queued + " queued", Key = QueuedInstallButtonKey, OnClick = () => OnInstallQueued(screen) });

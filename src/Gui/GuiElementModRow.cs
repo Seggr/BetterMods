@@ -28,9 +28,9 @@ namespace BetterMods.Gui
         /// <summary>Total row height, unscaled. Sized so the logo box and two text lines fit with padding.</summary>
         public const double UnscaledHeight = 50.0;
 
-        private const double Pad = 5.0;
+        private const double Pad = ModRowChrome.Pad;
         private const double LogoBox = UnscaledHeight - 2.0 * Pad;   // 40
-        private const double TextGap = 8.0;
+        private const double TextGap = ModRowChrome.TextGap;
         private const double TitleTop = 4.0;
         private const double SublineTop = 25.0;
         private const double MetaGap = 10.0;
@@ -109,9 +109,9 @@ namespace BetterMods.Gui
             subline = ModDbBrowserUi.RowSubline(item);
 
             // Title in the normal text colour, the meta (downloads) and the subline muted, the author in the link colour.
-            titleFont = CairoFont.WhiteSmallishText().WithWeight(FontWeight.Bold).WithColor(GuiStyle.DialogDefaultTextColor);
-            metaFont = CairoFont.WhiteDetailText().WithColor(ModCellLayout.Muted(GuiStyle.DialogDefaultTextColor, 0.6));
-            sublineFont = CairoFont.WhiteDetailText().WithColor(ModCellLayout.Muted(GuiStyle.DialogDefaultTextColor, 0.6));
+            titleFont = ModRowChrome.TitleFont();
+            metaFont = ModRowChrome.MutedFont();
+            sublineFont = ModRowChrome.MutedFont();
 
             // The author name is clickable only when the surface wired a filter callback and the item has
             // an author; otherwise the subline draws as one plain run (its summary, or nothing).
@@ -156,26 +156,10 @@ namespace BetterMods.Gui
                 double logoSide = scaled(LogoBox);
                 double pad = scaled(Pad);
 
-                // A subtle card behind the whole row, so the results read as a list of cards.
-                RoundRectangle(ctx, x0 + 0.5, y0 + 0.5, w - 1.0, Bounds.OuterHeight - 1.0, scaled(3.0));
-                ctx.SetSourceRGBA(0.0, 0.0, 0.0, 0.16);
-                ctx.FillPreserve();
-                ctx.SetSourceRGBA(1.0, 1.0, 1.0, 0.06);
-                ctx.LineWidth = 1.0;
-                ctx.Stroke();
-
-                // The logo well: a frame one unit larger than the logo box all round (40 + 2), the box sunk inside it; the real
-                // logo renders over it.
-                RoundRectangle(ctx, x0 + pad - scaled(1.0), y0 + pad - scaled(1.0), logoSide + scaled(2.0), logoSide + scaled(2.0), 3.0);
-                ctx.SetSourceRGBA(0.0, 0.0, 0.0, 0.35);
-                ctx.FillPreserve();
-                ctx.SetSourceRGBA(1.0, 1.0, 1.0, 0.08);
-                ctx.LineWidth = 1.0;
-                ctx.Stroke();
-                RoundRectangle(ctx, x0 + pad, y0 + pad, logoSide, logoSide, 2.0);
-                ctx.SetSourceRGBA(0.0, 0.0, 0.0, 0.3);
-                ctx.Fill();
-                EmbossRoundRectangleElement(ctx, x0 + pad, y0 + pad, logoSide, logoSide, true, (int)scaled(1.0), 1);
+                // A subtle card behind the whole row, so the results read as a list of cards; the logo well
+                // (40 + 2) inside it, the real logo rendered over it. Shared with the install queue's cards.
+                ModRowChrome.DrawCard(ctx, x0, y0, w, Bounds.OuterHeight);
+                ModRowChrome.DrawLogoWell(this, ctx, x0 + pad, y0 + pad, logoSide);
 
                 double textLeft = x0 + pad + logoSide + scaled(TextGap);
                 double textRight = x0 + w - pad;
@@ -291,23 +275,8 @@ namespace BetterMods.Gui
                     api.Render.RenderRectangle(ux, uy, 50f, (float)authorRelW, Math.Max(1f, (float)scaled(1.0)), authorLinkArgb);
                 }
 
-                LoadedTexture logo = ModLogoCatalog.TryGet(api, modId, logoUrl);
-                if (logo == null || logo.TextureId == 0 || logo.Width <= 0 || logo.Height <= 0) return;
-
                 double pad = scaled(Pad);
-                double box = scaled(LogoBox);
-                double boxX = Bounds.renderX + pad;
-                double boxY = Bounds.renderY + pad;
-
-                // Letterbox: fit the native image into the square box, preserving aspect, centred.
-                double fit = Math.Min(box / logo.Width, box / logo.Height);
-                double fw = logo.Width * fit;
-                double fh = logo.Height * fit;
-                double ox = boxX + (box - fw) / 2.0;
-                double oy = boxY + (box - fh) / 2.0;
-
-                // Straight (non-premultiplied) alpha: the PNG was decoded Unpremul.
-                api.Render.Render2DTexture(logo.TextureId, (float)ox, (float)oy, (float)fw, (float)fh, 50f);
+                ModRowChrome.RenderLogo(api, modId, logoUrl, Bounds.renderX + pad, Bounds.renderY + pad, scaled(LogoBox));
             }
             catch (Exception e)
             {

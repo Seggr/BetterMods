@@ -24,7 +24,7 @@ namespace BetterMods.Gui
     /// Install differs from the menu: <see cref="ModUpdateService.StartDependencyInstall"/> refuses
     /// while a world is open (the menu's mod list cannot be refreshed there, and a loaded assembly
     /// cannot be version-swapped until a restart), so the in-game Install button QUEUES the request
-    /// (<see cref="PendingInstalls"/>); the main-menu mods screen then offers to run the queue. Browsing,
+    /// (<see cref="ModInstallQueue"/>); the main-menu mods screen then offers to run the queue. Browsing,
     /// reading descriptions and reading comments are fully available in-world. Never crashes the game:
     /// every handler is wrapped and degrades. ASCII only - Cairo's toy font API does no glyph fallback.
     /// </para>
@@ -930,7 +930,7 @@ namespace BetterMods.Gui
 
         /// <summary>
         /// The in-world Install button: installing cannot run while a world is open, so this asks to
-        /// QUEUE the release for the main menu (<see cref="PendingInstalls"/>). A release not tagged for
+        /// QUEUE the release for the main menu (<see cref="ModInstallQueue"/>). A release not tagged for
         /// the running game version has that said in the question. The queue is picked up by the
         /// main-menu mods screen, which asks again before it downloads anything.
         /// </summary>
@@ -940,6 +940,7 @@ namespace BetterMods.Gui
 
             string name = ModUpdateRules.AsciiLine(detailItem?.Name ?? modId, 60);
             string version = release.Version;
+            string logo = detailItem?.Logo ?? ModDetailCatalog.DetailOf(modId)?.LogoUrl;
             string running = ModUpdateRules.AsciiLine(ModUpdateService.GameVersionChecked, 30);
 
             string body = BuildQueueBody(name, version, compatible, running);
@@ -951,7 +952,7 @@ namespace BetterMods.Gui
                     new GuiDialogConfirm(capi, body, confirmed =>
                     {
                         if (!confirmed) return;
-                        QueueInstall(modId, version, name, compatible);
+                        QueueInstall(modId, version, name, compatible, logo);
                     }).TryOpen();
                 }
                 catch (Exception e)
@@ -973,13 +974,13 @@ namespace BetterMods.Gui
                    "You will be asked to confirm there before anything is downloaded." + tail;
         }
 
-        private void QueueInstall(string modId, string version, string name, bool compatible)
+        private void QueueInstall(string modId, string version, string name, bool compatible, string logoUrl)
         {
             try
             {
-                if (PendingInstalls.Add(modId, version, name, compatible))
+                if (ModInstallQueue.Add(modId, version, name, compatible, ModInstallQueue.SourceBrowser, out _, logoUrl))
                 {
-                    status = "Queued " + ModUpdateRules.AsciiLine(name + " " + version, 60) + ". It installs from the main-menu mods list.";
+                    status = "Queued " + ModUpdateRules.AsciiLine(name + " " + version, 60) + " (" + ModInstallQueue.Count + " in the queue). It installs from the main-menu mods list.";
                     capi.Gui.PlaySound("menubutton");
                 }
                 else

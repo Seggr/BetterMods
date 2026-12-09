@@ -27,6 +27,7 @@
     <Compile Include="..\..\src\SelfDisableRule.cs" Link="SelfDisableRule.cs" />
     <Compile Include="..\..\src\Updates\ModUpdateRules.cs" Link="Updates\ModUpdateRules.cs" />
     <Compile Include="..\..\src\Updates\ModReleaseRules.cs" Link="Updates\ModReleaseRules.cs" />
+    <Compile Include="..\..\src\Updates\ModInstallQueueRules.cs" Link="Updates\ModInstallQueueRules.cs" />
     <Compile Include="..\..\src\Updates\ModBrowseRules.cs" Link="Updates\ModBrowseRules.cs" />
     <Compile Include="..\..\src\Updates\ModLogoRules.cs" Link="Updates\ModLogoRules.cs" />
     <Compile Include="..\..\src\Updates\RestartGateRule.cs" Link="Updates\RestartGateRule.cs" />

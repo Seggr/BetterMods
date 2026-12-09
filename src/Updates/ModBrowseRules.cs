@@ -89,6 +89,12 @@ namespace BetterMods.Updates
         /// moddbcdn-hosted, so they load as inline images. Never null.
         /// </summary>
         public List<string> ScreenshotUrls = new List<string>();
+
+        /// <summary>
+        /// The logo image url (<c>logofile</c>, else <c>logofiledb</c> - live, 2026-12-08, both carry the same
+        /// moddbcdn url), or null. Not validated here: the logo cache refuses a host it does not allow.
+        /// </summary>
+        public string LogoUrl;
     }
 
     /// <summary>
@@ -334,6 +340,10 @@ namespace BetterMods.Updates
                 Follows = ModUpdateRules.ReadInt(ModUpdateRules.GetIgnoreCase(mod, "follows")),
                 Comments = ModUpdateRules.ReadInt(ModUpdateRules.GetIgnoreCase(mod, "comments"))
             };
+
+            string logo = ModUpdateRules.ReadString(ModUpdateRules.GetIgnoreCase(mod, "logofile"));
+            if (string.IsNullOrWhiteSpace(logo)) logo = ModUpdateRules.ReadString(ModUpdateRules.GetIgnoreCase(mod, "logofiledb"));
+            detail.LogoUrl = string.IsNullOrWhiteSpace(logo) ? null : logo.Trim();
 
             ReadStringArray(ModUpdateRules.GetIgnoreCase(mod, "tags"), detail.Tags);
             ReadScreenshotUrls(ModUpdateRules.GetIgnoreCase(mod, "screenshots"), detail.ScreenshotUrls);

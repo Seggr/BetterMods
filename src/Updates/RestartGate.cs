@@ -389,8 +389,8 @@ namespace BetterMods.Updates
 
         private static bool IsHomeOrMods(GuiScreen screen) => screen is GuiScreenMainRight || screen is GuiScreenMods;
 
-        /// <summary>An install or a dependency fix is running. Their ends call <see cref="CheckSoon"/>.</summary>
-        private static bool IsBusy => ModUpdateService.IsInstalling || DependencyFixService.IsRunning;
+        /// <summary>An install, a dependency fix or an install-queue run is running. Their ends call <see cref="CheckSoon"/>.</summary>
+        private static bool IsBusy => ModUpdateService.IsInstalling || DependencyFixService.IsRunning || ModInstallQueue.IsRunning;
 
         /// <summary>A click is half done, or something is open on the mods screen.</summary>
         private static bool IsInUse(GuiScreen screen)

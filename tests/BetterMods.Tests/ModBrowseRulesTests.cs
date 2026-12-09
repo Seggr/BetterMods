@@ -229,6 +229,37 @@ namespace BetterMods.Tests
         }
 
         [Fact]
+        public void ParseModDetail_LogoUrl_FromLogofile()
+        {
+            ModDetail detail = ModBrowseRules.ParseModDetail("""
+                { "statuscode": "200", "mod": { "name": "X",
+                  "logofile": " https://moddbcdn.vintagestory.at/a.png ", "logofiledb": "https://moddbcdn.vintagestory.at/b.png" } }
+                """, out _);
+
+            Assert.Equal("https://moddbcdn.vintagestory.at/a.png", detail.LogoUrl);
+        }
+
+        [Theory]
+        [InlineData("null")]
+        [InlineData("\"\"")]
+        [InlineData("\"  \"")]
+        public void ParseModDetail_LogoUrl_FallsBackToLogofiledb(string logofile)
+        {
+            ModDetail detail = ModBrowseRules.ParseModDetail(
+                "{ \"statuscode\": \"200\", \"mod\": { \"logofile\": " + logofile + ", \"logofiledb\": \"https://moddbcdn.vintagestory.at/b.png\" } }", out _);
+
+            Assert.Equal("https://moddbcdn.vintagestory.at/b.png", detail.LogoUrl);
+        }
+
+        [Fact]
+        public void ParseModDetail_LogoUrl_NullWhenAbsentOrBlank()
+        {
+            Assert.Null(ModBrowseRules.ParseModDetail(DetailJson, out _).LogoUrl);
+            Assert.Null(ModBrowseRules.ParseModDetail(
+                """{ "statuscode": "200", "mod": { "logofile": null, "logofiledb": "" } }""", out _).LogoUrl);
+        }
+
+        [Fact]
         public void ParseModDetail_404_IsNotOnDb()
         {
             ModDetail detail = ModBrowseRules.ParseModDetail("""{ "statuscode": "404" }""", out bool notOnDb);
