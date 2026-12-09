@@ -204,8 +204,8 @@ namespace BetterMods.Gui
         private static void DrawAll(ScreenManager manager, List<Toast> live, float dt)
         {
             ICoreClientAPI api = manager.api;
-            int windowWidth = manager.GamePlatform.WindowSize.Width;
-            int windowHeight = manager.GamePlatform.WindowSize.Height;
+            int windowWidth = manager.GamePlatform.FramebufferSize.Width;
+            int windowHeight = manager.GamePlatform.FramebufferSize.Height;
             double scale = GuiElement.scaled(1.0);
 
             int mouseX = api.Input.MouseX;
