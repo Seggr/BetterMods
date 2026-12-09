@@ -127,6 +127,79 @@ namespace BetterMods.Profiles
             return kept;
         }
 
+        // ---------------------------------------------------------------- reading a disabled list
+
+        // Which version a disabled list gives a mod. ModGrouping.Resolve (the rows) and
+        // VersionPurgeRules (which versions "Purge unused versions" must keep) both decide it with these
+        // three, so the two cannot drift apart. They live here, with the bare-id rule they start from,
+        // because this file is linked into the tests and ModGrouping (game types) is not.
+
+        /// <summary>
+        /// True when <paramref name="disabled"/> holds the bare <paramref name="modId"/>: the game then
+        /// keeps every installed copy off. Membership is <paramref name="disabled"/>'s own comparer
+        /// (both callers use a case-insensitive set). False for a blank id or a null set.
+        /// </summary>
+        public static bool MeansAllOff(ISet<string> disabled, string modId)
+        {
+            return !string.IsNullOrEmpty(modId) && disabled != null && disabled.Contains(modId);
+        }
+
+        /// <summary>
+        /// The indexes into <paramref name="keysNewestFirst"/> of the versions a disabled list leaves
+        /// switched on, newest first: not disabled (<paramref name="isDisabled"/>) and not blocked
+        /// (<paramref name="blocked"/>, alongside the keys; null or short means not blocked - the game
+        /// refuses to switch a blocked release on). Empty when <paramref name="allOff"/>
+        /// (<see cref="MeansAllOff"/>) or there are no keys. The first entry is the version the mod
+        /// uses; more than one is a list that needs normalising to the newest.
+        /// </summary>
+        public static List<int> EnabledVersions(
+            IReadOnlyList<string> keysNewestFirst, IReadOnlyList<bool> blocked, bool allOff, Func<string, bool> isDisabled)
+        {
+            List<int> enabled = new List<int>();
+            if (allOff || keysNewestFirst == null) return enabled;
+
+            for (int i = 0; i < keysNewestFirst.Count; i++)
+            {
+                if (isDisabled != null && isDisabled(keysNewestFirst[i] ?? "")) continue;
+                if (IsBlockedAt(blocked, i)) continue;
+
+                enabled.Add(i);
+            }
+
+            return enabled;
+        }
+
+        /// <summary>
+        /// The version a switched-off mod shows, and so the one switching it on would use: the
+        /// <paramref name="remembered"/> key when it is among <paramref name="keysNewestFirst"/>
+        /// (case-insensitive; even a blocked one), else the newest not blocked, else the newest.
+        /// An index into <paramref name="keysNewestFirst"/>; 0 when there are no keys.
+        /// </summary>
+        public static int SwitchedOffVersion(IReadOnlyList<string> keysNewestFirst, IReadOnlyList<bool> blocked, string remembered)
+        {
+            if (keysNewestFirst == null) return 0;
+
+            if (remembered != null)
+            {
+                for (int i = 0; i < keysNewestFirst.Count; i++)
+                {
+                    if (string.Equals(keysNewestFirst[i], remembered, StringComparison.OrdinalIgnoreCase)) return i;
+                }
+            }
+
+            for (int i = 0; i < keysNewestFirst.Count; i++)
+            {
+                if (!IsBlockedAt(blocked, i)) return i;
+            }
+
+            return 0;
+        }
+
+        private static bool IsBlockedAt(IReadOnlyList<bool> blocked, int index)
+        {
+            return blocked != null && index < blocked.Count && blocked[index];
+        }
+
         /// <summary>The mod id half of <c>"modid@version"</c>; the whole text when there is no <c>@</c>.</summary>
         private static string ModIdOf(string key)
         {

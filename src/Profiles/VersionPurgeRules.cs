@@ -37,7 +37,11 @@ namespace BetterMods.Profiles
     /// <summary>A disabled set that decides which version of a mod something uses: a profile, or the live settings.</summary>
     public sealed class PurgeReference
     {
-        /// <summary>The disabled entries (<c>modid@version</c>, or a bare <c>modid</c> for every copy off).</summary>
+        /// <summary>
+        /// The disabled entries: <c>modid@version</c>, or a bare <c>modid</c> an older BetterMods wrote (every
+        /// copy off; still read, never written - <see cref="BareIdRules"/>). Another game version's profiles
+        /// arrive as stored: only this game version's are migrated here.
+        /// </summary>
         public IEnumerable<string> DisabledMods;
 
         /// <summary>The version the session remembers for this profile while the mod is off (<c>ModGrouping</c>'s pending choice), or null.</summary>
@@ -71,9 +75,9 @@ namespace BetterMods.Profiles
     /// </para>
     /// <para>
     /// A version is <b>used</b> when any of these points at it: a profile of this client or of another
-    /// game version sharing the data folder (resolved the way <c>ModGrouping.Resolve</c> does - the
-    /// newest version that is neither disabled nor blocked; with the mod off, the version switching it
-    /// on would use), the live <c>ClientSettings.DisabledMods</c> resolved the same way, any savegame's
+    /// game version sharing the data folder (resolved by the <see cref="BareIdRules"/> calls
+    /// <c>ModGrouping.Resolve</c> makes - the newest version that is neither disabled nor blocked; with
+    /// the mod off, the version switching it on would use), the live <c>ClientSettings.DisabledMods</c> resolved the same way, any savegame's
     /// recorded mod list, the version this process has loaded, and the version the card shows.
     /// </para>
     /// </summary>
@@ -81,10 +85,13 @@ namespace BetterMods.Profiles
     {
         /// <summary>
         /// The version <paramref name="disabled"/> uses of a mod whose installed keys are
-        /// <paramref name="keysNewestFirst"/> (<paramref name="blocked"/> alongside, may be null): the
-        /// newest neither disabled nor blocked. With the mod off - a bare id, or every version listed -
-        /// the version switching it on would use: <paramref name="remembered"/> when installed, else
-        /// the newest not blocked, else the newest. Null when nothing is installed.
+        /// <paramref name="keysNewestFirst"/> (<paramref name="blocked"/> alongside, may be null) - decided
+        /// by the same <see cref="BareIdRules"/> calls as <c>ModGrouping.Resolve</c>, so purge keeps exactly
+        /// the version the mod list shows: the newest neither disabled nor blocked. With the mod off - a
+        /// bare id (still read as every copy off, never written), or every version listed, which is what
+        /// a bare id is migrated to - the version switching it on would use: <paramref name="remembered"/>
+        /// when installed, else the newest not blocked, else the newest. Entries match trimmed and
+        /// case-insensitively, as a profile is applied. Null when nothing is installed.
         /// </summary>
         public static string ResolveKey(
             string modId, IReadOnlyList<string> keysNewestFirst, IReadOnlyList<bool> blocked,
@@ -96,28 +103,11 @@ namespace BetterMods.Profiles
                 (disabled ?? Enumerable.Empty<string>()).Where(e => !string.IsNullOrWhiteSpace(e)).Select(e => e.Trim()),
                 StringComparer.OrdinalIgnoreCase);
 
-            bool allOff = !string.IsNullOrEmpty(modId) && off.Contains(modId.Trim());
-            if (!allOff)
-            {
-                for (int i = 0; i < keysNewestFirst.Count; i++)
-                {
-                    if (IsBlocked(blocked, i) || off.Contains(keysNewestFirst[i] ?? "")) continue;
-                    return keysNewestFirst[i];
-                }
-            }
+            bool allOff = BareIdRules.MeansAllOff(off, modId?.Trim());
+            List<int> enabled = BareIdRules.EnabledVersions(keysNewestFirst, blocked, allOff, off.Contains);
 
-            if (!string.IsNullOrEmpty(remembered))
-            {
-                string match = keysNewestFirst.FirstOrDefault(k => string.Equals(k, remembered, StringComparison.OrdinalIgnoreCase));
-                if (match != null) return match;
-            }
-
-            for (int i = 0; i < keysNewestFirst.Count; i++)
-            {
-                if (!IsBlocked(blocked, i)) return keysNewestFirst[i];
-            }
-
-            return keysNewestFirst[0];
+            int index = enabled.Count > 0 ? enabled[0] : BareIdRules.SwitchedOffVersion(keysNewestFirst, blocked, remembered);
+            return keysNewestFirst[index];
         }
 
         /// <summary>
@@ -468,8 +458,6 @@ namespace BetterMods.Profiles
             string version = ModUpdateRules.AsciiLine(copy?.Version, 40);
             return string.IsNullOrEmpty(version) ? "--" : version;
         }
-
-        private static bool IsBlocked(IReadOnlyList<bool> blocked, int index) => blocked != null && index < blocked.Count && blocked[index];
 
         private static string FullPathOrNull(string path)
         {

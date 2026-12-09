@@ -330,22 +330,17 @@ namespace BetterMods.Profiles
             // A bare mod id in the disabled set means every installed copy is off (an older BetterMods
             // wrote them; still read, never written - see BareIdRules).
             // BetterMods' row shows what the game would load, so it is matched exactly, as the game does.
+            // The rule itself is BareIdRules', shared with "Purge unused versions" (VersionPurgeRules).
             bool shared = SharedModRule.IsShared(group.ModId);
-            bool allOff = !shared && !string.IsNullOrEmpty(group.ModId) && disabled.Contains(group.ModId);
+            bool allOff = !shared && BareIdRules.MeansAllOff(disabled, group.ModId);
 
-            List<int> enabled = new List<int>();
-            if (!allOff)
-            {
-                for (int i = 0; i < group.Keys.Count; i++)
-                {
-                    if (shared ? SharedModRule.IsDisabled(entries, group.Keys[i]) : disabled.Contains(group.Keys[i])) continue;
+            // A blocked mod is never really enabled - vanilla refuses to switch it on at all.
+            List<bool> blocked = new List<bool>(group.Versions.Count);
+            foreach (ModContainer version in group.Versions) blocked.Add(version.Error == ModError.Blocked);
 
-                    // A blocked mod is never really enabled - vanilla refuses to switch it on at all.
-                    if (group.Versions[i].Error == ModError.Blocked) continue;
-
-                    enabled.Add(i);
-                }
-            }
+            List<int> enabled = BareIdRules.EnabledVersions(
+                group.Keys, blocked, allOff,
+                key => shared ? SharedModRule.IsDisabled(entries, key) : disabled.Contains(key));
 
             if (enabled.Count > 0)
             {
@@ -363,26 +358,9 @@ namespace BetterMods.Profiles
                 return;
             }
 
+            // Which version a switched-off group shows: the remembered one, else the newest usable.
             group.Enabled = false;
-            group.SelectedIndex = PreferredIndex(group, profileId);
-        }
-
-        /// <summary>Which version a switched-off group shows: the remembered one, else the newest usable.</summary>
-        private static int PreferredIndex(ModVersionGroup group, string profileId)
-        {
-            string pending = GetPending(profileId, group.ModId);
-            if (pending != null)
-            {
-                int remembered = IndexOfKey(group, pending);
-                if (remembered >= 0) return remembered;
-            }
-
-            for (int i = 0; i < group.Versions.Count; i++)
-            {
-                if (group.Versions[i].Error != ModError.Blocked) return i;
-            }
-
-            return 0;
+            group.SelectedIndex = BareIdRules.SwitchedOffVersion(group.Keys, blocked, GetPending(profileId, group.ModId));
         }
 
         private static int IndexOfKey(ModVersionGroup group, string key)
