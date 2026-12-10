@@ -8,8 +8,10 @@ namespace BetterMods.Startup
 {
     /// <summary>
     /// What a mod declares in its <c>modinfo.json</c> to be loaded early:
-    /// <c>"betterMods": { "earlyLoad": "Namespace.Type.Method", "earlyUnload": "Namespace.Type.Method" }</c>.
-    /// The game ignores the key (Newtonsoft drops unknown members of <c>ModInfo</c>).
+    /// <c>"custom": { "betterMods": { "earlyLoad": "Namespace.Type.Method", "earlyUnload": "Namespace.Type.Method" } }</c>.
+    /// The game ignores the key (Newtonsoft drops unknown members of <c>ModInfo</c>), and the mod DB's
+    /// upload validator (modpeek) leaves <c>custom</c> alone while it rejects unknown top-level keys.
+    /// A top-level <c>"betterMods": { ... }</c> block (the original form) is still read, as legacy.
     /// </summary>
     public sealed class EarlyLoadDeclaration
     {
@@ -18,6 +20,22 @@ namespace BetterMods.Startup
 
         /// <summary>Optional: called when the player switches the mod off during the session. Null when not declared.</summary>
         public EarlyLoadEntryPoint EarlyUnload;
+    }
+
+    /// <summary>Where <see cref="EarlyLoadRules.TryParseDeclaration(string, out EarlyLoadDeclaration, out string, out EarlyLoadDeclarationLocation)"/> found the <c>betterMods</c> block.</summary>
+    public enum EarlyLoadDeclarationLocation
+    {
+        /// <summary>No block (or the file could not be read).</summary>
+        None,
+
+        /// <summary><c>custom.betterMods</c> - the documented form.</summary>
+        Custom,
+
+        /// <summary>Only a top-level <c>betterMods</c> block - legacy; the mod DB rejects the upload.</summary>
+        Root,
+
+        /// <summary>Both; <c>custom.betterMods</c> is used and the top-level block ignored.</summary>
+        CustomAndRoot
     }
 
     /// <summary>A <c>"Namespace.Type.Method"</c> entry point, split at the last dot.</summary>
@@ -114,11 +132,20 @@ namespace BetterMods.Startup
         /// <summary>Every dependency: exact mod id to required version (<c>""</c>/<c>"*"</c> = any).</summary>
         public List<KeyValuePair<string, string>> Dependencies = new List<KeyValuePair<string, string>>();
 
-        /// <summary>The parsed <c>betterMods</c> block, or null when the copy declares none (or a broken one).</summary>
+        /// <summary>
+        /// The parsed <c>betterMods</c> block (<c>custom.betterMods</c>, or the legacy top-level one), or
+        /// null when the copy declares none (or a broken one).
+        /// </summary>
         public EarlyLoadDeclaration Declaration;
 
         /// <summary>Why the <c>betterMods</c> block could not be used; null when it is absent or fine.</summary>
         public string DeclarationProblem;
+
+        /// <summary>
+        /// A note for the mod's author about where the block sits (a legacy top-level <c>betterMods</c>,
+        /// alone or next to <c>custom.betterMods</c>), logged once; null when there is nothing to say.
+        /// </summary>
+        public string DeclarationNote;
 
         /// <summary>The folder or zip, as found in the mod search path.</summary>
         public string Path;
@@ -247,7 +274,12 @@ namespace BetterMods.Startup
     /// </summary>
     public static class EarlyLoadRules
     {
+        /// <summary>The block's key: inside <see cref="CustomKey"/> (the documented form) or, legacy, at the top level.</summary>
         public const string DeclarationKey = "betterMods";
+
+        /// <summary>The top-level <c>modinfo.json</c> key the mod DB's upload validator ignores; it holds the <c>betterMods</c> block.</summary>
+        public const string CustomKey = "custom";
+
         public const string EarlyLoadKey = "earlyLoad";
         public const string EarlyUnloadKey = "earlyUnload";
 
@@ -269,15 +301,35 @@ namespace BetterMods.Startup
         // ---------------------------------------------------------------- declaration
 
         /// <summary>
-        /// Reads the <c>betterMods</c> block of a <c>modinfo.json</c>. Keys match case-insensitively (the
-        /// last match wins), as Newtonsoft fills <c>ModInfo</c>. False with a null
-        /// <paramref name="problem"/> when nothing is declared; false with a problem when the block is
-        /// there but unusable; true with the parsed declaration otherwise. Never throws.
+        /// Reads the early-load declaration of a <c>modinfo.json</c>: the <c>betterMods</c> block inside
+        /// <c>custom</c> (<c>"custom": { "betterMods": { ... } }</c>), or - legacy - a top-level
+        /// <c>betterMods</c> block. The mod DB's upload validator (modpeek) rejects unknown top-level
+        /// keys but leaves <c>custom</c> alone, so the nested form is the one to ship. When
+        /// <c>custom.betterMods</c> is present (not JSON null) it is THE declaration, even when broken,
+        /// and a top-level block is ignored. A <c>custom</c> that is missing, null, not an object or has
+        /// no <c>betterMods</c> is simply "not declared there" (other mods use <c>custom</c> too).
+        /// <para>
+        /// Keys match case-insensitively (the last match wins), as Newtonsoft fills <c>ModInfo</c>. False
+        /// with a null <paramref name="problem"/> when nothing is declared; false with a problem when the
+        /// block is there but unusable; true with the parsed declaration otherwise. Never throws.
+        /// </para>
         /// </summary>
         public static bool TryParseDeclaration(string modInfoJson, out EarlyLoadDeclaration declaration, out string problem)
         {
+            return TryParseDeclaration(modInfoJson, out declaration, out problem, out _);
+        }
+
+        /// <summary>
+        /// <see cref="TryParseDeclaration(string, out EarlyLoadDeclaration, out string)"/>, also saying
+        /// where the block was found (<paramref name="location"/>; <see cref="EarlyLoadDeclarationLocation.None"/>
+        /// when there is none, or the file cannot be read). Never throws.
+        /// </summary>
+        public static bool TryParseDeclaration(string modInfoJson, out EarlyLoadDeclaration declaration, out string problem,
+                                               out EarlyLoadDeclarationLocation location)
+        {
             declaration = null;
             problem = null;
+            location = EarlyLoadDeclarationLocation.None;
             if (string.IsNullOrWhiteSpace(modInfoJson)) return false;
 
             try
@@ -288,71 +340,127 @@ namespace BetterMods.Startup
 
                 if (document.RootElement.ValueKind != JsonValueKind.Object) return false;
 
-                JsonElement? block = null;
-                foreach (JsonProperty property in document.RootElement.EnumerateObject())
+                JsonElement? rootBlock = LastMatch(document.RootElement, DeclarationKey);
+                JsonElement? custom = LastMatch(document.RootElement, CustomKey);
+                JsonElement? customBlock = custom != null && custom.Value.ValueKind == JsonValueKind.Object
+                    ? LastMatch(custom.Value, DeclarationKey)
+                    : null;
+
+                bool hasRoot = rootBlock != null && rootBlock.Value.ValueKind != JsonValueKind.Null;
+                bool hasCustom = customBlock != null && customBlock.Value.ValueKind != JsonValueKind.Null;
+
+                if (hasCustom)
                 {
-                    if (property.Name.Equals(DeclarationKey, StringComparison.OrdinalIgnoreCase)) block = property.Value;
+                    location = hasRoot ? EarlyLoadDeclarationLocation.CustomAndRoot : EarlyLoadDeclarationLocation.Custom;
+                    return TryParseBlock(customBlock.Value, CustomKey + "." + DeclarationKey, out declaration, out problem);
                 }
 
-                if (block == null || block.Value.ValueKind == JsonValueKind.Null) return false;
-                if (block.Value.ValueKind != JsonValueKind.Object)
+                if (hasRoot)
                 {
-                    problem = "\"" + DeclarationKey + "\" is not an object";
-                    return false;
+                    location = EarlyLoadDeclarationLocation.Root;
+                    return TryParseBlock(rootBlock.Value, DeclarationKey, out declaration, out problem);
                 }
 
-                JsonElement? load = null;
-                JsonElement? unload = null;
-                foreach (JsonProperty property in block.Value.EnumerateObject())
-                {
-                    if (property.Name.Equals(EarlyLoadKey, StringComparison.OrdinalIgnoreCase)) load = property.Value;
-                    else if (property.Name.Equals(EarlyUnloadKey, StringComparison.OrdinalIgnoreCase)) unload = property.Value;
-                }
-
-                bool hasUnload = unload != null && unload.Value.ValueKind != JsonValueKind.Null;
-                if (load == null || load.Value.ValueKind == JsonValueKind.Null)
-                {
-                    if (hasUnload) problem = "\"" + EarlyUnloadKey + "\" without \"" + EarlyLoadKey + "\"";
-                    return false;
-                }
-
-                if (load.Value.ValueKind != JsonValueKind.String)
-                {
-                    problem = "\"" + EarlyLoadKey + "\" is not a string";
-                    return false;
-                }
-
-                if (!EarlyLoadEntryPoint.TryParse(load.Value.GetString(), out EarlyLoadEntryPoint loadPoint, out string why))
-                {
-                    problem = "\"" + EarlyLoadKey + "\": " + why;
-                    return false;
-                }
-
-                EarlyLoadEntryPoint unloadPoint = null;
-                if (hasUnload)
-                {
-                    if (unload.Value.ValueKind != JsonValueKind.String)
-                    {
-                        problem = "\"" + EarlyUnloadKey + "\" is not a string";
-                        return false;
-                    }
-
-                    if (!EarlyLoadEntryPoint.TryParse(unload.Value.GetString(), out unloadPoint, out why))
-                    {
-                        problem = "\"" + EarlyUnloadKey + "\": " + why;
-                        return false;
-                    }
-                }
-
-                declaration = new EarlyLoadDeclaration { EarlyLoad = loadPoint, EarlyUnload = unloadPoint };
-                return true;
+                return false;
             }
             catch (Exception)
             {
                 // The game's own read decides whether the file is usable at all; here, unreadable simply
                 // means "declares nothing".
+                declaration = null;
+                problem = null;
+                location = EarlyLoadDeclarationLocation.None;
                 return false;
             }
+        }
+
+        /// <summary>
+        /// The author-facing note for a declaration found at <paramref name="location"/>
+        /// (<see cref="EarlyLoadCopy.DeclarationNote"/>), worded to follow the mod's name; null when
+        /// there is nothing to say (none, or only <c>custom.betterMods</c>).
+        /// </summary>
+        public static string DeclarationNote(EarlyLoadDeclarationLocation location)
+        {
+            switch (location)
+            {
+                case EarlyLoadDeclarationLocation.Root:
+                    return "declares its betterMods block at the top level of modinfo.json; that still works here, " +
+                           "but the mod DB rejects the upload - move it under \"custom\": { \"betterMods\": ... }";
+                case EarlyLoadDeclarationLocation.CustomAndRoot:
+                    return "has both custom.betterMods and a top-level betterMods block; using custom.betterMods " +
+                           "(remove the top-level one - the mod DB rejects it)";
+                default:
+                    return null;
+            }
+        }
+
+        /// <summary>The value of <paramref name="key"/> in <paramref name="obj"/>, case-insensitive, last match wins; null when absent.</summary>
+        private static JsonElement? LastMatch(JsonElement obj, string key)
+        {
+            JsonElement? found = null;
+            foreach (JsonProperty property in obj.EnumerateObject())
+            {
+                if (property.Name.Equals(key, StringComparison.OrdinalIgnoreCase)) found = property.Value;
+            }
+
+            return found;
+        }
+
+        /// <summary>
+        /// Validates one non-null declaration block (wherever it was found); <paramref name="blockName"/>
+        /// is how the "not an object" problem names it.
+        /// </summary>
+        private static bool TryParseBlock(JsonElement block, string blockName, out EarlyLoadDeclaration declaration, out string problem)
+        {
+            declaration = null;
+            problem = null;
+
+            if (block.ValueKind != JsonValueKind.Object)
+            {
+                problem = "\"" + blockName + "\" is not an object";
+                return false;
+            }
+
+            JsonElement? load = LastMatch(block, EarlyLoadKey);
+            JsonElement? unload = LastMatch(block, EarlyUnloadKey);
+
+            bool hasUnload = unload != null && unload.Value.ValueKind != JsonValueKind.Null;
+            if (load == null || load.Value.ValueKind == JsonValueKind.Null)
+            {
+                if (hasUnload) problem = "\"" + EarlyUnloadKey + "\" without \"" + EarlyLoadKey + "\"";
+                return false;
+            }
+
+            if (load.Value.ValueKind != JsonValueKind.String)
+            {
+                problem = "\"" + EarlyLoadKey + "\" is not a string";
+                return false;
+            }
+
+            if (!EarlyLoadEntryPoint.TryParse(load.Value.GetString(), out EarlyLoadEntryPoint loadPoint, out string why))
+            {
+                problem = "\"" + EarlyLoadKey + "\": " + why;
+                return false;
+            }
+
+            EarlyLoadEntryPoint unloadPoint = null;
+            if (hasUnload)
+            {
+                if (unload.Value.ValueKind != JsonValueKind.String)
+                {
+                    problem = "\"" + EarlyUnloadKey + "\" is not a string";
+                    return false;
+                }
+
+                if (!EarlyLoadEntryPoint.TryParse(unload.Value.GetString(), out unloadPoint, out why))
+                {
+                    problem = "\"" + EarlyUnloadKey + "\": " + why;
+                    return false;
+                }
+            }
+
+            declaration = new EarlyLoadDeclaration { EarlyLoad = loadPoint, EarlyUnload = unloadPoint };
+            return true;
         }
 
         // ---------------------------------------------------------------- modinfo values

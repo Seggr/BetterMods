@@ -156,6 +156,12 @@ namespace BetterMods.Startup
                 if (copy != null) inputs.Installed.Add(copy);
             }
 
+            // Where the block sits is the author's concern whatever happens next: once per copy, before any early return.
+            foreach (EarlyLoadCopy copy in inputs.Installed)
+            {
+                if (copy.DeclarationNote != null) Info(copy + " " + copy.DeclarationNote + ".");
+            }
+
             // Nothing declares anything: the common case, and it says nothing.
             if (!inputs.Installed.Exists(copy => copy.Declaration != null || copy.DeclarationProblem != null)) return;
 
@@ -221,10 +227,13 @@ namespace BetterMods.Startup
                     Blocked = IsBlocked(source.ModId, source.Version)
                 };
 
-                if (!EarlyLoadRules.TryParseDeclaration(source.ModInfoJson, out copy.Declaration, out copy.DeclarationProblem))
+                if (!EarlyLoadRules.TryParseDeclaration(source.ModInfoJson, out copy.Declaration, out copy.DeclarationProblem,
+                                                        out EarlyLoadDeclarationLocation location))
                 {
                     copy.Declaration = null;
                 }
+
+                copy.DeclarationNote = EarlyLoadRules.DeclarationNote(location);
 
                 if (source.IsZip)
                 {

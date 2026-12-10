@@ -14,7 +14,7 @@ or with BetterMods missing or switched off, your mod loads at world load as usua
 
 ## Opting in
 
-Add a `betterMods` block to your `modinfo.json`. The game ignores fields it does not know.
+Add a `betterMods` block under `custom` in your `modinfo.json`:
 
 ```json
 {
@@ -24,12 +24,23 @@ Add a `betterMods` block to your `modinfo.json`. The game ignores fields it does
   "version": "1.0.0",
   "side": "client",
   "dependencies": { "game": "1.22.0" },
-  "betterMods": {
-    "earlyLoad": "MyMod.EarlyEntry.Load",
-    "earlyUnload": "MyMod.EarlyEntry.Unload"
+  "custom": {
+    "betterMods": {
+      "earlyLoad": "MyMod.EarlyEntry.Load",
+      "earlyUnload": "MyMod.EarlyEntry.Unload"
+    }
   }
 }
 ```
+
+Why `custom`: the mod DB's upload validator rejects unknown top-level keys in `modinfo.json`, and
+`custom` is the field it explicitly leaves alone. The game ignores it too. If `custom` already holds
+other things, add `betterMods` next to them.
+
+This form needs BetterMods 1.2.9 or later (1.3.7 on Vintage Story 1.23). Older BetterMods only read a
+top-level `"betterMods": { ... }` block. That old form still works, but a mod with it will not upload
+to the mod DB, and the log notes it on every hooked launch. If both are there, `custom.betterMods` wins
+and the top-level block is ignored.
 
 - `earlyLoad` (required): `Namespace.Type.Method`. A nested type is written `Outer+Inner`.
 - `earlyUnload` (optional): the same form. See "Switching off" below.
@@ -39,9 +50,9 @@ Add a `betterMods` block to your `modinfo.json`. The game ignores fields it does
 Both methods must be **`public static`**, take **no parameters**, not be generic (nor sit in a
 generic type), and live in your mod's **one root `.dll`**. The return value is ignored.
 
-A `betterMods` block that cannot be used - `earlyLoad` missing or not a string, a value that is not
-`Namespace.Type.Method`, `earlyUnload` without `earlyLoad`, or a malformed `earlyUnload` - means the
-mod is not early-loaded, and the log says why. If `earlyLoad` names no such method in your dll, the
+A `custom.betterMods` block that cannot be used - not an object, `earlyLoad` missing or not a
+string, a value that is not `Namespace.Type.Method`, `earlyUnload` without `earlyLoad`, or a
+malformed `earlyUnload` - means the mod is not early-loaded, and the log says why. If `earlyLoad` names no such method in your dll, the
 same. If only `earlyUnload` names no such method, the mod is still early-loaded, but switching it off
 during the session then needs a restart.
 
@@ -207,4 +218,5 @@ BetterMods itself is never early-loaded by this mechanism; the hook loads it dir
   replaces during that launch. If that old hook predates early load, other mods load early from the
   next launch on.
 - **Logs.** Each early load, skip (with its reason), unload and failure is written to
-  `client-main.log` (as `[BetterMods] Early load: ...`) and to `Logs\bettermods-hook.log`.
+  `client-main.log` (as `[BetterMods] Early load: ...`) and to `Logs\bettermods-hook.log`, and so is
+  a note for each mod that still has a top-level `betterMods` block.

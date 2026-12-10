@@ -353,6 +353,430 @@ namespace BetterMods.Tests
             Assert.Equal("Ns.Boot.Load", declaration.EarlyLoad.ToString());
         }
 
+        // ---------------------------------------------------------------- declaration: custom.betterMods
+
+        private static bool Declaration(string json, out EarlyLoadDeclaration declaration, out string problem, out EarlyLoadDeclarationLocation location)
+        {
+            return EarlyLoadRules.TryParseDeclaration(json, out declaration, out problem, out location);
+        }
+
+        /// <summary>A modinfo with <paramref name="block"/> as <c>custom.betterMods</c> (raw JSON).</summary>
+        private static string Nested(string block) => "{ \"modid\": \"x\", \"custom\": { \"betterMods\": " + block + " } }";
+
+        private const string RootValid = "\"betterMods\": { \"earlyLoad\": \"Ns.Root.Load\" }";
+
+        [Fact]
+        public void Keys_AreCustomAndBetterMods()
+        {
+            Assert.Equal("custom", EarlyLoadRules.CustomKey);
+            Assert.Equal("betterMods", EarlyLoadRules.DeclarationKey);
+        }
+
+        [Fact]
+        public void Custom_LoadOnly()
+        {
+            Assert.True(Declaration(Nested("{ \"earlyLoad\": \"Ns.Boot.Load\" }"),
+                out EarlyLoadDeclaration declaration, out string problem, out EarlyLoadDeclarationLocation location));
+            Assert.Null(problem);
+            Assert.Equal(EarlyLoadDeclarationLocation.Custom, location);
+            Assert.Equal("Ns.Boot", declaration.EarlyLoad.TypeName);
+            Assert.Equal("Load", declaration.EarlyLoad.MethodName);
+            Assert.Null(declaration.EarlyUnload);
+        }
+
+        [Fact]
+        public void Custom_LoadAndUnload()
+        {
+            Assert.True(Declaration(Nested("{ \"earlyLoad\": \"Ns.Boot.Load\", \"earlyUnload\": \"Ns.Outer+Inner.Unload\" }"),
+                out EarlyLoadDeclaration declaration, out string problem, out EarlyLoadDeclarationLocation location));
+            Assert.Null(problem);
+            Assert.Equal(EarlyLoadDeclarationLocation.Custom, location);
+            Assert.Equal("Ns.Boot.Load", declaration.EarlyLoad.ToString());
+            Assert.Equal("Ns.Outer+Inner", declaration.EarlyUnload.TypeName);
+            Assert.Equal("Unload", declaration.EarlyUnload.MethodName);
+        }
+
+        [Fact]
+        public void Custom_NullUnload_IsNotDeclared()
+        {
+            Assert.True(Declaration(Nested("{ \"earlyLoad\": \"Ns.Boot.Load\", \"earlyUnload\": null }"),
+                out EarlyLoadDeclaration declaration, out string problem, out EarlyLoadDeclarationLocation location));
+            Assert.Null(problem);
+            Assert.Equal(EarlyLoadDeclarationLocation.Custom, location);
+            Assert.Null(declaration.EarlyUnload);
+        }
+
+        [Fact]
+        public void Custom_ThreeParameterOverloadAgrees()
+        {
+            string json = Nested("{ \"earlyLoad\": \"Ns.Boot.Load\", \"earlyUnload\": \"Ns.Boot.Unload\" }");
+            Assert.True(Declaration(json, out EarlyLoadDeclaration declaration, out string problem));
+            Assert.Null(problem);
+            Assert.Equal("Ns.Boot.Load", declaration.EarlyLoad.ToString());
+            Assert.Equal("Ns.Boot.Unload", declaration.EarlyUnload.ToString());
+
+            Assert.False(Declaration(Nested("\"Ns.T.M\""), out declaration, out problem));
+            Assert.Null(declaration);
+            Assert.Equal("\"custom.betterMods\" is not an object", problem);
+        }
+
+        [Fact]
+        public void Custom_SiblingKeysInCustomAreIgnored()
+        {
+            string json = "{ \"custom\": { \"othermod\": { \"x\": 1 }, \"betterMods\": { \"earlyLoad\": \"Ns.Boot.Load\" }, \"flag\": true } }";
+            Assert.True(Declaration(json, out EarlyLoadDeclaration declaration, out string problem, out EarlyLoadDeclarationLocation location));
+            Assert.Null(problem);
+            Assert.Equal(EarlyLoadDeclarationLocation.Custom, location);
+            Assert.Equal("Ns.Boot.Load", declaration.EarlyLoad.ToString());
+        }
+
+        [Fact]
+        public void Root_StillParsed_AsLegacy()
+        {
+            Assert.True(Declaration("{ \"modid\": \"x\", " + RootValid + " }",
+                out EarlyLoadDeclaration declaration, out string problem, out EarlyLoadDeclarationLocation location));
+            Assert.Null(problem);
+            Assert.Equal(EarlyLoadDeclarationLocation.Root, location);
+            Assert.Equal("Ns.Root.Load", declaration.EarlyLoad.ToString());
+            Assert.NotNull(EarlyLoadRules.DeclarationNote(location));
+        }
+
+        [Fact]
+        public void Root_Broken_LocationRoot_RootProblem()
+        {
+            Assert.False(Declaration("{ \"betterMods\": [] }",
+                out EarlyLoadDeclaration declaration, out string problem, out EarlyLoadDeclarationLocation location));
+            Assert.Null(declaration);
+            Assert.Equal(EarlyLoadDeclarationLocation.Root, location);
+            Assert.Equal("\"betterMods\" is not an object", problem);
+        }
+
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void Both_Valid_CustomWins(bool rootFirst)
+        {
+            string custom = "\"custom\": { \"betterMods\": { \"earlyLoad\": \"Ns.Custom.Load\", \"earlyUnload\": \"Ns.Custom.Unload\" } }";
+            string root = "\"betterMods\": { \"earlyLoad\": \"Ns.Root.Load\", \"earlyUnload\": \"Ns.Root.Unload\" }";
+            string json = rootFirst ? "{ " + root + ", " + custom + " }" : "{ " + custom + ", " + root + " }";
+
+            Assert.True(Declaration(json, out EarlyLoadDeclaration declaration, out string problem, out EarlyLoadDeclarationLocation location));
+            Assert.Null(problem);
+            Assert.Equal(EarlyLoadDeclarationLocation.CustomAndRoot, location);
+            Assert.Equal("Ns.Custom.Load", declaration.EarlyLoad.ToString());
+            Assert.Equal("Ns.Custom.Unload", declaration.EarlyUnload.ToString());
+        }
+
+        [Theory]
+        [InlineData("\"Ns.T.M\"", "\"custom.betterMods\" is not an object")]
+        [InlineData("[]", "\"custom.betterMods\" is not an object")]
+        [InlineData("1", "\"custom.betterMods\" is not an object")]
+        [InlineData("{ \"earlyLoad\": 1 }", "\"earlyLoad\" is not a string")]
+        [InlineData("{ \"earlyUnload\": \"Ns.T.Off\" }", "\"earlyUnload\" without \"earlyLoad\"")]
+        [InlineData("{ \"earlyLoad\": \"Ns.T.On\", \"earlyUnload\": false }", "\"earlyUnload\" is not a string")]
+        [InlineData("{ \"earlyLoad\": \"NoDot\" }", "\"earlyLoad\": 'NoDot' is not Namespace.Type.Method")]
+        public void Both_NestedBroken_RootValid_NestedProblemWins(string nestedBlock, string expectedProblem)
+        {
+            string json = "{ " + RootValid + ", \"custom\": { \"betterMods\": " + nestedBlock + " } }";
+            Assert.False(Declaration(json, out EarlyLoadDeclaration declaration, out string problem, out EarlyLoadDeclarationLocation location));
+            Assert.Null(declaration);
+            Assert.Equal(EarlyLoadDeclarationLocation.CustomAndRoot, location);
+            Assert.Equal(expectedProblem, problem);
+        }
+
+        [Theory]
+        [InlineData("{}")]
+        [InlineData("{ \"earlyLoad\": null }")]
+        public void Both_NestedDeclaresNothing_RootIgnored(string nestedBlock)
+        {
+            // A non-null custom.betterMods is THE declaration even when it declares nothing.
+            string json = "{ " + RootValid + ", \"custom\": { \"betterMods\": " + nestedBlock + " } }";
+            Assert.False(Declaration(json, out EarlyLoadDeclaration declaration, out string problem, out EarlyLoadDeclarationLocation location));
+            Assert.Null(declaration);
+            Assert.Null(problem);
+            Assert.Equal(EarlyLoadDeclarationLocation.CustomAndRoot, location);
+        }
+
+        [Theory]
+        [InlineData(null)]
+        [InlineData("null")]
+        [InlineData("\"text\"")]
+        [InlineData("[]")]
+        [InlineData("[ { \"betterMods\": { \"earlyLoad\": \"Ns.T.M\" } } ]")]
+        [InlineData("1")]
+        [InlineData("{}")]
+        [InlineData("{ \"betterMods\": null }")]
+        [InlineData("{ \"other\": { \"earlyLoad\": \"Ns.T.M\" } }")]
+        public void NoNestedBlock_FallsBackToRoot(string customValue)
+        {
+            string custom = customValue == null ? "" : ", \"custom\": " + customValue;
+
+            Assert.True(Declaration("{ " + RootValid + custom + " }",
+                out EarlyLoadDeclaration declaration, out string problem, out EarlyLoadDeclarationLocation location));
+            Assert.Null(problem);
+            Assert.Equal(EarlyLoadDeclarationLocation.Root, location);
+            Assert.Equal("Ns.Root.Load", declaration.EarlyLoad.ToString());
+
+            Assert.False(Declaration("{ \"modid\": \"x\"" + custom + " }", out declaration, out problem, out location));
+            Assert.Null(declaration);
+            Assert.Null(problem);
+            Assert.Equal(EarlyLoadDeclarationLocation.None, location);
+        }
+
+        [Fact]
+        public void BetterModsOutsideCustom_NotRead()
+        {
+            string json = "{ \"other\": { \"betterMods\": { \"earlyLoad\": \"Ns.T.M\" } }, \"custom\": { \"inner\": { \"betterMods\": { \"earlyLoad\": \"Ns.T.M\" } } } }";
+            Assert.False(Declaration(json, out EarlyLoadDeclaration declaration, out string problem, out EarlyLoadDeclarationLocation location));
+            Assert.Null(declaration);
+            Assert.Null(problem);
+            Assert.Equal(EarlyLoadDeclarationLocation.None, location);
+        }
+
+        [Theory]
+        [InlineData("\"Ns.T.M\"")]
+        [InlineData("[]")]
+        [InlineData("[ { \"earlyLoad\": \"Ns.T.M\" } ]")]
+        [InlineData("1")]
+        [InlineData("true")]
+        public void Custom_BlockNotAnObject_Problem(string block)
+        {
+            Assert.False(Declaration(Nested(block), out EarlyLoadDeclaration declaration, out string problem, out EarlyLoadDeclarationLocation location));
+            Assert.Null(declaration);
+            Assert.Equal(EarlyLoadDeclarationLocation.Custom, location);
+            Assert.Equal("\"custom.betterMods\" is not an object", problem);
+        }
+
+        [Theory]
+        [InlineData("custom", "betterMods", "earlyLoad", "earlyUnload")]
+        [InlineData("Custom", "BETTERMODS", "EarlyLoad", "EarlyUnload")]
+        [InlineData("CUSTOM", "BetterMods", "EARLYLOAD", "EARLYUNLOAD")]
+        [InlineData("cUsToM", "bettermods", "earlyload", "earlyunload")]
+        public void Custom_KeysMatchAnyCase(string customKey, string block, string load, string unload)
+        {
+            string json = "{ \"" + customKey + "\": { \"" + block + "\": { \"" + load + "\": \"Ns.Boot.Load\", \"" + unload + "\": \"Ns.Boot.Unload\" } } }";
+            Assert.True(Declaration(json, out EarlyLoadDeclaration declaration, out string problem, out EarlyLoadDeclarationLocation location));
+            Assert.Null(problem);
+            Assert.Equal(EarlyLoadDeclarationLocation.Custom, location);
+            Assert.Equal("Load", declaration.EarlyLoad.MethodName);
+            Assert.Equal("Unload", declaration.EarlyUnload.MethodName);
+        }
+
+        [Fact]
+        public void Custom_LastMatchingCustomKeyWins()
+        {
+            string json = "{ \"custom\": { \"betterMods\": { \"earlyLoad\": \"Ns.A.First\" } }, \"Custom\": { \"betterMods\": { \"earlyLoad\": \"Ns.B.Second\" } } }";
+            Assert.True(Declaration(json, out EarlyLoadDeclaration declaration, out _, out EarlyLoadDeclarationLocation location));
+            Assert.Equal(EarlyLoadDeclarationLocation.Custom, location);
+            Assert.Equal("Ns.B.Second", declaration.EarlyLoad.ToString());
+        }
+
+        [Theory]
+        [InlineData("null")]
+        [InlineData("{}")]
+        [InlineData("{ \"betterMods\": null }")]
+        [InlineData("\"text\"")]
+        public void Custom_LastCustomKeyWithoutBlock_HidesAnEarlierOne(string lastCustom)
+        {
+            string earlier = "\"custom\": { \"betterMods\": { \"earlyLoad\": \"Ns.A.First\" } }";
+
+            Assert.False(Declaration("{ " + earlier + ", \"CUSTOM\": " + lastCustom + " }",
+                out EarlyLoadDeclaration declaration, out string problem, out EarlyLoadDeclarationLocation location));
+            Assert.Null(declaration);
+            Assert.Null(problem);
+            Assert.Equal(EarlyLoadDeclarationLocation.None, location);
+
+            Assert.True(Declaration("{ " + earlier + ", \"CUSTOM\": " + lastCustom + ", " + RootValid + " }",
+                out declaration, out problem, out location));
+            Assert.Null(problem);
+            Assert.Equal(EarlyLoadDeclarationLocation.Root, location);
+            Assert.Equal("Ns.Root.Load", declaration.EarlyLoad.ToString());
+        }
+
+        [Fact]
+        public void Custom_LastMatchingBlockAndEntryKeyWins()
+        {
+            string json = Nested("{ \"earlyLoad\": \"Ns.A.First\" }, \"BETTERMODS\": { \"earlyLoad\": \"Ns.B.Second\", \"EarlyLoad\": \"Ns.B.Third\" }");
+            Assert.True(Declaration(json, out EarlyLoadDeclaration declaration, out _, out EarlyLoadDeclarationLocation location));
+            Assert.Equal(EarlyLoadDeclarationLocation.Custom, location);
+            Assert.Equal("Ns.B.Third", declaration.EarlyLoad.ToString());
+        }
+
+        [Fact]
+        public void Custom_LastBlockKeyNull_NestedAbsent()
+        {
+            string json = Nested("{ \"earlyLoad\": \"Ns.A.First\" }, \"BetterMods\": null");
+            Assert.False(Declaration(json, out EarlyLoadDeclaration declaration, out string problem, out EarlyLoadDeclarationLocation location));
+            Assert.Null(declaration);
+            Assert.Null(problem);
+            Assert.Equal(EarlyLoadDeclarationLocation.None, location);
+        }
+
+        [Fact]
+        public void Root_LastMatchWins_AlongsideCustom()
+        {
+            // The top-level block's own last-match rule still decides presence: a trailing null hides it.
+            string json = "{ " + RootValid + ", \"BETTERMODS\": null, \"custom\": { \"betterMods\": { \"earlyLoad\": \"Ns.Custom.Load\" } } }";
+            Assert.True(Declaration(json, out EarlyLoadDeclaration declaration, out _, out EarlyLoadDeclarationLocation location));
+            Assert.Equal(EarlyLoadDeclarationLocation.Custom, location);
+            Assert.Equal("Ns.Custom.Load", declaration.EarlyLoad.ToString());
+        }
+
+        [Theory]
+        [InlineData("{}")]
+        [InlineData("{ \"other\": \"Ns.T.M\" }")]
+        [InlineData("{ \"earlyLoad\": null }")]
+        [InlineData("{ \"earlyLoad\": null, \"earlyUnload\": null }")]
+        public void Custom_BlockDeclaresNothing_FalseWithoutProblem(string block)
+        {
+            Assert.False(Declaration(Nested(block), out EarlyLoadDeclaration declaration, out string problem, out EarlyLoadDeclarationLocation location));
+            Assert.Null(declaration);
+            Assert.Null(problem);
+            Assert.Equal(EarlyLoadDeclarationLocation.Custom, location);
+        }
+
+        [Fact]
+        public void Custom_UnloadWithoutLoad_Problem()
+        {
+            Assert.False(Declaration(Nested("{ \"earlyUnload\": \"Ns.T.Off\" }"), out EarlyLoadDeclaration declaration, out string problem, out EarlyLoadDeclarationLocation location));
+            Assert.Null(declaration);
+            Assert.Equal(EarlyLoadDeclarationLocation.Custom, location);
+            Assert.Equal("\"earlyUnload\" without \"earlyLoad\"", problem);
+
+            Assert.False(Declaration(Nested("{ \"earlyLoad\": null, \"earlyUnload\": \"Ns.T.Off\" }"), out _, out problem, out _));
+            Assert.Equal("\"earlyUnload\" without \"earlyLoad\"", problem);
+        }
+
+        [Theory]
+        [InlineData("1")]
+        [InlineData("true")]
+        [InlineData("[\"Ns.T.M\"]")]
+        [InlineData("{ \"type\": \"Ns.T\" }")]
+        public void Custom_LoadNotAString_Problem(string value)
+        {
+            Assert.False(Declaration(Nested("{ \"earlyLoad\": " + value + " }"), out EarlyLoadDeclaration declaration, out string problem, out EarlyLoadDeclarationLocation location));
+            Assert.Null(declaration);
+            Assert.Equal(EarlyLoadDeclarationLocation.Custom, location);
+            Assert.Equal("\"earlyLoad\" is not a string", problem);
+        }
+
+        [Theory]
+        [InlineData("1")]
+        [InlineData("false")]
+        [InlineData("[]")]
+        [InlineData("{}")]
+        public void Custom_UnloadNotAString_Problem(string value)
+        {
+            Assert.False(Declaration(Nested("{ \"earlyLoad\": \"Ns.T.On\", \"earlyUnload\": " + value + " }"),
+                out EarlyLoadDeclaration declaration, out string problem, out EarlyLoadDeclarationLocation location));
+            Assert.Null(declaration);
+            Assert.Equal(EarlyLoadDeclarationLocation.Custom, location);
+            Assert.Equal("\"earlyUnload\" is not a string", problem);
+        }
+
+        [Theory]
+        [InlineData("")]
+        [InlineData("NoDot")]
+        [InlineData("Ns.Type.")]
+        [InlineData("Ns..Type.M")]
+        [InlineData("Ns.Type.M()")]
+        public void Custom_BadLoadShape_SameProblemAsRoot(string spec)
+        {
+            string block = "{ \"earlyLoad\": \"" + spec + "\" }";
+            Assert.False(Declaration(Nested(block), out EarlyLoadDeclaration declaration, out string problem, out EarlyLoadDeclarationLocation location));
+            Assert.Null(declaration);
+            Assert.Equal(EarlyLoadDeclarationLocation.Custom, location);
+            Assert.StartsWith("\"earlyLoad\": ", problem);
+
+            Assert.False(Declaration("{ \"betterMods\": " + block + " }", out _, out string rootProblem));
+            Assert.Equal(rootProblem, problem);
+        }
+
+        [Theory]
+        [InlineData("")]
+        [InlineData("NoDot")]
+        [InlineData(".M")]
+        [InlineData("Ns.Outer+.M")]
+        public void Custom_BadUnloadShape_SameProblemAsRoot(string spec)
+        {
+            string block = "{ \"earlyLoad\": \"Ns.T.On\", \"earlyUnload\": \"" + spec + "\" }";
+            Assert.False(Declaration(Nested(block), out EarlyLoadDeclaration declaration, out string problem, out EarlyLoadDeclarationLocation location));
+            Assert.Null(declaration);
+            Assert.Equal(EarlyLoadDeclarationLocation.Custom, location);
+            Assert.StartsWith("\"earlyUnload\": ", problem);
+
+            Assert.False(Declaration("{ \"betterMods\": " + block + " }", out _, out string rootProblem));
+            Assert.Equal(rootProblem, problem);
+        }
+
+        [Fact]
+        public void Custom_ToleratesBomCommentsAndTrailingCommas()
+        {
+            string json = "﻿{ // the mod\n \"modid\": \"x\", /* other mods */ \"custom\": { // ours\n \"betterMods\": { \"earlyLoad\": \"Ns.Boot.Load\", /* x */ \"earlyUnload\": \"Ns.Boot.Unload\", }, }, }";
+            Assert.True(Declaration(json, out EarlyLoadDeclaration declaration, out string problem, out EarlyLoadDeclarationLocation location));
+            Assert.Null(problem);
+            Assert.Equal(EarlyLoadDeclarationLocation.Custom, location);
+            Assert.Equal("Ns.Boot.Load", declaration.EarlyLoad.ToString());
+            Assert.Equal("Ns.Boot.Unload", declaration.EarlyUnload.ToString());
+        }
+
+        [Theory]
+        [InlineData(null)]
+        [InlineData("")]
+        [InlineData("   ")]
+        [InlineData("{")]
+        [InlineData("not json")]
+        [InlineData("[1,2]")]
+        [InlineData("\"custom\"")]
+        [InlineData("{ \"custom\": { \"betterMods\": { \"earlyLoad\": \"Ns.T.M\" } }")]
+        [InlineData("{ \"custom\": { \"betterMods\": { \"earlyLoad\": \"Ns.T.M\" } } } trailing")]
+        [InlineData("{ \"custom\": { \"betterMods\": [ } }")]
+        public void Unreadable_FalseNone(string json)
+        {
+            Assert.False(Declaration(json, out EarlyLoadDeclaration declaration, out string problem, out EarlyLoadDeclarationLocation location));
+            Assert.Null(declaration);
+            Assert.Null(problem);
+            Assert.Equal(EarlyLoadDeclarationLocation.None, location);
+        }
+
+        [Theory]
+        [InlineData(EarlyLoadDeclarationLocation.None)]
+        [InlineData(EarlyLoadDeclarationLocation.Custom)]
+        public void DeclarationNote_NothingToSay(EarlyLoadDeclarationLocation location)
+        {
+            Assert.Null(EarlyLoadRules.DeclarationNote(location));
+        }
+
+        [Fact]
+        public void DeclarationNote_Root()
+        {
+            string note = EarlyLoadRules.DeclarationNote(EarlyLoadDeclarationLocation.Root);
+            Assert.StartsWith("declares its betterMods block at the top level of modinfo.json; ", note);
+            Assert.Contains("\"custom\"", note);
+            Assert.DoesNotContain("\n", note);
+        }
+
+        [Fact]
+        public void DeclarationNote_CustomAndRoot()
+        {
+            string note = EarlyLoadRules.DeclarationNote(EarlyLoadDeclarationLocation.CustomAndRoot);
+            Assert.StartsWith("has both custom.betterMods and a top-level betterMods block; using custom.betterMods ", note);
+            Assert.DoesNotContain("\n", note);
+        }
+
+        [Fact]
+        public void DeclarationNote_EveryLocationCovered()
+        {
+            foreach (EarlyLoadDeclarationLocation location in Enum.GetValues(typeof(EarlyLoadDeclarationLocation)))
+            {
+                bool expectNote = location == EarlyLoadDeclarationLocation.Root || location == EarlyLoadDeclarationLocation.CustomAndRoot;
+                Assert.Equal(expectNote, EarlyLoadRules.DeclarationNote(location) != null);
+            }
+
+            Assert.NotEqual(EarlyLoadRules.DeclarationNote(EarlyLoadDeclarationLocation.Root),
+                EarlyLoadRules.DeclarationNote(EarlyLoadDeclarationLocation.CustomAndRoot));
+        }
+
         // ---------------------------------------------------------------- IsCode / IncludesClient / IsDisabled
 
         [Theory]

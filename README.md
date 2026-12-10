@@ -160,10 +160,11 @@ before the main menu appears. You need no reference to BetterMods.
 
 1. Put a public static, parameterless method in your mod's dll that installs your patches, and make
    it safe to call twice (Harmony runs a patch twice if you apply it twice).
-2. Name it in your `modinfo.json`, as `Namespace.Type.Method`:
+2. Name it in your `modinfo.json`, as `Namespace.Type.Method`, under `custom` (the mod DB rejects
+   unknown top-level keys; this form needs BetterMods 1.2.9 or later, 1.3.7 on Vintage Story 1.23):
 
    ```json
-   "betterMods": { "earlyLoad": "MyMod.EarlyEntry.Load" }
+   "custom": { "betterMods": { "earlyLoad": "MyMod.EarlyEntry.Load" } }
    ```
 
    An optional `"earlyUnload"` names a method that undoes it, so a player can switch your mod off
