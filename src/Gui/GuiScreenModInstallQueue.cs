@@ -308,7 +308,8 @@ namespace BetterMods.Gui
                 bool dimmed = queued && !entry.Selected;
 
                 QueueEntry captured = entry;
-                composer.AddInteractiveElement(
+                // Inside the list's clip: through ClippedList's clip-aware gate, like every row in a clip.
+                ClippedList.AddInteractive(composer,
                     new GuiElementQueueCard(composer.Api, ElementBounds.Fixed(0.0, y, width, GuiElementQueueCard.UnscaledHeight),
                         entry.ModId, entry.LogoUrl, ModInstallQueueRules.DisplayName(entry), ModInstallQueueRules.CardSubline(entry, gameVersion),
                         status, isError, queued, entry.Selected, dimmed,

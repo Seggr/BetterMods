@@ -64,6 +64,7 @@
     <Compile Include="..\..\src\Config\ConfigSliderScale.cs" Link="Config\ConfigSliderScale.cs" />
     <Compile Include="..\..\src\Config\ConfigSettingEdit.cs" Link="Config\ConfigSettingEdit.cs" />
     <Compile Include="..\..\src\Config\ConfigListText.cs" Link="Config\ConfigListText.cs" />
+    <Compile Include="..\..\src\Config\ConfigPaging.cs" Link="Config\ConfigPaging.cs" />
     <!-- Early load: the pure rules, plus the hook files they build on (PickNewest / IsDisabled in
          HookModLocator, which needs the rest of the hook's framework-only sources to compile).
          Nothing here calls the hook's IO paths. -->

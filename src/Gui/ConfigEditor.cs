@@ -40,10 +40,15 @@ namespace BetterMods.Gui
     /// Save.
     /// <para>
     /// Layout is vanilla's world-customize screen (<c>GuiScreenWorldCustomize.InitGui</c>): an inset,
-    /// a clip, a <see cref="GuiElementContainer"/> holding one row per setting (label left, control
-    /// right) and a vertical scrollbar beside the inset. The container is added to the composer
-    /// BEFORE its rows, so every row inherits the clip (<c>GuiElementContainer.Add</c> copies the
-    /// container's <c>InsideClipBounds</c>) and a row scrolled out of view cannot be clicked.
+    /// a clip, a list holding one row per setting (label left, control right) and a vertical scrollbar
+    /// beside the inset. The list is a <see cref="ClippedList"/>, which only takes clip-aware controls
+    /// from <see cref="ClippedControls"/> - a stock text input would paint its value over the dialog
+    /// and switch the clip off for every row after it (NOTES, "Clipped lists").
+    /// </para>
+    /// <para>
+    /// A file too big for one list texture (thousands of settings) is paged
+    /// (<see cref="ConfigPaging"/>): by top-level heading, with a section selector above the list, a
+    /// hard per-page setting cap, and a "Showing N of M" line. Every setting stays on some page.
     /// </para>
     /// <para>
     /// Every value lives in a <see cref="ConfigSettingEdit"/>, written by the controls' change
@@ -59,6 +64,7 @@ namespace BetterMods.Gui
         public const string ScrollbarKey = "bettermods-config-scrollbar";
         private const string ContainerKey = "bettermods-config-list";
         private const string FileDropDownKey = "bettermods-config-file";
+        private const string PageDropDownKey = "bettermods-config-page";
         private const string CancelButtonKey = "bettermods-config-cancel";
         private const string SaveButtonKey = "bettermods-config-save";
         private const string TooltipKey = "bettermods-config-tooltip";
@@ -105,6 +111,15 @@ namespace BetterMods.Gui
             public List<ConfigSettingEdit> Edits = new List<ConfigSettingEdit>();
             public string Status;
             public StatusKind StatusKind;
+
+            /// <summary>The pages of the last composition (one page for a file that fits); null before.</summary>
+            public List<ConfigPage> Pages;
+
+            /// <summary>The page on show. Kept across recomposes and saves; clamped to <see cref="Pages"/>.</summary>
+            public int PageIndex;
+
+            /// <summary>The "this file is paged" line goes to the log once per file per editor.</summary>
+            public bool PagingLogged;
         }
 
         private readonly ConfigFileGroup group;
@@ -112,9 +127,12 @@ namespace BetterMods.Gui
         private readonly Dictionary<int, FileState> files = new Dictionary<int, FileState>();
         private int fileIndex;
 
-        private GuiElementContainer container;
+        private ClippedList list;
         private ElementBounds clipBounds;
         private ElementBounds listBounds;
+
+        /// <summary>Set when the page changes: the next <see cref="AfterCompose"/> starts at the top.</summary>
+        private bool scrollToTop;
 
         /// <summary>
         /// The hover zones of the composer being built. A new list per Compose: the previous composer's
@@ -157,7 +175,7 @@ namespace BetterMods.Gui
         {
             if (composer == null) return;
 
-            container = null;
+            list = null;
             clipBounds = null;
             listBounds = null;
             tooltipZones = new List<GuiElementConfigTooltip.Zone>();
@@ -205,24 +223,47 @@ namespace BetterMods.Gui
                     y += 20.0 + 4.0;
                 }
 
+                // Which page, when the file is too big for one list texture.
+                ConfigPage page = PageFor(state, scale);
+                if (state?.Pages != null && state.Pages.Count > 1 && page != null)
+                {
+                    string[] values = new string[state.Pages.Count];
+                    string[] names = new string[state.Pages.Count];
+                    for (int i = 0; i < state.Pages.Count; i++)
+                    {
+                        values[i] = i.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                        names[i] = ModUpdateRules.AsciiLine(state.Pages[i]?.Title, 70);
+                    }
+
+                    composer.AddStaticText("Section:", CairoFont.WhiteSmallText(), ElementBounds.Fixed(0.0, y + 5.0, 64.0, 24.0));
+                    composer.AddDropDown(values, names, state.PageIndex, OnPageSelected,
+                        ElementBounds.Fixed(68.0, y, Math.Max(120.0, Math.Min(width - 68.0, 420.0)), 28.0), PageDropDownKey);
+                    y += 28.0 + 4.0;
+
+                    CairoFont font = DimFont(CairoFont.WhiteDetailText());
+                    composer.AddStaticText(Elide(ShowingLine(state, page), font, width, scale), font, ElementBounds.Fixed(0.0, y, width, 20.0));
+                    y += 20.0 + 4.0;
+                }
+
                 double bottom = LineGap + StatusHeight + LineGap + ButtonHeight + 4.0;
                 double insetHeight = Math.Max(80.0, top + height - y - bottom);
 
                 ElementBounds insetBounds = ElementBounds.Fixed(0.0, y, Math.Max(120.0, width - ScrollbarGutter), insetHeight);
                 clipBounds = insetBounds.ForkContainingChild(3.0, 3.0, 3.0, 3.0);
                 listBounds = clipBounds.ForkContainingChild(0.0, 0.0, 0.0, -3.0).WithFixedPadding(10.0);
-                container = new GuiElementContainer(api, listBounds) { Tabbable = true };
 
-                // Container first, rows after: see the class remarks on the clip.
-                composer.AddInset(insetBounds)
-                    .BeginClip(clipBounds)
-                    .AddInteractiveElement(container, ContainerKey)
-                    .EndClip()
-                    .AddVerticalScrollbar(OnScroll, ElementStdBounds.VerticalScrollbar(insetBounds), ScrollbarKey);
+                // The list (its clip and container) first, rows after: see ClippedList.
+                composer.AddInset(insetBounds);
+                list = ClippedList.AddTo(composer, clipBounds, listBounds, ContainerKey, "config editor");
+                composer.AddVerticalScrollbar(OnScroll, ElementStdBounds.VerticalScrollbar(insetBounds), ScrollbarKey);
 
                 // The padding sits on both sides of the list but only the left one is inside the clip.
                 double innerWidth = Math.Max(100.0, insetBounds.fixedWidth - 6.0 - 20.0);
-                FillRows(api, state, readOnly, innerWidth, scale);
+                if (list != null)
+                {
+                    FillRows(state, page, readOnly, innerWidth, scale);
+                    list.Finish(innerWidth);
+                }
 
                 // After the list and outside its clip: drawn over every row, its own clip test inside.
                 if (tooltipZones.Count > 0)
@@ -247,7 +288,7 @@ namespace BetterMods.Gui
             {
                 Log("could not lay out the editor: " + e.Message);
                 canSave = false;
-                container = null;
+                list = null;
 
                 try
                 {
@@ -288,6 +329,13 @@ namespace BetterMods.Gui
             {
                 if (composer == null || clipBounds == null || listBounds == null) return;
 
+                // A new page starts at its top, not at the previous page's offset.
+                if (scrollToTop)
+                {
+                    scrollToTop = false;
+                    scroll = 0f;
+                }
+
                 listBounds.CalcWorldBounds();
                 clipBounds.CalcWorldBounds();
                 composer.GetScrollbar(ScrollbarKey)?.SetHeights((float)clipBounds.fixedHeight, (float)listBounds.fixedHeight);
@@ -299,24 +347,28 @@ namespace BetterMods.Gui
             }
         }
 
-        /// <summary>The rows of the list: headings, one row per setting, the range and error lines under them.</summary>
-        private void FillRows(ICoreClientAPI api, FileState state, bool readOnly, double innerWidth, double scale)
+        /// <summary>
+        /// The rows of <paramref name="page"/>: its carried headings (marked "continued"), then its
+        /// headings and one row per setting, the range and error lines under them.
+        /// </summary>
+        private void FillRows(FileState state, ConfigPage page, bool readOnly, double innerWidth, double scale)
         {
             double y = 0.0;
 
             if (state == null || state.Document == null || state.Model == null)
             {
                 string reason = state?.OpenError ?? "the file is missing";
-                AddText(api, "Could not open this file: " + ModUpdateRules.AsciiLine(reason, 200), CairoFont.WhiteSmallText().WithColor(GuiStyle.ErrorTextColor), 0.0, y, innerWidth, 60.0, multiline: true, scale);
+                AddText("Could not open this file: " + ModUpdateRules.AsciiLine(reason, 200), CairoFont.WhiteSmallText().WithColor(GuiStyle.ErrorTextColor), 0.0, y, innerWidth, 60.0, multiline: true, scale);
                 return;
             }
 
-            if (state.Edits.Count == 0)
+            if (state.Edits.Count == 0 || page == null)
             {
-                AddText(api, "This file has no settings to show.", DimFont(CairoFont.WhiteSmallText()), 0.0, y, innerWidth, RowHeight, multiline: false, scale);
+                AddText("This file has no settings to show.", DimFont(CairoFont.WhiteSmallText()), 0.0, y, innerWidth, RowHeight, multiline: false, scale);
                 return;
             }
 
+            // Measured over the whole file, not the page, so the columns do not jump between pages.
             bool anyReset = false;
             if (!readOnly)
             {
@@ -328,31 +380,55 @@ namespace BetterMods.Gui
             double controlX = Math.Max(60.0, innerWidth - resetWidth - (anyReset ? 8.0 : 0.0) - controlWidth);
             double labelWidth = Math.Max(40.0, controlX - 10.0);
 
-            int editIndex = 0;
-            foreach (ConfigDisplayItem item in state.Model.Items)
+            IReadOnlyList<ConfigDisplayItem> items = state.Model.Items;
+            foreach (int carried in page.Carried)
             {
+                if (carried >= 0 && carried < items.Count && items[carried] is ConfigDisplayHeading heading)
+                {
+                    y = AddHeading(heading, continued: true, y, innerWidth, scale);
+                }
+            }
+
+            int editIndex = page.FirstSetting;
+            int end = Math.Min(page.End, items.Count);
+            for (int i = Math.Max(0, page.Start); i < end; i++)
+            {
+                ConfigDisplayItem item = items[i];
                 if (item is ConfigDisplayHeading heading)
                 {
-                    bool top = heading.Level <= 0;
-                    if (y > 0.0) y += top ? 10.0 : 4.0;
-
-                    CairoFont font = top
-                        ? CairoFont.WhiteSmallishText().WithWeight(FontWeight.Bold)
-                        : DimFont(CairoFont.WhiteSmallText().WithWeight(FontWeight.Bold), 0.8);
-                    double h = top ? 28.0 : 24.0;
-                    AddText(api, ModUpdateRules.AsciiLine(heading.Title, 120), font, 0.0, y, innerWidth, h, multiline: false, scale);
-                    y += h + 2.0;
+                    y = AddHeading(heading, continued: false, y, innerWidth, scale);
                     continue;
                 }
 
                 if (!(item is ConfigDisplaySetting) || editIndex >= state.Edits.Count) continue;
 
                 ConfigSettingEdit row = state.Edits[editIndex++];
-                y = AddSettingRow(api, row, readOnly, y, labelWidth, controlX, controlWidth, innerWidth, resetWidth, scale);
+                y = AddSettingRow(row, readOnly, y, labelWidth, controlX, controlWidth, innerWidth, resetWidth, scale);
             }
         }
 
-        private double AddSettingRow(ICoreClientAPI api, ConfigSettingEdit edit, bool readOnly, double y, double labelWidth,
+        /// <summary>A heading line; returns the y under it. <see cref="HeadingHeightBound"/> must stay its upper bound.</summary>
+        private double AddHeading(ConfigDisplayHeading heading, bool continued, double y, double innerWidth, double scale)
+        {
+            bool top = heading.Level <= 0;
+            if (y > 0.0) y += top ? 10.0 : 4.0;
+
+            CairoFont font = top
+                ? CairoFont.WhiteSmallishText().WithWeight(FontWeight.Bold)
+                : DimFont(CairoFont.WhiteSmallText().WithWeight(FontWeight.Bold), 0.8);
+            double h = top ? 28.0 : 24.0;
+            string title = ModUpdateRules.AsciiLine(heading.Title, 120);
+            if (continued) title += " (continued)";
+            AddText(title, font, 0.0, y, innerWidth, h, multiline: false, scale);
+            return y + h + 2.0;
+        }
+
+        /// <summary>
+        /// One setting's row; returns the y under it. <see cref="SettingHeightBound"/> must stay its
+        /// upper bound - the pages are cut from that bound, and a page taller than it could outgrow the
+        /// list texture.
+        /// </summary>
+        private double AddSettingRow(ConfigSettingEdit edit, bool readOnly, double y, double labelWidth,
             double controlX, double controlWidth, double innerWidth, double resetWidth, double scale)
         {
             ConfigDisplaySetting setting = edit.Setting;
@@ -364,8 +440,7 @@ namespace BetterMods.Gui
             double inkWidth = 0.0;
             for (int i = 0; i < lines.Count; i++)
             {
-                container.Add(new GuiElementStaticText(api, lines[i], EnumTextOrientation.Left,
-                    ElementBounds.Fixed(0.0, y + 4.0 + i * LabelLineHeight, labelWidth, 22.0), labelFont));
+                list.AddText(lines[i], labelFont, EnumTextOrientation.Left, ElementBounds.Fixed(0.0, y + 4.0 + i * LabelLineHeight, labelWidth, 22.0));
                 inkWidth = Math.Max(inkWidth, MeasureUnscaled(lines[i], labelFont, scale));
             }
 
@@ -384,12 +459,7 @@ namespace BetterMods.Gui
                 tooltipZones.Add(new GuiElementConfigTooltip.Zone { Bounds = zone, Text = hover });
             }
 
-            GuiElementControl control = CreateControl(api, edit, ElementBounds.Fixed(controlX, y, controlWidth, RowHeight));
-            if (control != null)
-            {
-                control.Enabled = !readOnly;
-                container.Add(control);
-            }
+            AddControl(edit, readOnly, ElementBounds.Fixed(controlX, y, controlWidth, RowHeight));
 
             if (!readOnly && edit.CanReset)
             {
@@ -398,86 +468,93 @@ namespace BetterMods.Gui
                 CairoFont hoverFont = CairoFont.SmallButtonText();
                 hoverFont.Color = (double[])GuiStyle.ActiveButtonTextColor.Clone();
 
-                GuiElementTextButton reset = new GuiElementTextButton(api, "Reset", font, hoverFont, () => OnReset(target),
+                GuiElementClippedTextButton reset = ClippedControls.TextButton(list.Api, "Reset", font, hoverFont, () => OnReset(target),
                     ElementBounds.Fixed(innerWidth - resetWidth, y + 1.0, resetWidth, RowHeight - 2.0));
                 reset.SetOrientation(font.Orientation);
-                container.Add(reset);
+                list.Add(reset);
             }
 
             y += Math.Max(RowHeight, 4.0 + (lineCount - 1) * LabelLineHeight + 22.0) + 2.0;
 
             if (edit.Control == ConfigControl.List)
             {
-                AddText(api, ListHint, DimFont(CairoFont.WhiteDetailText()), 0.0, y, labelWidth, NoteHeight, multiline: false, scale);
+                AddText(ListHint, DimFont(CairoFont.WhiteDetailText()), 0.0, y, labelWidth, NoteHeight, multiline: false, scale);
                 y += NoteHeight;
             }
 
             string range = RangeLine(setting);
             if (range != null)
             {
-                AddText(api, range, DimFont(CairoFont.WhiteDetailText()), 0.0, y, labelWidth, NoteHeight, multiline: false, scale);
+                AddText(range, DimFont(CairoFont.WhiteDetailText()), 0.0, y, labelWidth, NoteHeight, multiline: false, scale);
                 y += NoteHeight;
             }
 
             if (!string.IsNullOrEmpty(edit.Error))
             {
                 CairoFont font = CairoFont.WhiteDetailText().WithColor(GuiStyle.ErrorTextColor);
-                AddText(api, ModUpdateRules.AsciiLine(setting.Title, 60) + ": " + ModUpdateRules.AsciiLine(edit.Error, 200), font, 0.0, y, innerWidth, 18.0, multiline: false, scale);
+                AddText(ModUpdateRules.AsciiLine(setting.Title, 60) + ": " + ModUpdateRules.AsciiLine(edit.Error, 200), font, 0.0, y, innerWidth, 18.0, multiline: false, scale);
                 y += 18.0;
             }
 
             return y + RowGap;
         }
 
-        /// <summary>The vanilla control for a setting, already showing the edit's value; null for none.</summary>
-        private GuiElementControl CreateControl(ICoreClientAPI api, ConfigSettingEdit edit, ElementBounds bounds)
+        /// <summary>
+        /// Adds the control for a setting, already showing the edit's value, to the list. Every control
+        /// comes from <see cref="ClippedControls"/>: a stock input would break the list's clip. Enabled
+        /// is set before the add, because the container hands out tab indices by focusability.
+        /// </summary>
+        private void AddControl(ConfigSettingEdit edit, bool readOnly, ElementBounds bounds)
         {
+            ICoreClientAPI api = list.Api;
             switch (edit.Control)
             {
                 case ConfigControl.Switch:
                 {
-                    GuiElementSwitch toggle = new GuiElementSwitch(api, on =>
+                    GuiElementClippedSwitch toggle = ClippedControls.Switch(api, on =>
                     {
                         edit.Value = new JValue(on);
                         edit.Error = null;
                     }, ElementBounds.Fixed(bounds.fixedX, bounds.fixedY, RowHeight, RowHeight), RowHeight);
                     toggle.SetValue(edit.Value != null && edit.Value.Type == JTokenType.Boolean && (bool)edit.Value);
-                    return toggle;
+                    toggle.Enabled = !readOnly;
+                    list.Add(toggle);
+                    return;
                 }
 
                 case ConfigControl.Slider:
                 {
                     ConfigSliderScale scale = edit.Slider;
-                    GuiElementSlider slider = new GuiElementSlider(api, position =>
+                    GuiElementClippedSlider slider = ClippedControls.Slider(api, position =>
                     {
                         edit.SetSliderPosition(position);
                         return true;
-                    }, bounds)
-                    {
-                        TooltipExceedClipBounds = true,
-                        ShowTextWhenResting = true,
-                        OnSliderTooltip = position => scale.Format(position),
-                        OnSliderRestingText = position => scale.Format(position)
-                    };
+                    }, bounds);
+                    slider.TooltipExceedClipBounds = true;
+                    slider.ShowTextWhenResting = true;
+                    slider.OnSliderTooltip = position => scale.Format(position);
+                    slider.OnSliderRestingText = position => scale.Format(position);
                     slider.SetValues(edit.SliderPosition, 0, scale.Positions, 1);
-                    return slider;
+                    slider.Enabled = !readOnly;
+                    list.Add(slider);
+                    return;
                 }
 
                 case ConfigControl.Number:
                 {
-                    GuiElementNumberInput number = new GuiElementNumberInput(api, bounds, text =>
+                    GuiElementClippedNumberInput number = ClippedControls.NumberInput(api, bounds, text =>
                     {
                         edit.Text = text;
-                    }, CairoFont.WhiteSmallText())
-                    {
-                        IntMode = edit.IsIntegerNumber
-                    };
+                    }, CairoFont.WhiteSmallText());
+                    number.IntMode = edit.IsIntegerNumber;
 
                     double? step = edit.Setting.Step;
                     if (step.HasValue && step.Value > 0 && step.Value < float.MaxValue) number.Interval = (float)step.Value;
 
                     number.SetValue(edit.Text ?? "");
-                    return number;
+                    number.Enabled = !readOnly;
+                    list.Add(number);
+                    return;
                 }
 
                 case ConfigControl.Dropdown:
@@ -506,7 +583,7 @@ namespace BetterMods.Gui
                     }
 
                     int optionCount = options.Count;
-                    return new GuiElementDropDown(api, values, names, Math.Max(0, selected), (code, on) =>
+                    GuiElementClippedDropDown dropDown = ClippedControls.DropDown(api, values, names, Math.Max(0, selected), (code, on) =>
                     {
                         if (!on || !int.TryParse(code, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out int index)) return;
 
@@ -517,6 +594,9 @@ namespace BetterMods.Gui
                             edit.Error = null;
                         }
                     }, bounds, CairoFont.WhiteSmallText(), false);
+                    dropDown.Enabled = !readOnly;
+                    list.Add(dropDown);
+                    return;
                 }
 
                 case ConfigControl.Text:
@@ -524,12 +604,14 @@ namespace BetterMods.Gui
                 case ConfigControl.Json:
                 default:
                 {
-                    GuiElementTextInput input = new GuiElementTextInput(api, bounds, text =>
+                    GuiElementClippedTextInput input = ClippedControls.TextInput(api, bounds, text =>
                     {
                         edit.Text = text;
                     }, CairoFont.WhiteSmallText());
                     input.SetValue(edit.Text ?? "");
-                    return input;
+                    input.Enabled = !readOnly;
+                    list.Add(input);
+                    return;
                 }
             }
         }
@@ -549,6 +631,25 @@ namespace BetterMods.Gui
             catch (Exception e)
             {
                 Log("could not switch files: " + e.Message);
+            }
+        }
+
+        private void OnPageSelected(string code, bool selected)
+        {
+            try
+            {
+                if (!selected || !int.TryParse(code, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out int index)) return;
+
+                FileState state = Current;
+                if (state?.Pages == null || index == state.PageIndex || index < 0 || index >= state.Pages.Count) return;
+
+                state.PageIndex = index;
+                scrollToTop = true;
+                host.Recompose?.Invoke();
+            }
+            catch (Exception e)
+            {
+                Log("could not switch pages: " + e.Message);
             }
         }
 
@@ -580,8 +681,8 @@ namespace BetterMods.Gui
                 listBounds.fixedY = 0.0 - value;
                 listBounds.CalcWorldBounds();
 
-                if (container == null) return;
-                foreach (GuiElement element in container.Elements)
+                if (list == null) return;
+                foreach (GuiElement element in list.Elements)
                 {
                     // GuiElementListMenu.Close is internal; losing focus is its public way to close.
                     if (element is GuiElementDropDown dropDown && dropDown.listMenu != null && dropDown.listMenu.IsOpened) dropDown.listMenu.OnFocusLost();
@@ -669,6 +770,7 @@ namespace BetterMods.Gui
                 if (invalid > 0)
                 {
                     SetStatus(state, (invalid == 1 ? "1 value needs fixing" : invalid + " values need fixing") + "; nothing was saved.", StatusKind.Error);
+                    ShowFirstError(state);
                     host.Recompose?.Invoke();
                     return true;
                 }
@@ -733,6 +835,7 @@ namespace BetterMods.Gui
             if (failed > 0)
             {
                 SetStatus(state, (failed == 1 ? "1 value needs fixing" : failed + " values need fixing") + "; nothing was saved.", StatusKind.Error);
+                ShowFirstError(state);
                 return;
             }
 
@@ -821,6 +924,97 @@ namespace BetterMods.Gui
             if (state == null) return;
             state.Status = text;
             state.StatusKind = kind;
+        }
+
+        // ---------------------------------------------------------------- pages
+
+        /// <summary>
+        /// Cuts the file into pages for the current GUI scale (<see cref="ConfigPaging"/>, budget
+        /// <see cref="ClippedList.MaxContentHeight(double)"/>), stores them on the state and returns the
+        /// page on show; null when there is nothing to page (no model, no settings). The first time a
+        /// file needs more than one page it is logged.
+        /// </summary>
+        private ConfigPage PageFor(FileState state, double scale)
+        {
+            if (state?.Model == null || state.Edits.Count == 0)
+            {
+                if (state != null) state.Pages = null;
+                return null;
+            }
+
+            IReadOnlyList<ConfigDisplayItem> items = state.Model.Items;
+            double[] heights = new double[items.Count];
+            int editIndex = 0;
+            for (int i = 0; i < items.Count; i++)
+            {
+                if (items[i] is ConfigDisplayHeading heading) heights[i] = HeadingHeightBound(heading);
+                else if (items[i] is ConfigDisplaySetting) heights[i] = SettingHeightBound(editIndex < state.Edits.Count ? state.Edits[editIndex++] : null);
+            }
+
+            state.Pages = ConfigPaging.Build(items, i => heights[i], ClippedList.MaxContentHeight(scale), ConfigPaging.MaxSettingsPerPage);
+            if (state.Pages.Count == 0) return null;
+
+            state.PageIndex = Math.Clamp(state.PageIndex, 0, state.Pages.Count - 1);
+
+            if (state.Pages.Count > 1 && !state.PagingLogged)
+            {
+                state.PagingLogged = true;
+                BetterModsModSystem.Logger?.Notification(("[BetterMods] Config editor: " + (state.Entry?.FileName ?? "a config file") + " has "
+                    + state.Edits.Count + " settings, more than one list can hold; showing them on " + state.Pages.Count
+                    + " pages (at most " + ConfigPaging.MaxSettingsPerPage + " settings each).").Replace("{", "{{").Replace("}", "}}"));
+            }
+
+            return state.Pages[state.PageIndex];
+        }
+
+        /// <summary>After a refused save: the page holding the first setting with an error, so the player sees why.</summary>
+        private void ShowFirstError(FileState state)
+        {
+            if (state?.Pages == null || state.Pages.Count < 2) return;
+
+            for (int i = 0; i < state.Edits.Count; i++)
+            {
+                if (string.IsNullOrEmpty(state.Edits[i].Error)) continue;
+
+                int page = ConfigPaging.PageOfSetting(state.Pages, i);
+                if (page >= 0 && page != state.PageIndex)
+                {
+                    state.PageIndex = page;
+                    scrollToTop = true;
+                }
+
+                return;
+            }
+        }
+
+        /// <summary>"Showing settings 101-200 of 3120 (page 2 of 32)."</summary>
+        private static string ShowingLine(FileState state, ConfigPage page)
+        {
+            int total = state.Edits.Count;
+            int first = Math.Min(total, page.FirstSetting + 1);
+            int last = Math.Min(total, page.FirstSetting + page.SettingCount);
+            return "Showing settings " + first + "-" + last + " of " + total
+                   + " (page " + (state.PageIndex + 1) + " of " + state.Pages.Count + "). Pick another section above.";
+        }
+
+        /// <summary>The most a heading can take in the list, gap above included (see <see cref="AddHeading"/>).</summary>
+        private static double HeadingHeightBound(ConfigDisplayHeading heading)
+        {
+            return heading.Level <= 0 ? 10.0 + 28.0 + 2.0 : 4.0 + 24.0 + 2.0;
+        }
+
+        /// <summary>
+        /// The most a setting's row can take in the list (see <see cref="AddSettingRow"/>): a name on
+        /// <see cref="MaxLabelLines"/> lines, the list hint and range line when it has them, and room for
+        /// an error line whether or not it has one - an error appears after a refused save, and the
+        /// page must not grow past the texture limit when it does.
+        /// </summary>
+        private static double SettingHeightBound(ConfigSettingEdit edit)
+        {
+            double height = Math.Max(RowHeight, 4.0 + (MaxLabelLines - 1) * LabelLineHeight + 22.0) + 2.0;
+            if (edit != null && edit.Control == ConfigControl.List) height += NoteHeight;
+            if (edit?.Setting != null && RangeLine(edit.Setting) != null) height += NoteHeight;
+            return height + 18.0 + RowGap;
         }
 
         // ---------------------------------------------------------------- text
@@ -921,15 +1115,16 @@ namespace BetterMods.Gui
             }
         }
 
-        /// <summary>True while any dropdown of the editor (the file picker or a setting's) has its list open.</summary>
+        /// <summary>True while any dropdown of the editor (the file or section picker, or a setting's) has its list open.</summary>
         private bool AnyDropDownOpen(GuiComposer composer)
         {
             if (group.Files.Count > 1 && composer?.GetElement(FileDropDownKey) is GuiElementDropDown files && files.listMenu != null && files.listMenu.IsOpened) return true;
+            if (composer?.GetElement(PageDropDownKey) is GuiElementDropDown pages && pages.listMenu != null && pages.listMenu.IsOpened) return true;
 
-            GuiElementContainer list = container;
-            if (list == null) return false;
+            ClippedList rows = list;
+            if (rows == null) return false;
 
-            foreach (GuiElement element in list.Elements)
+            foreach (GuiElement element in rows.Elements)
             {
                 if (element is GuiElementDropDown dropDown && dropDown.listMenu != null && dropDown.listMenu.IsOpened) return true;
             }
@@ -937,10 +1132,10 @@ namespace BetterMods.Gui
             return false;
         }
 
-        private void AddText(ICoreClientAPI api, string text, CairoFont font, double x, double y, double width, double height, bool multiline, double scale)
+        private void AddText(string text, CairoFont font, double x, double y, double width, double height, bool multiline, double scale)
         {
             string shown = multiline ? text ?? "" : Elide(text, font, width, scale);
-            container.Add(new GuiElementStaticText(api, shown, EnumTextOrientation.Left, ElementBounds.Fixed(x, y, width, height), font));
+            list.AddText(shown, font, EnumTextOrientation.Left, ElementBounds.Fixed(x, y, width, height));
         }
 
         /// <summary>One line cut to fit <paramref name="width"/> (unscaled), ASCII only.</summary>

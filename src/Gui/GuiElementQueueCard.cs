@@ -27,7 +27,7 @@ namespace BetterMods.Gui
     /// strength. Never throws out; every path is wrapped and degrades.
     /// </para>
     /// </summary>
-    public sealed class GuiElementQueueCard : GuiElementControl
+    public sealed class GuiElementQueueCard : GuiElementControl, IClipAwareElement
     {
         /// <summary>Total card height, unscaled: title, subline and state line beside a 58 logo well.</summary>
         public const double UnscaledHeight = 68.0;
@@ -185,6 +185,9 @@ namespace BetterMods.Gui
 
         public override void RenderInteractiveElements(float deltaTime)
         {
+            // Scrolled out of view: nothing to draw (ClippedList's rule for every element in a clip).
+            if (!ClipGuard.Overlaps(this)) return;
+
             try
             {
                 if (cardTexture != null && cardTexture.TextureId != 0)
