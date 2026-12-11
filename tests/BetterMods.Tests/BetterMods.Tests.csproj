@@ -30,6 +30,11 @@
     <Compile Include="..\..\src\Profiles\WorldRestoreRules.cs" Link="Profiles\WorldRestoreRules.cs" />
     <Compile Include="..\..\src\SelfDisableRule.cs" Link="SelfDisableRule.cs" />
     <Compile Include="..\..\src\OperationLogRules.cs" Link="OperationLogRules.cs" />
+    <Compile Include="..\..\src\HotkeyRules.cs" Link="HotkeyRules.cs" />
+    <!-- Compat: the pure workaround registry, its log lines and the rate limiter (not ModCompat.cs, the game edge). -->
+    <Compile Include="..\..\src\Compat\CompatLogLimiter.cs" Link="Compat\CompatLogLimiter.cs" />
+    <Compile Include="..\..\src\Compat\CompatWorkaround.cs" Link="Compat\CompatWorkaround.cs" />
+    <Compile Include="..\..\src\Compat\CompatWorkarounds.cs" Link="Compat\CompatWorkarounds.cs" />
     <Compile Include="..\..\src\Updates\ModUpdateRules.cs" Link="Updates\ModUpdateRules.cs" />
     <Compile Include="..\..\src\Updates\ModReleaseRules.cs" Link="Updates\ModReleaseRules.cs" />
     <Compile Include="..\..\src\Updates\ModInstallQueueRules.cs" Link="Updates\ModInstallQueueRules.cs" />

@@ -112,7 +112,7 @@ namespace BetterMods.Gui
 
                     if (hasCheckbox) DrawCheckbox(ctx, width, height);
 
-                    generateTexture(surface, ref cardTexture);
+                    FreshTexture.Upload(api, surface, ref cardTexture);
                 }
             }
             catch (Exception e)

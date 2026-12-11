@@ -351,8 +351,8 @@ namespace BetterMods.Gui
                         ctx.Stroke();
                     }
 
-                    toast.Texture ??= new LoadedTexture(api);
-                    api.Gui.LoadOrUpdateCairoTexture(surface, true, ref toast.Texture);
+                    // Through FreshTexture: vanilla upload, or a new GL texture while Komet is loaded.
+                    FreshTexture.Upload(api, surface, ref toast.Texture);
                 }
             }
             catch (Exception e)

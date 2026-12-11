@@ -586,7 +586,7 @@ namespace BetterMods.Gui
                     if (firstVisible > 0) DrawOverflowCue(ctx, width, contentTop / 2.0, up: true);
                     if (firstVisible + visibleCount < Names.Length) DrawOverflowCue(ctx, width, height - contentTop / 2.0, up: false);
 
-                    generateTexture(surface, ref dropDownTexture);
+                    FreshTexture.Upload(api, surface, ref dropDownTexture);
                 }
                 finally
                 {
@@ -643,7 +643,7 @@ namespace BetterMods.Gui
                     else if (index < entries.Length && entries[index]?.Download == true) DrawDownloadGlyph(ctx, GuiStyle.DarkBrownColor, framePad + padX, 0.0, markerWidth, lineHeight);
 
                     LoadedTexture bar = hoverBars[row];
-                    generateTexture(surface, ref bar);
+                    FreshTexture.Upload(api, surface, ref bar);
                     hoverBars[row] = bar;
                 }
                 finally

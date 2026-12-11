@@ -147,7 +147,7 @@ namespace BetterMods.Gui
                         }
                     }
 
-                    generateTexture(surface, ref listTexture);
+                    FreshTexture.Upload(api, surface, ref listTexture);
                 }
                 finally
                 {
@@ -176,7 +176,7 @@ namespace BetterMods.Gui
                     GuiElement.RoundRectangle(ctx, 0.0, 0.0, width - 1, height, scaled(3.0));
                     ctx.SetSourceRGBA(1.0, 1.0, 1.0, 0.08);
                     ctx.Fill();
-                    generateTexture(surface, ref hoverTexture);
+                    FreshTexture.Upload(api, surface, ref hoverTexture);
                 }
                 finally
                 {

@@ -81,7 +81,7 @@ namespace BetterMods.Gui
             {
                 RoundRectangle(ctx, 0.0, 0.0, side, side, 2.0);
                 fillWithPattern(api, ctx, waterTextureName);
-                generateTexture(surface, ref onTexture);
+                FreshTexture.Upload(api, surface, ref onTexture);
             }
 
             using (ImageSurface surface = new ImageSurface(Format.Argb32, side, side))
@@ -90,7 +90,7 @@ namespace BetterMods.Gui
                 double barHeight = Math.Max(2.0, Math.Round(side * 0.3));
                 RoundRectangle(ctx, 0.0, (side - barHeight) / 2.0, side, barHeight, 1.0);
                 fillWithPattern(api, ctx, waterTextureName);
-                generateTexture(surface, ref mixedTexture);
+                FreshTexture.Upload(api, surface, ref mixedTexture);
             }
         }
 

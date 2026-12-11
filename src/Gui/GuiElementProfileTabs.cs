@@ -194,7 +194,7 @@ namespace BetterMods.Gui
                         DrawTextLineAt(ctx, tabNames[i], x + padding, ((float)height - fontHeight) / 2f);
                     }
 
-                    generateTexture(surface, ref stripTexture);
+                    FreshTexture.Upload(api, surface, ref stripTexture);
                 }
                 finally
                 {
@@ -251,7 +251,7 @@ namespace BetterMods.Gui
                     selectedFont.SetupContext(ctx);
                     DrawTextLineAt(ctx, tabNames[index], padding, ((float)height - fontHeight) / 2f);
 
-                    generateTexture(surface, ref texture);
+                    FreshTexture.Upload(api, surface, ref texture);
                 }
                 finally
                 {

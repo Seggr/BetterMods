@@ -157,9 +157,9 @@ namespace BetterMods.Gui
                     ctx.LineWidth = 1.0;
                     ctx.Stroke();
 
-                    // GuiElement.generateTexture is protected, so this is its one-line body. Same
-                    // call, same linear magnification default.
-                    api.Gui.LoadOrUpdateCairoTexture(surface, true, ref texture);
+                    // Through FreshTexture: vanilla upload, or a new GL texture while Komet is loaded. Same
+                    // linear magnification default as GuiElement.generateTexture.
+                    FreshTexture.Upload(api, surface, ref texture);
                 }
                 finally
                 {

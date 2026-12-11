@@ -402,7 +402,7 @@ namespace BetterMods.Gui
                     DrawInputWell(ctx, inputX - panelX, inputY - panelY, inputWidth, inputHeight);
                     DrawStatus(ctx);
 
-                    generateTexture(surface, ref bodyTexture);
+                    FreshTexture.Upload(api, surface, ref bodyTexture);
                 }
                 finally
                 {
@@ -492,7 +492,7 @@ namespace BetterMods.Gui
                     font.SetupContext(ctx);
                     DrawCentredLine(ctx, font, label, (buttonWidth - textWidth) / 2.0, 0.0, buttonHeight);
 
-                    generateTexture(surface, ref texture);
+                    FreshTexture.Upload(api, surface, ref texture);
                 }
                 finally
                 {
@@ -897,7 +897,7 @@ namespace BetterMods.Gui
                 {
                     ctx.SetSourceRGBA(1.0, 1.0, 1.0, 0.2);
                     ctx.Paint();
-                    generateTexture(surface, ref highlightTexture);
+                    FreshTexture.Upload(api, surface, ref highlightTexture);
                 }
                 finally
                 {

@@ -100,8 +100,13 @@ namespace BetterMods
         /// Registers the in-game profile manager and its hotkey.
         /// <para>
         /// The hotkey is registered with NO default key: it is listed under Settings &gt; Controls as
-        /// "Mod Profiles" and does nothing until the player binds it there. <see cref="UnboundKey"/>
-        /// explains why -1 and not <c>GlKeys.Unknown</c>.
+        /// "Mod Profiles" and does nothing until the player binds it there. The "no key" code is -1
+        /// (vanilla renders it "?") or, with Komet loaded, 511 (Komet's own "not bound") - see
+        /// <see cref="HotkeyRules"/>; the 511 is compat workaround
+        /// <see cref="Compat.CompatWorkarounds.KometUnboundHotkey"/> (found in Komet 3.2.0). Never <c>GlKeys.Unknown</c> (0): an unmapped physical key
+        /// converts to 0, so it would open the dialog on some stray key. A binding the player saves
+        /// under Settings &gt; Controls overrides the default (<c>HotkeyManager.RegisterHotKey</c>
+        /// reads <c>ClientSettings.KeyMapping</c>).
         /// </para>
         /// <para>
         /// <see cref="GuiDialog.OnBlockTexturesLoaded"/> would wire the handler by itself from
@@ -109,25 +114,20 @@ namespace BetterMods
         /// <c>Toggle()</c>) and keeps the whole binding visible in one place.
         /// </para>
         /// </summary>
-        /// <summary>
-        /// The "no key" default for the profile dialog's hotkey. A negative key code is what the
-        /// engine itself treats as unbound (<c>KeyCombination.ToString()</c> renders it as "?",
-        /// 1.23 KeyCombination.cs:58), and it can never match a key event: every event's code comes
-        /// from <c>KeyConverter.NewKeysToGlKeys[...]</c> (ClientPlatformWindows.cs:3777), which is
-        /// never negative. <c>GlKeys.Unknown</c> (0) is NOT safe - it is what an unmapped physical key
-        /// converts to, so it would open the dialog on some stray key. A binding the player saves
-        /// under Settings &gt; Controls overrides this (<c>HotkeyManager.RegisterHotKey</c> reads
-        /// <c>ClientSettings.KeyMapping</c>, HotkeyManager.cs:222-225).
-        /// </summary>
-        private const GlKeys UnboundKey = (GlKeys)(-1);
-
         private void RegisterProfileDialog(ICoreClientAPI api)
         {
             try
             {
                 GuiDialogModProfiles dialog = new GuiDialogModProfiles(api);
 
-                api.Input.RegisterHotKey(GuiDialogModProfiles.HotkeyCode, "Mod Profiles", UnboundKey, HotkeyType.GUIOrOtherControls);
+                // Compat workaround for Komet 3.2.0 (CompatWorkarounds.KometUnboundHotkey): 511 instead of
+                // vanilla's -1, only while Komet is loaded. Remove once Komet treats a negative code as unbound.
+                bool kometPresent = Compat.ModCompat.IsActive(Compat.CompatWorkarounds.KometUnboundHotkey);
+                MigrateSavedUnboundKey(kometPresent);
+
+                api.Input.RegisterHotKey(GuiDialogModProfiles.HotkeyCode, "Mod Profiles",
+                    (GlKeys)HotkeyRules.UnboundKeyCode(kometPresent), HotkeyType.GUIOrOtherControls);
+                if (kometPresent) Compat.ModCompat.Used(Compat.CompatWorkarounds.KometUnboundHotkey);
                 api.Input.SetHotKeyHandler(GuiDialogModProfiles.HotkeyCode, _ =>
                 {
                     dialog.Toggle();
@@ -140,6 +140,43 @@ namespace BetterMods
             {
                 Logger?.Error("[BetterMods] Could not register the in-game profile dialog.");
                 Logger?.Error(e);
+            }
+        }
+
+        /// <summary>
+        /// Rewrites the "Mod Profiles" hotkey's SAVED mapping when it holds the other environment's
+        /// "no key" code (an older BetterMods saved -1 and Komet is now installed, or Komet's unbind
+        /// saved 511 and Komet is gone), so the Controls screen in use shows it as unbound. Touches
+        /// only this mod's own entry and only a sentinel value - a real binding is never changed.
+        /// Must run before <c>RegisterHotKey</c>, which copies the saved mapping onto the hotkey.
+        /// </summary>
+        private void MigrateSavedUnboundKey(bool kometPresent)
+        {
+            try
+            {
+                var saved = Vintagestory.Client.NoObf.ClientSettings.KeyMapping;
+                if (saved == null
+                    || !saved.TryGetValue(GuiDialogModProfiles.HotkeyCode, out KeyCombination mapping)
+                    || mapping == null)
+                {
+                    return;
+                }
+
+                int? migrated = HotkeyRules.MigratedKeyCode(mapping.KeyCode, kometPresent);
+                if (migrated == null) return;
+
+                // A fresh object rather than an in-place edit: the saved instance may already be
+                // some registered HotKey's CurrentMapping (RegisterHotKey assigns it by reference).
+                KeyCombination rewritten = mapping.Clone();
+                rewritten.KeyCode = migrated.Value;
+                Vintagestory.Client.NoObf.ClientSettings.Inst.SetKeyMapping(GuiDialogModProfiles.HotkeyCode, rewritten);
+
+                Logger?.Notification("[BetterMods] Mod Profiles hotkey: saved unbound key code {0} rewritten to {1} ({2}).",
+                    mapping.KeyCode, migrated.Value, kometPresent ? "Komet" : "vanilla");
+            }
+            catch (Exception e)
+            {
+                Logger?.Warning("[BetterMods] Could not migrate the saved Mod Profiles hotkey; leaving it as is: {0}", e.Message);
             }
         }
 
@@ -163,6 +200,8 @@ namespace BetterMods
         public override void Dispose()
         {
             ClientApi = null;
+            // "Is mod X loaded?" is per world (Komet removes its hooks with the world it was loaded in).
+            Compat.ModCompat.Forget();
             PatchBootstrap.ScheduleRearm();
 
             // A check started from the in-game dialog is abandoned with the world; the mods screen
