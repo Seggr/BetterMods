@@ -199,7 +199,9 @@ namespace BetterMods.Gui
                 RefreshTabs(state, handler);
                 if (state.Tabs.Count == 0) return;
 
-                double guiScale = ClientSettings.GUIScale;
+                // GetTextExtents measures at RuntimeEnv.GUIScale, which on 1.23 is ClientSettings.GUIScale
+                // times the display's DPI scale, so that is the divisor back to unscaled widths.
+                double guiScale = RuntimeEnv.GUIScale;
                 if (!(guiScale > 0.01)) guiScale = 1.0;
 
                 CairoFont font = CairoFont.ButtonText();
