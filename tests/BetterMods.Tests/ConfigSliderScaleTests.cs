@@ -360,5 +360,74 @@ namespace BetterMods.Tests
                 CultureInfo.CurrentCulture = saved;
             }
         }
-    }
+    
+        // ---------------------------------------------------------------- negative zero
+
+        private static bool IsPositiveZero(double value) => System.BitConverter.DoubleToInt64Bits(value) == 0;
+
+        [Fact]
+        public void TryCreate_IntegerFromZero_MinIsPositiveZero()
+        {
+            // Math.Ceiling(0 - 1e-9) is -0.0.
+            ConfigSliderScale scale = Ok(0, 10, null, integerField: true);
+
+            Assert.True(IsPositiveZero(scale.Min));
+            Assert.True(IsPositiveZero(scale.ValueAt(0)));
+            Assert.Equal("0", scale.Format(0));
+            Assert.Equal("must be between 0 and 10", ConfigValueRules.RangeText(scale.Min, scale.Max));
+        }
+
+        [Fact]
+        public void TryCreate_DeclaredNegativeZeroMin_NonInteger_MinIsPositiveZero()
+        {
+            ConfigSliderScale scale = Ok(-0.0, 5, null, integerField: false);
+
+            Assert.True(IsPositiveZero(scale.Min));
+            Assert.Equal("0", scale.Format(0));
+            Assert.Equal("must be between 0 and 5", ConfigValueRules.RangeText(scale.Min, scale.Max));
+        }
+
+        [Fact]
+        public void TryCreate_DeclaredNegativeZeroMax_MaxIsPositiveZero()
+        {
+            ConfigSliderScale scale = Ok(-5, -0.0, 1, integerField: false);
+
+            Assert.True(IsPositiveZero(scale.Max));
+            Assert.Equal("0", scale.Format(scale.Positions));
+            Assert.Equal("must be between -5 and 0", ConfigValueRules.RangeText(scale.Min, scale.Max));
+        }
+
+        [Fact]
+        public void ValueAt_NonIntegerLandingOnZero_IsPositiveZero()
+        {
+            ConfigSliderScale scale = Ok(-1, 1, 0.1, integerField: false);
+
+            Assert.True(IsPositiveZero(scale.ValueAt(10)));
+            Assert.Equal("0", scale.Format(10));
+        }
+
+        [Fact]
+        public void ValueAt_TinyNegativeRoundedToZero_IsPositiveZero()
+        {
+            // -0.9 + 3 * 0.3 = -1.1102230246251565E-16, which Math.Round(.., 10) turns into -0.0.
+            ConfigSliderScale scale = Ok(-0.9, 0.9, 0.3, integerField: false);
+
+            Assert.True(IsPositiveZero(scale.ValueAt(3)));
+            Assert.Equal("0", scale.Format(3));
+        }
+
+        [Fact]
+        public void ValueAt_IntegerFieldRoundingNegativeFractionToZero_IsPositiveZero()
+        {
+            // Every position of an integer scale from a negative bound through zero.
+            ConfigSliderScale scale = Ok(-3, 3, 1, integerField: true);
+
+            for (int i = 0; i <= scale.Positions; i++)
+            {
+                Assert.NotEqual("-0", scale.Format(i));
+            }
+
+            Assert.True(IsPositiveZero(scale.ValueAt(3)));
+        }
+}
 }

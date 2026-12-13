@@ -72,6 +72,7 @@ straight from the mod DB - and browse, install and update mods from the mod DB -
     - [Purge unused versions](#purge-unused-versions)
     - [Core-mod protection](#core-mod-protection)
   - [Editing mod configs](#editing-mod-configs)
+    - [Mod tabs in the Settings window](#mod-tabs-in-the-settings-window)
     - [For mod authors: describing your config](#for-mod-authors-describing-your-config)
   - [Worlds remember their profile and mods](#worlds-remember-their-profile-and-mods)
     - [Missing mods when you start a world](#missing-mods-when-you-start-a-world)
@@ -920,11 +921,34 @@ too); **Cancel** closes without saving.
 - **Safe write.** The new file is written next to the old one and swapped in, so the file is never
   half-written; a failed save leaves it as it was. No backup copy is kept.
 - **When it takes effect:** "Saved. Changes take effect the next time a world loads." - unless the
-  mod says it re-reads the file while running, then just "Saved."
+  mod says it re-reads the file while running, then "Saved. This mod applies the changes while it
+  runs." BetterMods never reloads a mod itself.
 - A file that is not valid JSON, or not a JSON object, cannot be edited: the editor says why and
   offers no Save.
 - **In game on a multiplayer server,** settings the mod marks as server-side are shown but not
   editable ("Server setting: edit it on the server") - the server reads its own copy.
+
+### Mod tabs in the Settings window
+
+The game's own **Settings** window (main menu, and **Settings** in the in-game menu) gets one tab per
+installed mod that has settings, after Graphics, Mouse, Controls, Accessibility, Sounds and Interface
+(and Developer). Each tab is the same editor as the card's **Settings**, showing that mod's files.
+
+- **Which mods get a tab:** a mod whose config file BetterMods can find - one its
+  `bettermods-config.json` names, the `"file"` of its ConfigLib `configlib-patches.json`, a file named
+  after its mod id (the same rule as above), or the files in a `ModConfig` folder named after its mod
+  id (`ModConfig\mymod\*.json`, one level down). A mod with nothing found gets no tab.
+- **Guessed tabs are marked.** When every file of a tab was matched by its name only, the tab reads
+  `Mod name (?)`; inside, a yellow line names the guessed files - they might belong to another mod.
+- **ConfigLib mods** get ConfigLib's labels, help, ranges, allowed values and defaults for their JSON
+  file (labels that are lang keys show the setting's key in the main menu, where a mod's translations
+  are not loaded). ConfigLib's YAML mode (`ModConfig\<domain>.yaml`) is **not** shown or edited:
+  such a mod gets a tab only if it also has a JSON file.
+- **Many mods:** tabs that do not fit on the row are paged - **<** and **>** at either end of the
+  mod tabs step through them. In game the Back button stays at the end of the row.
+- **Save** writes the file; **Revert** forgets your unsaved edits and reads the file again. Switching
+  to another tab keeps unsaved edits until the window is closed. The "takes effect" message and the
+  server-side rule are the same as above.
 
 ### For mod authors: describing your config
 

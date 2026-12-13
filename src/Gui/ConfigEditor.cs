@@ -31,11 +31,18 @@ namespace BetterMods.Gui
         /// business, so they are shown read-only. Always false in the main menu.
         /// </summary>
         public bool RemoteServer;
+
+        /// <summary>
+        /// The label of the bottom-left button that runs <see cref="Close"/>; null is "Cancel". The
+        /// Settings window's mod tabs have nothing to leave, so theirs reads "Revert" (drop unsaved edits).
+        /// </summary>
+        public string CancelLabel;
     }
 
     /// <summary>
-    /// The config editor itself, shared by the main-menu <see cref="GuiScreenConfigEditor"/> and the
-    /// in-game <see cref="GuiDialogConfigEditor"/>: it holds the edit state of one mod's config files
+    /// The config editor itself, shared by the main-menu <see cref="GuiScreenConfigEditor"/>, the
+    /// in-game <see cref="GuiDialogConfigEditor"/> and the Settings window's mod tabs
+    /// (<see cref="ModSettingsTabs"/>, menu and in game): it holds the edit state of one mod's config files
     /// (one <see cref="ConfigFileGroup"/>), adds its elements to a composer the host opened, and runs
     /// Save.
     /// <para>
@@ -94,37 +101,9 @@ namespace BetterMods.Gui
         /// <summary>Widest the hover text over a setting's name wraps at, unscaled.</summary>
         private const int HoverWidth = 340;
 
-        private enum StatusKind
-        {
-            Neutral,
-            Success,
-            Warning,
-            Error
-        }
-
-        private sealed class FileState
-        {
-            public ConfigFileEntry Entry;
-            public ConfigDocument Document;
-            public ConfigDisplayModel Model;
-            public string OpenError;
-            public List<ConfigSettingEdit> Edits = new List<ConfigSettingEdit>();
-            public string Status;
-            public StatusKind StatusKind;
-
-            /// <summary>The pages of the last composition (one page for a file that fits); null before.</summary>
-            public List<ConfigPage> Pages;
-
-            /// <summary>The page on show. Kept across recomposes and saves; clamped to <see cref="Pages"/>.</summary>
-            public int PageIndex;
-
-            /// <summary>The "this file is paged" line goes to the log once per file per editor.</summary>
-            public bool PagingLogged;
-        }
-
         private readonly ConfigFileGroup group;
         private readonly ConfigEditorHost host;
-        private readonly Dictionary<int, FileState> files = new Dictionary<int, FileState>();
+        private readonly Dictionary<int, ConfigFileSession> files = new Dictionary<int, ConfigFileSession>();
         private int fileIndex;
 
         private ClippedList list;
@@ -186,7 +165,7 @@ namespace BetterMods.Gui
             try
             {
                 ICoreClientAPI api = composer.Api;
-                FileState state = Current;
+                ConfigFileSession state = Current;
                 bool readOnly = IsReadOnly(state);
                 canSave = state?.Document != null && !readOnly;
 
@@ -307,7 +286,7 @@ namespace BetterMods.Gui
                 ElementBounds buttonBounds = ElementBounds.FixedSize(60.0, ButtonHeight).WithFixedPadding(10.0, 2.0);
                 buttonBounds.fixedY = y;
 
-                composer.AddSmallButton("Cancel", OnCancel, buttonBounds.FlatCopy().WithAlignment(EnumDialogArea.LeftFixed), EnumButtonStyle.Normal, CancelButtonKey);
+                composer.AddSmallButton(string.IsNullOrEmpty(host.CancelLabel) ? "Cancel" : host.CancelLabel, OnCancel,buttonBounds.FlatCopy().WithAlignment(EnumDialogArea.LeftFixed), EnumButtonStyle.Normal, CancelButtonKey);
                 if (canSave)
                 {
                     composer.AddSmallButton("Save", OnSave, buttonBounds.FlatCopy().WithAlignment(EnumDialogArea.RightFixed), EnumButtonStyle.Normal, SaveButtonKey);
@@ -351,7 +330,7 @@ namespace BetterMods.Gui
         /// The rows of <paramref name="page"/>: its carried headings (marked "continued"), then its
         /// headings and one row per setting, the range and error lines under them.
         /// </summary>
-        private void FillRows(FileState state, ConfigPage page, bool readOnly, double innerWidth, double scale)
+        private void FillRows(ConfigFileSession state, ConfigPage page, bool readOnly, double innerWidth, double scale)
         {
             double y = 0.0;
 
@@ -640,7 +619,7 @@ namespace BetterMods.Gui
             {
                 if (!selected || !int.TryParse(code, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out int index)) return;
 
-                FileState state = Current;
+                ConfigFileSession state = Current;
                 if (state?.Pages == null || index == state.PageIndex || index < 0 || index >= state.Pages.Count) return;
 
                 state.PageIndex = index;
@@ -709,95 +688,40 @@ namespace BetterMods.Gui
         }
 
         /// <summary>
-        /// Save: every changed value is checked against a fresh read of the file - the file as it is
-        /// on disk now, so a change the mod made since the editor opened survives - and if any is
-        /// invalid nothing is written and the reasons show under each setting. A file whose comments
-        /// cannot all be kept asks first. Then the values are written in, the file saved atomically,
-        /// and the editor re-reads it so it shows exactly what is on disk.
+        /// Save (<see cref="ConfigFileSession.PlanSave"/> then <see cref="ConfigFileSession.Commit"/>): every
+        /// changed value is checked against a fresh read of the file, and if any is invalid nothing is
+        /// written and the reasons show under each setting. A file whose comments cannot all be kept asks
+        /// first. Then the values are written in, the file saved atomically, and the editor re-reads it so
+        /// it shows exactly what is on disk.
         /// </summary>
         private bool OnSave()
         {
-            FileState state = null;
+            ConfigFileSession state = null;
             try
             {
                 state = Current;
                 if (state?.Document == null || IsReadOnly(state)) return true;
 
-                foreach (ConfigSettingEdit edit in state.Edits) edit.Error = null;
-
-                List<ConfigSettingEdit> changed = new List<ConfigSettingEdit>();
-                foreach (ConfigSettingEdit edit in state.Edits)
+                ConfigSavePlan plan = state.PlanSave(ConfigCatalog.TryOpen, askAboutComments: host.Confirm != null);
+                if (plan.Step == ConfigSaveStep.NeedsConfirm)
                 {
-                    if (edit.Changed) changed.Add(edit);
-                }
-
-                if (changed.Count == 0)
-                {
-                    SetStatus(state, "No changes to save.", StatusKind.Neutral);
-                    host.Recompose?.Invoke();
-                    return true;
-                }
-
-                if (!ConfigCatalog.TryOpen(state.Entry, out ConfigDocument fresh, out _, out string openError))
-                {
-                    SetStatus(state, "Could not read the file again: " + openError + ". Nothing was saved.", StatusKind.Error);
-                    host.Recompose?.Invoke();
-                    return true;
-                }
-
-                int invalid = 0;
-                List<KeyValuePair<ConfigSettingEdit, JToken>> writes = new List<KeyValuePair<ConfigSettingEdit, JToken>>();
-                foreach (ConfigSettingEdit edit in changed)
-                {
-                    JToken existing = fresh.Get(edit.Setting.Path);
-                    if (existing == null)
-                    {
-                        edit.Error = "no longer in the file";
-                        invalid++;
-                        continue;
-                    }
-
-                    if (!edit.TryGetValue(existing, out JToken value, out string error))
-                    {
-                        edit.Error = error ?? "not a valid value";
-                        invalid++;
-                        continue;
-                    }
-
-                    writes.Add(new KeyValuePair<ConfigSettingEdit, JToken>(edit, value));
-                }
-
-                if (invalid > 0)
-                {
-                    SetStatus(state, (invalid == 1 ? "1 value needs fixing" : invalid + " values need fixing") + "; nothing was saved.", StatusKind.Error);
-                    ShowFirstError(state);
-                    host.Recompose?.Invoke();
-                    return true;
-                }
-
-                if (fresh.CommentsDropped && host.Confirm != null)
-                {
-                    int lost = Math.Max(1, fresh.CommentsInText - fresh.CommentsKept);
-                    string body = "Saving will remove " + lost + (lost == 1 ? " comment" : " comments") + " from this file.\n\n" +
-                                  "The game's JSON reader cannot keep a comment that sits between settings. Every value, and comments inside lists, are kept.";
-
                     object question = new object();
                     pendingQuestion = question;
-                    FileState target = state;
-                    host.Confirm("Remove comments?", body, "Save", confirmed =>
+                    ConfigFileSession target = state;
+                    host.Confirm("Remove comments?", ConfigFileSession.CommentLossQuestion(plan.CommentsLost), "Save", confirmed =>
                     {
                         if (!ReferenceEquals(pendingQuestion, question)) return;
                         pendingQuestion = null;
 
                         try
                         {
-                            if (confirmed) Commit(target, fresh, writes);
-                            else SetStatus(target, "Not saved.", StatusKind.Neutral);
+                            if (!confirmed) target.SetStatus("Not saved.", ConfigStatusKind.Neutral);
+                            else if (!target.Commit(plan, ConfigCatalog.Save, ConfigCatalog.TryOpen, Log)) ShowFirstError(target);
                         }
                         catch (Exception e)
                         {
                             Log("saving failed: " + e.Message);
-                            SetStatus(target, "Could not save: " + e.Message, StatusKind.Error);
+                            target.SetStatus("Could not save: " + e.Message, ConfigStatusKind.Error);
                         }
 
                         host.Recompose?.Invoke();
@@ -805,125 +729,49 @@ namespace BetterMods.Gui
                     return true;
                 }
 
-                pendingQuestion = null;
-                Commit(state, fresh, writes);
+                if (plan.Step == ConfigSaveStep.Invalid) ShowFirstError(state);
+
+                if (plan.Step == ConfigSaveStep.Ready)
+                {
+                    pendingQuestion = null;
+                    if (!state.Commit(plan, ConfigCatalog.Save, ConfigCatalog.TryOpen, Log)) ShowFirstError(state);
+                }
+
                 host.Recompose?.Invoke();
             }
             catch (Exception e)
             {
                 Log("saving failed: " + e.Message);
-                if (state != null) SetStatus(state, "Could not save: " + e.Message, StatusKind.Error);
+                state?.SetStatus("Could not save: " + e.Message, ConfigStatusKind.Error);
                 host.Recompose?.Invoke();
             }
 
             return true;
         }
 
-        /// <summary>Writes the checked values into the fresh document and saves it; the status says how it went.</summary>
-        private void Commit(FileState state, ConfigDocument fresh, List<KeyValuePair<ConfigSettingEdit, JToken>> writes)
-        {
-            int failed = 0;
-            foreach (KeyValuePair<ConfigSettingEdit, JToken> write in writes)
-            {
-                if (fresh.TrySet(write.Key.Setting.Path, write.Value, out string error)) continue;
-
-                write.Key.Error = error ?? "could not be written";
-                failed++;
-            }
-
-            // The fresh document is thrown away: the file on disk is untouched.
-            if (failed > 0)
-            {
-                SetStatus(state, (failed == 1 ? "1 value needs fixing" : failed + " values need fixing") + "; nothing was saved.", StatusKind.Error);
-                ShowFirstError(state);
-                return;
-            }
-
-            if (!ConfigCatalog.Save(state.Entry, fresh, out string saveError))
-            {
-                SetStatus(state, "Could not save: " + (saveError ?? "unknown error"), StatusKind.Error);
-                return;
-            }
-
-            ConfigApplies applies = state.Model?.Applies ?? ConfigApplies.NextWorldLoad;
-            Reopen(state);
-
-            // A "live" file is one the mod itself re-reads while running (declared; BetterMods'
-            // own live reload is a later slice), so only the default case needs the world-load line.
-            string saved = applies == ConfigApplies.NextWorldLoad
-                ? "Saved. Changes take effect the next time a world loads."
-                : "Saved.";
-            SetStatus(state, saved, StatusKind.Success);
-        }
-
         // ---------------------------------------------------------------- state
 
         /// <summary>The file on show, opened on first look. Null when the group has no files.</summary>
-        private FileState Current
+        private ConfigFileSession Current
         {
             get
             {
                 if (group.Files.Count == 0) return null;
 
                 fileIndex = Math.Clamp(fileIndex, 0, group.Files.Count - 1);
-                if (files.TryGetValue(fileIndex, out FileState state)) return state;
+                if (files.TryGetValue(fileIndex, out ConfigFileSession state)) return state;
 
-                state = new FileState { Entry = group.Files[fileIndex] };
-                Reopen(state);
+                state = new ConfigFileSession(group.Files[fileIndex]);
+                state.Reopen(ConfigCatalog.TryOpen, Log);
                 files[fileIndex] = state;
                 return state;
             }
         }
 
-        /// <summary>(Re)reads a file: document, display model and a fresh edit per setting. Never throws.</summary>
-        private static void Reopen(FileState state)
+        /// <summary>Server-side files are read-only in game on a multiplayer server (<see cref="ConfigFileSession.IsReadOnly"/>).</summary>
+        private bool IsReadOnly(ConfigFileSession state)
         {
-            state.Document = null;
-            state.Model = null;
-            state.OpenError = null;
-            state.Edits = new List<ConfigSettingEdit>();
-
-            try
-            {
-                if (!ConfigCatalog.TryOpen(state.Entry, out ConfigDocument document, out ConfigDisplayModel model, out string error))
-                {
-                    state.OpenError = string.IsNullOrEmpty(error) ? "unknown error" : error;
-                    return;
-                }
-
-                state.Document = document;
-                state.Model = model;
-
-                foreach (ConfigDisplayItem item in model.Items)
-                {
-                    if (item is ConfigDisplaySetting setting) state.Edits.Add(new ConfigSettingEdit(setting, document.Get(setting.Path)));
-                }
-            }
-            catch (Exception e)
-            {
-                state.Document = null;
-                state.Model = null;
-                state.Edits = new List<ConfigSettingEdit>();
-                state.OpenError = e.Message;
-                Log("could not open " + (state.Entry?.FileName ?? "a config file") + ": " + e.Message);
-            }
-        }
-
-        /// <summary>
-        /// Server-side files are read-only in game on a multiplayer server: the server reads its own
-        /// copy, so an edit here would change nothing that matters. The side comes from the mod's
-        /// declaration; an undeclared file is <see cref="ConfigSide.Both"/> and stays editable.
-        /// </summary>
-        private bool IsReadOnly(FileState state)
-        {
-            return host.RemoteServer && state?.Model != null && state.Model.Side == ConfigSide.Server;
-        }
-
-        private static void SetStatus(FileState state, string text, StatusKind kind)
-        {
-            if (state == null) return;
-            state.Status = text;
-            state.StatusKind = kind;
+            return state != null && state.IsReadOnly(host.RemoteServer);
         }
 
         // ---------------------------------------------------------------- pages
@@ -934,7 +782,7 @@ namespace BetterMods.Gui
         /// page on show; null when there is nothing to page (no model, no settings). The first time a
         /// file needs more than one page it is logged.
         /// </summary>
-        private ConfigPage PageFor(FileState state, double scale)
+        private ConfigPage PageFor(ConfigFileSession state, double scale)
         {
             if (state?.Model == null || state.Edits.Count == 0)
             {
@@ -968,27 +816,18 @@ namespace BetterMods.Gui
         }
 
         /// <summary>After a refused save: the page holding the first setting with an error, so the player sees why.</summary>
-        private void ShowFirstError(FileState state)
+        private void ShowFirstError(ConfigFileSession state)
         {
-            if (state?.Pages == null || state.Pages.Count < 2) return;
-
-            for (int i = 0; i < state.Edits.Count; i++)
+            int page = state?.FirstErrorPage() ?? -1;
+            if (page >= 0 && page != state.PageIndex)
             {
-                if (string.IsNullOrEmpty(state.Edits[i].Error)) continue;
-
-                int page = ConfigPaging.PageOfSetting(state.Pages, i);
-                if (page >= 0 && page != state.PageIndex)
-                {
-                    state.PageIndex = page;
-                    scrollToTop = true;
-                }
-
-                return;
+                state.PageIndex = page;
+                scrollToTop = true;
             }
         }
 
         /// <summary>"Showing settings 101-200 of 3120 (page 2 of 32)."</summary>
-        private static string ShowingLine(FileState state, ConfigPage page)
+        private static string ShowingLine(ConfigFileSession state, ConfigPage page)
         {
             int total = state.Edits.Count;
             int first = Math.Min(total, page.FirstSetting + 1);
@@ -1160,14 +999,14 @@ namespace BetterMods.Gui
             return font;
         }
 
-        private static CairoFont StatusFont(StatusKind kind)
+        private static CairoFont StatusFont(ConfigStatusKind kind)
         {
             CairoFont font = CairoFont.WhiteDetailText();
             switch (kind)
             {
-                case StatusKind.Success: return font.WithColor(GuiStyle.SuccessTextColor);
-                case StatusKind.Warning: return font.WithColor(GuiStyle.WarningTextColor);
-                case StatusKind.Error: return font.WithColor(GuiStyle.ErrorTextColor);
+                case ConfigStatusKind.Success: return font.WithColor(GuiStyle.SuccessTextColor);
+                case ConfigStatusKind.Warning: return font.WithColor(GuiStyle.WarningTextColor);
+                case ConfigStatusKind.Error: return font.WithColor(GuiStyle.ErrorTextColor);
                 default: return font;
             }
         }

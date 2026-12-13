@@ -67,7 +67,7 @@ namespace BetterMods.Config
                 value = Math.Round(value, 10);
             }
 
-            return Clamp(value, min, max);
+            return NoNegativeZero(Clamp(value, min, max));
         }
 
         /// <summary>
@@ -98,7 +98,7 @@ namespace BetterMods.Config
                 number = Clamp(number, min, max);
             }
 
-            return TryCoerce(existing, new JValue(number), out value, out error);
+            return TryCoerce(existing, new JValue(NoNegativeZero(number)), out value, out error);
         }
 
         /// <summary>
@@ -247,7 +247,10 @@ namespace BetterMods.Config
         }
 
         /// <summary>A number as the invariant culture writes it, shortest round-trip form.</summary>
-        public static string Format(double value) => value.ToString("R", CultureInfo.InvariantCulture);
+        public static string Format(double value) => NoNegativeZero(value).ToString("R", CultureInfo.InvariantCulture);
+
+        /// <summary>-0.0 becomes +0.0 (IEEE: -0 + +0 = +0) so it never shows or saves as "-0"; every other value is unchanged.</summary>
+        private static double NoNegativeZero(double value) => value + 0.0;
 
         private static bool IsNumber(JToken token) => token.Type == JTokenType.Integer || token.Type == JTokenType.Float;
 

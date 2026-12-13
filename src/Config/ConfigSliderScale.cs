@@ -74,6 +74,12 @@ namespace BetterMods.Config
                 hi = Math.Floor(hi + Tolerance);
             }
 
+            // Ceiling(0 - 1e-9) is -0.0, which the invariant "R" format prints as "-0" (slider label,
+            // range error, API min). Adding +0.0 turns a negative zero into +0 and leaves every other
+            // value unchanged; also done for a declared -0 bound.
+            lo = NoNegativeZero(lo);
+            hi = NoNegativeZero(hi);
+
             if (!(hi > lo)) return false;
 
             double s = step.HasValue && IsFinite(step.Value) && step.Value > 0 ? step.Value : DefaultStep(lo, hi, integerField);
@@ -104,9 +110,10 @@ namespace BetterMods.Config
             if (position <= 0) return Min;
             if (position >= Positions) return Max;
 
+            // Rounding a tiny negative (-1 + 10 * 0.1) or -0.4 gives -0.0: normalised, see TryCreate.
             double value = Math.Round(Min + position * Step, 10);
             if (IntegerField) value = Math.Round(value, MidpointRounding.AwayFromZero);
-            return Math.Min(value, Max);
+            return NoNegativeZero(Math.Min(value, Max));
         }
 
         /// <summary>
@@ -135,5 +142,8 @@ namespace BetterMods.Config
         }
 
         private static bool IsFinite(double value) => !double.IsNaN(value) && !double.IsInfinity(value);
+
+        /// <summary>-0.0 becomes +0.0 (IEEE: -0 + +0 = +0); every other value is unchanged.</summary>
+        private static double NoNegativeZero(double value) => value + 0.0;
     }
 }

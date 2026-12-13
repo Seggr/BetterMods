@@ -417,5 +417,117 @@ namespace BetterMods.Tests
             Assert.Equal(-1, ConfigValueRules.IndexOfValue(candidates, null));
             Assert.Equal(-1, ConfigValueRules.IndexOfValue(null, new JValue(1L)));
         }
-    }
+    
+        // ---------------------------------------------------------------- negative zero (probe)
+
+        private static bool IsPositiveZero(double value) => System.BitConverter.DoubleToInt64Bits(value) == 0;
+
+        [Fact]
+        public void Format_NegativeZero_IsPlainZero()
+        {
+            Assert.Equal("0", ConfigValueRules.Format(-0.0));
+        }
+
+        [Fact]
+        public void RangeText_NegativeZeroBound_IsPlainZero()
+        {
+            Assert.Equal("must be between 0 and 10", ConfigValueRules.RangeText(-0.0, 10));
+            Assert.Equal("must be at least 0", ConfigValueRules.RangeText(-0.0, null));
+            Assert.Equal("must be at most 0", ConfigValueRules.RangeText(null, -0.0));
+        }
+
+        [Fact]
+        public void SnapToStep_TinyNegativeSnappedToZero_IsPositiveZero()
+        {
+            // origin -0.9, step 0.3: Round(0.9 / 0.3) = 3 steps, -0.9 + 3 * 0.3 = -1.1102230246251565E-16,
+            // then Math.Round(-1.11e-16, 10) = -0.0.
+            double snapped = ConfigValueRules.SnapToStep(0, -0.9, 0.9, 0.3);
+
+            Assert.Equal(0.0, snapped);
+            Assert.True(IsPositiveZero(snapped), "SnapToStep(0, -0.9, 0.9, 0.3) returned negative zero");
+            Assert.Equal("0", ConfigValueRules.Format(snapped));
+        }
+
+        [Fact]
+        public void SnapToStep_FineStepTinyNegative_IsPositiveZero()
+        {
+            // origin -0.9, step 0.03: 30 steps, same -1.11e-16 residue.
+            double snapped = ConfigValueRules.SnapToStep(0.001, -0.9, 0.9, 0.03);
+
+            Assert.True(IsPositiveZero(snapped), "SnapToStep(0.001, -0.9, 0.9, 0.03) returned negative zero");
+            Assert.Equal("0", ConfigValueRules.Format(snapped));
+        }
+
+        [Theory]
+        [InlineData(-0.4, 1.0)]
+        [InlineData(-0.04, 0.1)]
+        [InlineData(-1e-12, 1.0)]
+        public void SnapToStep_NegativeSnappedToZeroFromOrigin_IsPositiveZero(double value, double step)
+        {
+            double snapped = ConfigValueRules.SnapToStep(value, null, null, step);
+
+            Assert.True(IsPositiveZero(snapped), $"SnapToStep({value}, null, null, {step}) returned negative zero");
+            Assert.Equal("0", ConfigValueRules.Format(snapped));
+        }
+
+        [Fact]
+        public void SnapToStep_NegativeZeroWithoutStep_IsPositiveZero()
+        {
+            double snapped = ConfigValueRules.SnapToStep(-0.0, -5, 5, null);
+
+            Assert.True(IsPositiveZero(snapped), "SnapToStep(-0.0, -5, 5, null) returned negative zero");
+            Assert.Equal("0", ConfigValueRules.Format(snapped));
+        }
+
+        // ---------------------------------------------------------------- negative zero (normalised)
+
+        private static void AssertSnapNonNegativeZero(double value, double? min, double? max, double? step)
+        {
+            double snapped = ConfigValueRules.SnapToStep(value, min, max, step);
+            string input = $"SnapToStep({value.ToString("R", CultureInfo.InvariantCulture)}, {min?.ToString("R", CultureInfo.InvariantCulture) ?? "null"}, {max?.ToString("R", CultureInfo.InvariantCulture) ?? "null"}, {step?.ToString("R", CultureInfo.InvariantCulture) ?? "null"})";
+
+            Assert.True(snapped == 0.0, input + " returned " + snapped.ToString("R", CultureInfo.InvariantCulture));
+            Assert.False(double.IsNegative(snapped), input + " returned negative zero");
+        }
+
+        [Fact]
+        public void SnapToStep_NegativeZeroInputs_ReturnNonNegativeZero()
+        {
+            // Facts, not InlineData, so the -0.0 literals reach the method with their sign bit intact.
+            AssertSnapNonNegativeZero(-0.0, null, null, null);
+            AssertSnapNonNegativeZero(-0.0, null, null, 1.0);
+            AssertSnapNonNegativeZero(-0.04, null, null, 0.1);
+            AssertSnapNonNegativeZero(-1.0, -0.0, 5, null); // clamped up to the -0.0 minimum
+        }
+
+        [Fact]
+        public void TryParseNumberInput_MinusZeroIntoFloatField_StoresPositiveZero()
+        {
+            Assert.True(ConfigValueRules.TryParseNumberInput("-0", new JValue(1.5), null, null, clamp: false, out JToken value, out string error), error);
+
+            Assert.Equal(JTokenType.Float, value.Type);
+            double stored = value.Value<double>();
+            Assert.Equal(0.0, stored);
+            Assert.False(double.IsNegative(stored), "TryParseNumberInput(\"-0\", 1.5) stored negative zero");
+            string json = value.ToString(Newtonsoft.Json.Formatting.None);
+            Assert.DoesNotContain("-", json);
+        }
+
+        [Fact]
+        public void TryParseNumberInput_MinusZeroIntoIntegerField_GivesZero()
+        {
+            Assert.True(ConfigValueRules.TryParseNumberInput("-0", new JValue(3L), null, null, clamp: false, out JToken value, out string error), error);
+
+            Assert.Equal(JTokenType.Integer, value.Type);
+            Assert.Equal(0L, value.Value<long>());
+            Assert.Equal("0", value.ToString(Newtonsoft.Json.Formatting.None));
+        }
+
+        [Fact]
+        public void Format_And_RangeText_NegativeZero_ShowPlainZero()
+        {
+            Assert.Equal("0", ConfigValueRules.Format(-0.0));
+            Assert.Equal("must be between 0 and 5", ConfigValueRules.RangeText(-0.0, 5));
+        }
+}
 }

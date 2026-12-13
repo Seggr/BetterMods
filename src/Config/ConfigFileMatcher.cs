@@ -22,6 +22,30 @@ namespace BetterMods.Config
         /// but edited as undeclared (no <see cref="ConfigDeclaration"/>). Null or empty for none.
         /// </summary>
         public IReadOnlyList<string> ClaimedFiles { get; init; }
+
+        /// <summary>
+        /// What the mod's ConfigLib <c>configlib-patches.json</c> says about its
+        /// <see cref="ClaimedFiles"/> file (titles, ranges, defaults - <c>ConfigLibSchema</c>), or
+        /// null. Only the Settings window's mod tabs use it; the card's editor still edits a claimed file
+        /// as undeclared.
+        /// </summary>
+        public ConfigDeclaration ConfigLibDeclaration { get; init; }
+    }
+
+    /// <summary>How a config file came to belong to a mod.</summary>
+    public enum ConfigFileMatch
+    {
+        /// <summary>The "Other configs" group: no mod.</summary>
+        None,
+
+        /// <summary>The mod's <c>bettermods-config.json</c> names it.</summary>
+        Declared,
+
+        /// <summary>The mod's ConfigLib <c>configlib-patches.json</c> names it in <c>"file"</c>.</summary>
+        ConfigLib,
+
+        /// <summary>Guessed from the file (or folder) name - it may belong to another mod.</summary>
+        Name
     }
 
     /// <summary>One config file in <c>ModConfig</c>, with the declaration that describes it (if any).</summary>
@@ -33,6 +57,16 @@ namespace BetterMods.Config
 
         /// <summary>Null when no mod declared this file.</summary>
         public ConfigDeclaration Declaration { get; init; }
+
+        /// <summary>How the file was matched to its mod (<see cref="ConfigFileMatch.None"/> in "Other configs").</summary>
+        public ConfigFileMatch Match { get; init; }
+
+        /// <summary>
+        /// For a <see cref="ConfigFileMatch.ConfigLib"/> file: the description built from the mod's
+        /// ConfigLib settings, or null. Not <see cref="Declaration"/>, so the card's editor is unchanged;
+        /// the Settings window's mod tabs use it when there is no declaration.
+        /// </summary>
+        public ConfigDeclaration ConfigLibDeclaration { get; init; }
     }
 
     /// <summary>The config files of one mod, or the <see cref="ConfigFileMatcher.OtherGroupTitle"/> group of unmatched files.</summary>
@@ -110,6 +144,7 @@ namespace BetterMods.Config
 
             // Claimed files (ConfigLib's "file") rank below every bettermods-config.json declaration:
             // they are added only after all declarations, so a declaration always keeps its file.
+            HashSet<string> claimed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (ModConfigSource mod in modList)
             {
                 if (mod.ClaimedFiles == null) continue;
@@ -129,6 +164,7 @@ namespace BetterMods.Config
                     }
 
                     declared[file] = (mod, null);
+                    claimed.Add(file);
                 }
             }
 
@@ -149,12 +185,25 @@ namespace BetterMods.Config
 
                 if (declared.TryGetValue(fileName, out var owner))
                 {
-                    Add(filesByMod, owner.Mod.ModId, new ConfigFileEntry { FileName = fileName, FullPath = path, Declaration = owner.Declaration });
+                    bool byConfigLib = owner.Declaration == null && claimed.Contains(fileName);
+                    Add(filesByMod, owner.Mod.ModId, new ConfigFileEntry
+                    {
+                        FileName = fileName,
+                        FullPath = path,
+                        Declaration = owner.Declaration,
+                        Match = byConfigLib ? ConfigFileMatch.ConfigLib : ConfigFileMatch.Declared,
+                        ConfigLibDeclaration = byConfigLib ? owner.Mod.ConfigLibDeclaration : null
+                    });
                     continue;
                 }
 
                 string modId = MatchByName(fileName, modIds);
-                ConfigFileEntry entry = new ConfigFileEntry { FileName = fileName, FullPath = path };
+                ConfigFileEntry entry = new ConfigFileEntry
+                {
+                    FileName = fileName,
+                    FullPath = path,
+                    Match = modId != null ? ConfigFileMatch.Name : ConfigFileMatch.None
+                };
                 if (modId != null) Add(filesByMod, modId, entry);
                 else other.Add(entry);
             }

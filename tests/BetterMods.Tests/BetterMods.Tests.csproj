@@ -65,6 +65,13 @@
     <Compile Include="..\..\src\Config\ConfigSettingEdit.cs" Link="Config\ConfigSettingEdit.cs" />
     <Compile Include="..\..\src\Config\ConfigListText.cs" Link="Config\ConfigListText.cs" />
     <Compile Include="..\..\src\Config\ConfigPaging.cs" Link="Config\ConfigPaging.cs" />
+    <Compile Include="..\..\src\Config\ConfigLibSchema.cs" Link="Config\ConfigLibSchema.cs" />
+    <Compile Include="..\..\src\Config\ModSettingsTabRules.cs" Link="Config\ModSettingsTabRules.cs" />
+    <Compile Include="..\..\src\Config\ConfigFileSession.cs" Link="Config\ConfigFileSession.cs" />
+    <Compile Include="..\..\src\Config\SettingsTabsApiRules.cs" Link="Config\SettingsTabsApiRules.cs" />
+    <Compile Include="..\..\src\Config\SettingsTabsSession.cs" Link="Config\SettingsTabsSession.cs" />
+    <Compile Include="..\..\src\Config\SettingsHeaderGate.cs" Link="Config\SettingsHeaderGate.cs" />
+    <Compile Include="..\..\src\Gui\SettingsTabLayout.cs" Link="Gui\SettingsTabLayout.cs" />
     <!-- Early load: the pure rules, plus the hook files they build on (PickNewest / IsDisabled in
          HookModLocator, which needs the rest of the hook's framework-only sources to compile).
          Nothing here calls the hook's IO paths. -->

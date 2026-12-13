@@ -72,7 +72,7 @@ here. Unknown fields are ignored.
 |---|---|
 | `file` | Required. The file name in `ModConfig`, without folders (`.json` is added when there is no extension). It is yours whatever it is called: no name matching is needed. If two mods declare the same file, the first keeps it. |
 | `side` | `client`, `server` or `both` (default). In game on a multiplayer server, a `server` file is shown read-only ("Server setting: edit it on the server"): the server reads its own copy. |
-| `applies` | `nextWorldLoad` (default) or `live`. After a save the editor says "Changes take effect the next time a world loads." - or just "Saved." for `live`, which means your mod re-reads the file itself while running. BetterMods does not reload anything. |
+| `applies` | `nextWorldLoad` (default) or `live`. After a save the editor says "Changes take effect the next time a world loads." - or "This mod applies the changes while it runs." for `live`, which means your mod re-reads the file itself while running. BetterMods does not reload anything. |
 | `settings` | A list of headings and settings, shown in this order, before any undeclared values. |
 
 **A heading:** `{ "heading": "Loot" }`. A heading with no visible setting under it is not shown.
@@ -121,7 +121,8 @@ separator, whatever the player's language.
 - A mod with no declaration still gets its files, all values inferred, with the note "This mod does
   not describe these settings; every value is shown as found in the file."
 - If your mod uses ConfigLib, the `"file"` in your `assets/<domain>/config/configlib-patches.json`
-  also claims that file for your mod (edited as undeclared).
+  also claims that file for your mod. The card's **Settings** editor shows it as undeclared; your
+  mod's tab in the Settings window (below) describes it from your ConfigLib `settings` instead.
 - Otherwise a file is matched by name: the file name without `.json` equal to your mod id (ignoring
   case, then also ignoring `-`, `_`, `.` and spaces), then your mod id followed by `-` or `_` and
   more text (`mymod-client.json`), then your mod id followed by digits or by `config`, `settings` or
@@ -129,6 +130,28 @@ separator, whatever the player's language.
   matched. Unmatched files go to **Other configs**.
 - Only files that exist are shown: until your mod has written its config (usually at the first world
   load), there is nothing to edit.
+
+## Your mod's tab in the Settings window
+
+Every installed mod with a config file BetterMods can find gets its own tab in the game's Settings
+window (main menu and in game), after the vanilla tabs, holding the same editor. Which files a tab
+shows, in this order of trust:
+
+1. files your `bettermods-config.json` declares (your declaration describes them);
+2. the `"file"` of your ConfigLib `configlib-patches.json`, described from its `settings` when you
+   ship no declaration for it: `ingui` is the title, `comment` the hover help, `range` `min`/`max`/`step`
+   the limits (a slider with both), `values` a dropdown, `default` the Reset value, `hide` hides it.
+   `name ?? code` is the path, split on `/` (a whole number indexes a list). A setting with a
+   `mapping`, or a path with ConfigLib's wildcard/range/condition parts (`-`, `1-3`, `..`, `@@`, `=`),
+   is not described and shows under **Other** as found. An `ingui`/`comment` that is a lang key is
+   translated when the game has the key loaded (in game), else the setting's key is the title;
+3. guesses: a file matched by name (above), or any `.json` directly inside a `ModConfig` folder named
+   after your mod id (`ModConfig/mymod/*.json`; not deeper). A tab holding only guesses is labelled
+   `Name (?)` and says which files were guessed.
+
+ConfigLib's YAML mode (`ModConfig/<domain>.yaml`, no `"file"`) is not read or edited: such a mod has
+no tab unless it also has a JSON file. A mod with nothing found has no tab. Saving, `side` and
+`applies` work exactly as in the card's editor; the tab's **Revert** drops unsaved edits.
 
 ## Checking your declaration
 

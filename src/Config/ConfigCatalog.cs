@@ -27,16 +27,23 @@ namespace BetterMods.Config
     {
         public const string ModConfigFolderName = "ModConfig";
 
-        private ConfigCatalog(string modConfigDirectory, IReadOnlyList<ConfigFileGroup> groups)
+        private ConfigCatalog(string modConfigDirectory, IReadOnlyList<ConfigFileGroup> groups, IReadOnlyList<ModConfigSource> sources)
         {
             ModConfigDirectory = modConfigDirectory;
             Groups = groups;
+            Mods = sources ?? new List<ModConfigSource>();
         }
 
         /// <summary>Null when the game has not set its data path.</summary>
         public string ModConfigDirectory { get; }
 
         public IReadOnlyList<ConfigFileGroup> Groups { get; }
+
+        /// <summary>
+        /// The installed mods the catalog was built from, one per mod id (id, name, what each
+        /// declares). The Settings window's mod tabs match ModConfig sub-folders against these ids.
+        /// </summary>
+        public IReadOnlyList<ModConfigSource> Mods { get; }
 
         /// <summary><c>&lt;data&gt;\ModConfig</c>, following <c>--dataPath</c>; null when the data path is unset.</summary>
         public static string FindModConfigDirectory()
@@ -66,12 +73,12 @@ namespace BetterMods.Config
                 List<ConfigFileGroup> groups = ConfigFileMatcher.Group(files, sources, warnings);
                 LogAll(warnings);
                 LogDebug(ConfigFileMatcher.DescribeUnmatched(groups));
-                return new ConfigCatalog(directory, groups);
+                return new ConfigCatalog(directory, groups, sources);
             }
             catch (Exception e)
             {
                 Log("Could not list mod configs: " + e.Message);
-                return new ConfigCatalog(directory, new List<ConfigFileGroup>());
+                return new ConfigCatalog(directory, new List<ConfigFileGroup>(), null);
             }
         }
 
@@ -114,13 +121,14 @@ namespace BetterMods.Config
             foreach (string modId in order)
             {
                 ModContainer mod = chosen[modId];
-                ConfigDeclarationFile declaration = ReadDeclaration(mod, modId, warnings, out string configLibFile);
+                ConfigDeclarationFile declaration = ReadDeclaration(mod, modId, warnings, out string configLibFile, out ConfigDeclaration configLibDeclaration);
                 result.Add(new ModConfigSource
                 {
                     ModId = modId,
                     Name = mod.Info?.Name,
                     Declaration = declaration,
-                    ClaimedFiles = configLibFile == null ? null : new[] { configLibFile }
+                    ClaimedFiles = configLibFile == null ? null : new[] { configLibFile },
+                    ConfigLibDeclaration = configLibDeclaration
                 });
             }
 
@@ -135,7 +143,20 @@ namespace BetterMods.Config
         /// </summary>
         public static ConfigDeclarationFile ReadDeclaration(ModContainer mod, string modId, ICollection<string> warnings, out string configLibFile)
         {
+            return ReadDeclaration(mod, modId, warnings, out configLibFile, out _);
+        }
+
+        /// <summary>
+        /// The overload above, and in the same pass what the ConfigLib settings say about that file
+        /// (<see cref="ConfigLibSchema"/>; null when the mod names no file or describes nothing usable).
+        /// Setting labels and comments that are lang keys are looked up with <c>Lang.GetIfExists</c>; in
+        /// the main menu a mod's own lang files are not loaded, so such a label falls back to the
+        /// setting's key.
+        /// </summary>
+        public static ConfigDeclarationFile ReadDeclaration(ModContainer mod, string modId, ICollection<string> warnings, out string configLibFile, out ConfigDeclaration configLibDeclaration)
+        {
             configLibFile = null;
+            configLibDeclaration = null;
 
             try
             {
@@ -154,6 +175,10 @@ namespace BetterMods.Config
                 if (texts.ConfigLibText != null)
                 {
                     configLibFile = ModDeclarationReader.ParseConfigLibFileName(texts.ConfigLibText, texts.ConfigLibFoundAt, warnings);
+                    if (configLibFile != null)
+                    {
+                        configLibDeclaration = ConfigLibSchema.Parse(texts.ConfigLibText, configLibFile, texts.ConfigLibFoundAt, Translate, warnings);
+                    }
                 }
 
                 return texts.DeclarationText == null ? null : ConfigDeclarationParser.Parse(texts.DeclarationText, texts.DeclarationFoundAt, warnings);
@@ -225,6 +250,19 @@ namespace BetterMods.Config
                 error = e.Message;
                 Log("Could not save " + (entry?.FullPath ?? "config") + ": " + e.Message);
                 return false;
+            }
+        }
+
+        /// <summary>A lang key's text, or null when there is none (or looking it up failed).</summary>
+        private static string Translate(string key)
+        {
+            try
+            {
+                return Lang.GetIfExists(key);
+            }
+            catch (Exception)
+            {
+                return null;
             }
         }
 

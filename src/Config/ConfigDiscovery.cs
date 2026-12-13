@@ -64,5 +64,52 @@ namespace BetterMods.Config
             result.Sort((a, b) => string.Compare(Path.GetFileName(a), Path.GetFileName(b), StringComparison.OrdinalIgnoreCase));
             return result;
         }
+
+        /// <summary>
+        /// Full paths of the candidate files ONE folder down in <paramref name="modConfigDirectory"/>
+        /// (<c>ModConfig\&lt;folder&gt;\*.json</c>; nothing deeper), <see cref="OwnFolderName"/> skipped,
+        /// sorted by folder then file name. Only the Settings window's mod tabs use these (a folder named
+        /// after a mod id belongs to that mod, as a guess); the card's editor and "Other configs" list the
+        /// top level only. Empty when the folder is missing; a listing failure adds a warning and returns
+        /// what it has.
+        /// </summary>
+        public static List<string> FindFolderConfigFiles(string modConfigDirectory, ICollection<string> warnings)
+        {
+            List<string> result = new List<string>();
+            if (string.IsNullOrEmpty(modConfigDirectory)) return result;
+
+            try
+            {
+                if (!Directory.Exists(modConfigDirectory)) return result;
+
+                foreach (string folder in Directory.EnumerateDirectories(modConfigDirectory, "*", SearchOption.TopDirectoryOnly))
+                {
+                    if (string.Equals(Path.GetFileName(folder), OwnFolderName, StringComparison.OrdinalIgnoreCase)) continue;
+
+                    try
+                    {
+                        foreach (string path in Directory.EnumerateFiles(folder, "*", SearchOption.TopDirectoryOnly))
+                        {
+                            if (IsCandidate(Path.GetFileName(path))) result.Add(path);
+                        }
+                    }
+                    catch (Exception e)
+                    {
+                        warnings?.Add("Could not list " + folder + ": " + e.Message);
+                    }
+                }
+            }
+            catch (Exception e)
+            {
+                warnings?.Add("Could not list the folders in " + modConfigDirectory + ": " + e.Message);
+            }
+
+            result.Sort((a, b) =>
+            {
+                int byFolder = string.Compare(Path.GetFileName(Path.GetDirectoryName(a)), Path.GetFileName(Path.GetDirectoryName(b)), StringComparison.OrdinalIgnoreCase);
+                return byFolder != 0 ? byFolder : string.Compare(Path.GetFileName(a), Path.GetFileName(b), StringComparison.OrdinalIgnoreCase);
+            });
+            return result;
+        }
     }
 }
