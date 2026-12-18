@@ -142,12 +142,19 @@ namespace BetterMods.Gui
             return s > 0.01 ? s : 1.0;
         }
 
-        /// <summary>The compact parts of a row, unscaled, surface-local (the surface starts at the outer corner).</summary>
+        /// <summary>The GUI scale the compact geometry is multiplied by (unscaled to pixels).</summary>
+        internal static double GuiScale() => Scale();
+
+        /// <summary>
+        /// The compact parts of a row, unscaled, surface-local (the surface starts at the outer corner). A row with icon buttons
+        /// (<see cref="ModCard.CompactIconButtonCount"/>) has its text column end left of them.
+        /// </summary>
         internal static ModRowParts CompactParts(GuiElementModCell element)
         {
             double s = Scale();
             ElementBounds b = element.Bounds;
-            return ModManagerLayoutRules.RowParts(b.OuterWidth / s, b.OuterHeight / s, b.absPaddingX / s);
+            ModRowParts parts = ModManagerLayoutRules.RowParts(b.OuterWidth / s, b.OuterHeight / s, b.absPaddingX / s);
+            return ModManagerLayoutRules.WithIconButtons(parts, ModCard.CompactIconButtonCount(element.cell));
         }
 
         /// <summary>The version trigger as drawn (unscaled, surface-local), with the text it shows. False for a row without a version.</summary>
@@ -361,6 +368,9 @@ namespace BetterMods.Gui
             {
                 BetterModsModSystem.Logger?.Warning("[BetterMods] Could not draw a compact row's menu button: " + e.Message);
             }
+
+            // Icon buttons (BetterMods' own diagnostics toggle) stay on the row, left of the "..." button. Never throws.
+            ModCard.DrawCompactIconButtons(element, ctx, parts, s);
 
             try
             {

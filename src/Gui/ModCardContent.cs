@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Text;
 using BetterMods.Config;
+using BetterMods.Diagnostics;
 using BetterMods.Profiles;
 using BetterMods.Startup;
 using BetterMods.Updates;
@@ -50,6 +51,13 @@ namespace BetterMods.Gui
         /// sets it only for a mod it may purge; null for no entry. Main-menu mods screen only.
         /// </summary>
         public Action<ModVersionGroup> PurgeVersions;
+
+        /// <summary>
+        /// BetterMods' own card's diagnostics on/off icon (<see cref="Diagnostics.DiagnosticsToggleRules"/>): the surface flips
+        /// <c>Diagnostics.Enabled</c> and rebuilds (deferred) so the icon and tooltips show the new state. Main-menu Mods
+        /// screen only; null for no toggle.
+        /// </summary>
+        public Action ToggleDiagnostics;
     }
 
     /// <summary>
@@ -166,6 +174,13 @@ namespace BetterMods.Gui
                 bool fixable = false;
                 foreach (DependencyIssue issue in issues) fixable |= !issue.GameProvided;
 
+                // BetterMods' own card only, the leftmost: the diagnostics on/off icon. On a compact row it
+                // stays on the row, left of the "..." button.
+                if (actions.ToggleDiagnostics != null && DiagnosticsToggleRules.ShowsToggle(modId))
+                {
+                    ModCard.AddButton(cell, DiagnosticsToggleButton(actions.ToggleDiagnostics));
+                }
+
                 // BetterMods' own card only, added first so it is the leftmost and the update action
                 // keeps the corner.
                 // Normal priority: it outlasts the mod page link, goes before the update action.
@@ -247,6 +262,32 @@ namespace BetterMods.Gui
             {
                 BetterModsModSystem.Logger?.Warning("[BetterMods] Could not dress a mod card: " + e.Message);
             }
+        }
+
+        /// <summary>
+        /// The diagnostics on/off icon for the setting as it stands now (read once per rebuild): plain pulse when on, slashed
+        /// when off, with a tooltip that says the state, what a click does and when it takes effect.
+        /// </summary>
+        private static ModCardButton DiagnosticsToggleButton(Action toggle)
+        {
+            bool enabled = false;
+            bool recording = false;
+            try
+            {
+                enabled = ProfileStore.DiagnosticsConfig?.Enabled == true;
+                recording = DiagnosticsRecorder.Active;
+            }
+            catch (Exception e)
+            {
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not read the diagnostics setting for the mod card: " + e.Message);
+            }
+
+            ModCardIcon icon = DiagnosticsToggleRules.IconFor(enabled) == DiagnosticsToggleIcon.Plain ? ModCardIcon.Diagnostics : ModCardIcon.DiagnosticsOff;
+            return new ModCardButton(DiagnosticsToggleRules.ButtonLabel, ModCardButtonPriority.Normal, ModCardButtonStyle.Button, toggle)
+            {
+                Icon = icon,
+                Tooltip = DiagnosticsToggleRules.Tooltip(enabled, recording)
+            };
         }
 
         /// <summary>

@@ -103,6 +103,10 @@ namespace BetterMods.Gui
                 if (!(cell is GuiElementModCell element) || element.Bounds == null) continue;
                 if (element.Bounds.PositionInside(mouseX, mouseY) == null) continue;
 
+                // A button with its own hover text (the diagnostics toggle) shows that instead of the card's.
+                string buttonTip = ModCard.TooltipAt(element, mouseX, mouseY);
+                if (!string.IsNullOrEmpty(buttonTip)) return buttonTip;
+
                 return ModCard.IsOverControl(element, mouseX, mouseY) ? null : element.cell?.HoverText;
             }
 

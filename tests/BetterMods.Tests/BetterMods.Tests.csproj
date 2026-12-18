@@ -94,6 +94,7 @@
     <Compile Include="..\..\src\Diagnostics\LogLimiter.cs" Link="Diagnostics\LogLimiter.cs" />
     <Compile Include="..\..\src\Diagnostics\DiagnosticsBundle.cs" Link="Diagnostics\DiagnosticsBundle.cs" />
     <Compile Include="..\..\src\Diagnostics\DiagnosticsEntryRules.cs" Link="Diagnostics\DiagnosticsEntryRules.cs" />
+    <Compile Include="..\..\src\Diagnostics\DiagnosticsToggleRules.cs" Link="Diagnostics\DiagnosticsToggleRules.cs" />
     <!-- Early load: the pure rules, plus the hook files they build on (PickNewest / IsDisabled in
          HookModLocator, which needs the rest of the hook's framework-only sources to compile).
          Nothing here calls the hook's IO paths. -->

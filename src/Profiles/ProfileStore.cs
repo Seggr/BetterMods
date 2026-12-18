@@ -780,7 +780,15 @@ namespace BetterMods.Profiles
         /// setting once per process. False when the save failed or persistence is suspended (the change then
         /// lasts for this session only, like every other change). Never throws.
         /// </summary>
-        public static bool EnableDiagnostics()
+        public static bool EnableDiagnostics() => SetDiagnosticsEnabled(true);
+
+        /// <summary>
+        /// Sets <c>Diagnostics.Enabled</c> in <c>bettermods.json</c> (the other diagnostics settings are kept) and
+        /// saves - the card's diagnostics toggle. Like <see cref="EnableDiagnostics"/> it takes effect at the next
+        /// launch; switching off never touches recorded data. False when the save failed or persistence is
+        /// suspended (the change then lasts for this session only). Never throws.
+        /// </summary>
+        public static bool SetDiagnosticsEnabled(bool enabled)
         {
             try
             {
@@ -788,13 +796,13 @@ namespace BetterMods.Profiles
                 {
                     EnsureLoaded();
                     config.Diagnostics ??= new Diagnostics.DiagnosticsSettings();
-                    config.Diagnostics.Enabled = true;
+                    config.Diagnostics.Enabled = enabled;
                     return Save();
                 }
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Error("[BetterMods] Could not switch diagnostics recording on.");
+                BetterModsModSystem.Logger?.Error("[BetterMods] Could not switch diagnostics recording " + (enabled ? "on." : "off."));
                 BetterModsModSystem.Logger?.Error(e);
                 return false;
             }

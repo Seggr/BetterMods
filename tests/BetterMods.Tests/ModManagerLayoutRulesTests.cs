@@ -397,6 +397,120 @@ namespace BetterMods.Tests
             Assert.Equal(35, p.SubCentreY);
         }
 
+        // ---------------------------------------------------------------- row icon buttons
+
+        [Fact]
+        public void RowIconButton_Index0_ImmediatelyLeftOfMenu_SameSizeAndY()
+        {
+            ModRowParts p = ModManagerLayoutRules.RowParts(600, 52, 7); // Menu (434, 12, 28 x 28)
+
+            ModRect b = ModManagerLayoutRules.RowIconButton(p, 0);
+
+            AssertRect(400, 12, 28, 28, b);
+            Assert.Equal(ModManagerLayoutRules.RowIconButtonGap, p.Menu.X - b.Right);
+            Assert.Equal(p.Menu.Width, b.Width);
+            Assert.Equal(p.Menu.Height, b.Height);
+            Assert.Equal(p.Menu.Y, b.Y);
+        }
+
+        [Fact]
+        public void RowIconButton_Index1_OneSquarePlusGapFurtherLeft()
+        {
+            ModRowParts p = ModManagerLayoutRules.RowParts(600, 52, 7);
+
+            ModRect b0 = ModManagerLayoutRules.RowIconButton(p, 0);
+            ModRect b1 = ModManagerLayoutRules.RowIconButton(p, 1);
+
+            AssertRect(366, 12, 28, 28, b1);
+            Assert.Equal(ModManagerLayoutRules.RowMenuSize + ModManagerLayoutRules.RowIconButtonGap, b0.X - b1.X);
+            Assert.Equal(ModManagerLayoutRules.RowIconButtonGap, b0.X - b1.Right);
+        }
+
+        [Theory]
+        [InlineData(-1)]
+        [InlineData(-5)]
+        [InlineData(int.MinValue)]
+        public void RowIconButton_NegativeIndex_TreatedAsZero(int index)
+        {
+            ModRowParts p = ModManagerLayoutRules.RowParts(600, 52, 7);
+
+            Assert.Equal(ModManagerLayoutRules.RowIconButton(p, 0), ModManagerLayoutRules.RowIconButton(p, index));
+        }
+
+        [Fact]
+        public void RowIconButton_NullParts_DefaultRect()
+        {
+            Assert.Equal(default(ModRect), ModManagerLayoutRules.RowIconButton(null, 0));
+            Assert.Equal(default(ModRect), ModManagerLayoutRules.RowIconButton(null, 3));
+        }
+
+        [Theory]
+        [InlineData(0)]
+        [InlineData(-1)]
+        [InlineData(int.MinValue)]
+        public void WithIconButtons_NoneOrNegative_ReturnsInputUnchanged(int count)
+        {
+            ModRowParts p = ModManagerLayoutRules.RowParts(600, 52, 7);
+
+            Assert.Same(p, ModManagerLayoutRules.WithIconButtons(p, count));
+        }
+
+        [Theory]
+        [InlineData(0)]
+        [InlineData(1)]
+        [InlineData(2)]
+        public void WithIconButtons_NullParts_ReturnsNull(int count)
+        {
+            Assert.Null(ModManagerLayoutRules.WithIconButtons(null, count));
+        }
+
+        [Theory]
+        [InlineData(1, 334)] // leftmost icon at 400: 400 - 10 - 56
+        [InlineData(2, 300)] // leftmost icon at 366: 366 - 10 - 56
+        public void WithIconButtons_TextColumnEndsColumnGapLeftOfLeftmostIcon(int count, double expectedWidth)
+        {
+            ModRowParts p = ModManagerLayoutRules.RowParts(600, 52, 7);
+
+            ModRowParts q = ModManagerLayoutRules.WithIconButtons(p, count);
+
+            ModRect leftmost = ModManagerLayoutRules.RowIconButton(p, count - 1);
+            AssertRect(p.Text.X, p.Text.Y, expectedWidth, p.Text.Height, q.Text);
+            Assert.Equal(ModManagerLayoutRules.RowColumnGap, leftmost.X - q.Text.Right);
+        }
+
+        [Theory]
+        [InlineData(1)]
+        [InlineData(2)]
+        public void WithIconButtons_CopiesEveryOtherFieldUnchanged(int count)
+        {
+            ModRowParts p = ModManagerLayoutRules.RowParts(600, 52, 7);
+
+            ModRowParts q = ModManagerLayoutRules.WithIconButtons(p, count);
+
+            Assert.NotSame(p, q);
+            Assert.Equal(p.Icon, q.Icon);
+            Assert.Equal(p.Menu, q.Menu);
+            Assert.Equal(p.Version, q.Version);
+            Assert.Equal(p.Switch, q.Switch);
+            Assert.Equal(p.TitleCentreY, q.TitleCentreY);
+            Assert.Equal(p.SubCentreY, q.SubCentreY);
+        }
+
+        [Theory]
+        [InlineData(1)]
+        [InlineData(2)]
+        public void WithIconButtons_VeryNarrowRow_TextWidthNeverNegative(int count)
+        {
+            // Outer 230, pad 0: Menu.X = 78, so the bare text column is 12 wide and an icon button pushes it below 0.
+            ModRowParts p = ModManagerLayoutRules.RowParts(230, 52, 0);
+            Assert.Equal(12, p.Text.Width);
+
+            ModRowParts q = ModManagerLayoutRules.WithIconButtons(p, count);
+
+            Assert.Equal(0, q.Text.Width);
+            Assert.Equal(p.Text.X, q.Text.X);
+        }
+
         [Fact]
         public void CellFixedHeight_Cases()
         {

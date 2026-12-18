@@ -51,6 +51,19 @@ namespace BetterMods.Gui
         DisabledButton
     }
 
+    /// <summary>A card button drawn as a glyph instead of a label (<see cref="ModCardIcons"/>).</summary>
+    public enum ModCardIcon
+    {
+        /// <summary>A text button: the label is drawn.</summary>
+        None,
+
+        /// <summary>The diagnostics pulse: recording is switched on.</summary>
+        Diagnostics,
+
+        /// <summary>The diagnostics pulse with a red diagonal slash: recording is switched off.</summary>
+        DiagnosticsOff
+    }
+
     /// <summary>
     /// One entry in a card's button row. The row is baked into the cell texture, so a card button is a
     /// drawn rectangle plus a hit zone, not a composed element (NOTES: a mod row only receives
@@ -73,6 +86,22 @@ namespace BetterMods.Gui
         /// (Purge unused versions - too rare, and too destructive, for a button on every card).
         /// </summary>
         public bool MenuOnly { get; }
+
+        /// <summary>
+        /// Drawn as this glyph in a square button instead of its label, and kept on the row in BOTH layouts: a classic card
+        /// packs it with the other buttons, a compact row shows it left of its "..." button (never in that menu). The
+        /// <see cref="Label"/> is then only named in logs, so give it a <see cref="Tooltip"/>.
+        /// </summary>
+        public ModCardIcon Icon { get; init; }
+
+        /// <summary>
+        /// The button's own hover text (VTML, ASCII), shown by the card tooltip instead of the card's text while the
+        /// mouse is over the button. Null: hovering the button shows no tooltip (a disabled button shows the card's).
+        /// </summary>
+        public string Tooltip { get; init; }
+
+        /// <summary>True for an icon button (<see cref="Icon"/>).</summary>
+        public bool IsIcon => Icon != ModCardIcon.None;
 
         /// <summary>What the button does - where it goes in a compact row's overflow menu (<see cref="ModManagerLayoutRules.MenuOrder"/>).</summary>
         public ModCardActionKind Kind { get; }
@@ -272,7 +301,8 @@ namespace BetterMods.Gui
                 foreach (ModCardButton button in buttons)
                 {
                     kinds.Add(button.Kind);
-                    framed.Add(button.IsFramed);
+                    // An icon button stays on the compact row itself, left of the "..." button.
+                    framed.Add(button.IsFramed && !button.IsIcon);
                 }
 
                 List<ModCardButton> menu = new List<ModCardButton>();
@@ -363,6 +393,13 @@ namespace BetterMods.Gui
 
             for (int i = 0; i < count; i++)
             {
+                // An icon button is a square as tall as the row.
+                if (state.Buttons[i].IsIcon)
+                {
+                    widths[i] = rowHeight;
+                    continue;
+                }
+
                 texts[i] = ModCellLayout.Elide(state.Buttons[i].Label, font, maxLabel);
                 widths[i] = font.GetTextExtents(texts[i]).XAdvance + 2.0 * pad;
             }
@@ -385,7 +422,7 @@ namespace BetterMods.Gui
                         continue;
                     }
 
-                    if (priority != (int)ModCardButtonPriority.Essential || used > 0.0) continue;
+                    if (priority != (int)ModCardButtonPriority.Essential || used > 0.0 || state.Buttons[i].IsIcon) continue;
 
                     texts[i] = ModCellLayout.Elide(state.Buttons[i].Label, font, available - 2.0 * pad);
                     if (string.IsNullOrEmpty(texts[i])) continue;
@@ -484,6 +521,12 @@ namespace BetterMods.Gui
                     element.EmbossRoundRectangleElement(ctx, x, y, width, height, inverse: false, (int)GuiElement.scaled(2.0), 2);
                 }
 
+                if (placed.Button.IsIcon)
+                {
+                    ModCardIcons.Draw(ctx, placed.Button.Icon, x, y, width, height);
+                    return;
+                }
+
                 // A button centres its label. A bare label carries no frame, so it is flush with the
                 // row's right-hand packing edge instead - lined up with the version text above it when
                 // it is last - and its padding only widens the hit zone.
@@ -562,7 +605,8 @@ namespace BetterMods.Gui
 
                 if (ModCellLayout.IsCompact(element.cell))
                 {
-                    return ModCellLayout.IsInMenuZone(element, mouseX, mouseY) || ModCellLayout.IsInVersionZone(element, mouseX, mouseY);
+                    return ModCellLayout.IsInMenuZone(element, mouseX, mouseY) || ModCellLayout.IsInVersionZone(element, mouseX, mouseY) ||
+                           CompactIconButtonAt(element, mouseX, mouseY) != null;
                 }
 
                 // A disabled button is not a control: hovering it is exactly when the player wants
@@ -579,8 +623,29 @@ namespace BetterMods.Gui
             }
         }
 
+        /// <summary>
+        /// The hover text of the button under the mouse (<see cref="ModCardButton.Tooltip"/>), or null when the mouse is not
+        /// over a button that has one - the card tooltip then decides as before. Cannot throw.
+        /// </summary>
+        public static string TooltipAt(GuiElementModCell element, int mouseX, int mouseY)
+        {
+            try
+            {
+                if (element?.Bounds == null) return null;
+                return ButtonAt(element, mouseX, mouseY)?.Tooltip;
+            }
+            catch (Exception e)
+            {
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not hit-test a mod card's buttons: " + e.Message);
+                return null;
+            }
+        }
+
         private static ModCardButton ButtonAt(GuiElementModCell element, int mouseX, int mouseY)
         {
+            // A compact row has no button row; only its icon buttons sit on it (the rest are in its "..." menu).
+            if (ModCellLayout.IsCompact(element.cell)) return CompactIconButtonAt(element, mouseX, mouseY);
+
             List<PlacedButton> placed = Layout(element, out double rowTop, out double rowHeight);
             if (placed.Count == 0) return null;
 
@@ -594,6 +659,92 @@ namespace BetterMods.Gui
             }
 
             return null;
+        }
+
+        // ---------------------------------------------------------------- compact row icon buttons
+
+        /// <summary>The row's icon buttons in add order (index 0 sits nearest the "..." button). Empty when the card is unavailable.</summary>
+        private static List<ModCardButton> IconButtons(ModCellEntry cell)
+        {
+            List<ModCardButton> icons = new List<ModCardButton>();
+            foreach (ModCardButton button in Buttons(cell))
+            {
+                if (button.IsIcon && !button.MenuOnly) icons.Add(button);
+            }
+
+            return icons;
+        }
+
+        /// <summary>How many icon buttons a compact row shows left of its "..." button - what its text column gives up.</summary>
+        internal static int CompactIconButtonCount(ModCellEntry cell)
+        {
+            // No allocation: every compact geometry lookup (hover, hit tests) asks.
+            int count = 0;
+            foreach (ModCardButton button in Buttons(cell))
+            {
+                if (button.IsIcon && !button.MenuOnly) count++;
+            }
+
+            return count;
+        }
+
+        private static ModCardButton CompactIconButtonAt(GuiElementModCell element, int mouseX, int mouseY)
+        {
+            if (element?.Bounds == null || !ModCellLayout.IsCompact(element.cell)) return null;
+
+            List<ModCardButton> icons = IconButtons(element.cell);
+            if (icons.Count == 0) return null;
+
+            ModRowParts parts = ModCellLayout.CompactParts(element);
+            double s = ModCellLayout.GuiScale();
+            double localX = (mouseX - element.Bounds.absX) / s;
+            double localY = (mouseY - element.Bounds.absY) / s;
+
+            for (int i = 0; i < icons.Count; i++)
+            {
+                if (ModManagerLayoutRules.RowIconButton(parts, i).Contains(localX, localY)) return icons[i];
+            }
+
+            return null;
+        }
+
+        /// <summary>
+        /// A compact row's icon buttons, left of its "..." button and drawn like it (a faint raised square), each with its
+        /// glyph. Never throws.
+        /// </summary>
+        internal static void DrawCompactIconButtons(GuiElementModCell element, Context ctx, ModRowParts parts, double s)
+        {
+            try
+            {
+                List<ModCardButton> icons = IconButtons(element?.cell);
+                for (int i = 0; i < icons.Count; i++)
+                {
+                    ModRect r = ModManagerLayoutRules.RowIconButton(parts, i);
+                    double x = r.X * s;
+                    double y = r.Y * s;
+                    double w = r.Width * s;
+                    double h = r.Height * s;
+
+                    ctx.Save();
+                    try
+                    {
+                        ctx.SetSourceRGBA(1.0, 1.0, 1.0, 0.06);
+                        GuiElement.RoundRectangle(ctx, x, y, w, h, 3.0);
+                        ctx.Fill();
+                        element.EmbossRoundRectangleElement(ctx, x, y, w, h, inverse: false, (int)GuiElement.scaled(2.0), 2);
+                    }
+                    finally
+                    {
+                        ctx.Restore();
+                    }
+
+                    ModCardIcons.Draw(ctx, icons[i].Icon, x, y, w, h);
+                }
+            }
+            catch (Exception e)
+            {
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not draw a compact row's icon buttons: " + e.Message);
+            }
         }
     }
 }

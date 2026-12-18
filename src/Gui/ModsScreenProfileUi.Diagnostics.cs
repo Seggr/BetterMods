@@ -95,5 +95,32 @@ namespace BetterMods.Gui
 
             return true;
         }
+
+        /// <summary>
+        /// BetterMods' own card's diagnostics on/off icon: flips <c>Diagnostics.Enabled</c> in <c>bettermods.json</c> and
+        /// rebuilds on the next frame, so the icon, its tooltip and the Diagnostics button's tooltip show the new state. The
+        /// recorder reads the setting once per launch, so this never starts or stops recording now (the texts say when it
+        /// takes effect) and never touches recorded data. A card button, i.e. the row's mouse-up inside the composer's walk -
+        /// hence the deferred rebuild. Never throws.
+        /// </summary>
+        private static void ToggleDiagnostics(GuiScreenMods screen)
+        {
+            try
+            {
+                bool enabled = ProfileStore.DiagnosticsConfig?.Enabled == true;
+                bool next = DiagnosticsToggleRules.AfterClick(enabled);
+                bool saved = ProfileStore.SetDiagnosticsEnabled(next);
+
+                BetterModsModSystem.Logger?.Notification(DiagnosticsToggleRules.ToggleLog(next, DiagnosticsRecorder.Active, saved));
+                screen?.ElementComposer?.Api?.Gui.PlaySound("menubutton");
+            }
+            catch (Exception e)
+            {
+                BetterModsModSystem.Logger?.Error("[BetterMods] The diagnostics on/off toggle failed.");
+                BetterModsModSystem.Logger?.Error(e);
+            }
+
+            RebuildDeferred(screen);
+        }
     }
 }

@@ -561,6 +561,44 @@ namespace BetterMods.Gui
             };
         }
 
+        /// <summary>Clear space between a compact row's icon buttons, and between the last one and the "..." button.</summary>
+        public const double RowIconButtonGap = 6.0;
+
+        /// <summary>
+        /// A compact row's <paramref name="index"/>-th icon button (0 = nearest the "..." button): the same square as that button,
+        /// packed to its left. Its place is fixed whether or not the row shows a "..." button.
+        /// </summary>
+        public static ModRect RowIconButton(ModRowParts parts, int index)
+        {
+            if (parts == null) return default;
+
+            int i = Math.Max(0, index);
+            ModRect menu = parts.Menu;
+            double x = menu.X - (i + 1) * (RowMenuSize + RowIconButtonGap);
+            return new ModRect(x, menu.Y, RowMenuSize, RowMenuSize);
+        }
+
+        /// <summary>
+        /// <paramref name="parts"/> with the text column ending <see cref="RowColumnGap"/> left of the leftmost of
+        /// <paramref name="count"/> icon buttons (<see cref="RowIconButton"/>); unchanged for none.
+        /// </summary>
+        public static ModRowParts WithIconButtons(ModRowParts parts, int count)
+        {
+            if (parts == null || count <= 0) return parts;
+
+            ModRect leftmost = RowIconButton(parts, count - 1);
+            return new ModRowParts
+            {
+                Icon = parts.Icon,
+                Text = new ModRect(parts.Text.X, parts.Text.Y, Math.Max(0.0, leftmost.X - RowColumnGap - parts.Text.X), parts.Text.Height),
+                Menu = parts.Menu,
+                Version = parts.Version,
+                Switch = parts.Switch,
+                TitleCentreY = parts.TitleCentreY,
+                SubCentreY = parts.SubCentreY
+            };
+        }
+
         /// <summary>
         /// The version trigger inside its column, right-aligned: label <paramref name="textWidth"/> plus padding (and the chevron column
         /// for a picker), never wider than the column.

@@ -1483,6 +1483,7 @@ namespace BetterMods.Gui
                 AddShortcut = () => AddShortcut(screen),
                 OpenConfig = configs => OpenConfigEditor(screen, configs),
                 PurgeVersions = PurgeExclusion(group) == null ? target => PurgeUnusedVersions(screen, target) : null,
+                ToggleDiagnostics = () => ToggleDiagnostics(screen),
                 CanDownload = true,
                 Dependencies = dependencyView
             });
