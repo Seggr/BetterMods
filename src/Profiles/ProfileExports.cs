@@ -295,8 +295,8 @@ namespace BetterMods.Profiles
         }
 
         /// <summary>
-        /// Opens <see cref="Folder"/> (created first) in the system file browser through the game's own
-        /// <c>NetUtil.OpenUrlInBrowser</c> (explorer on Windows, xdg-open / open elsewhere). False on
+        /// Opens <see cref="Folder"/> (created first) in the system file browser through
+        /// <see cref="ShellOpen"/> (explorer on Windows, xdg-open / open elsewhere). False on
         /// failure. Never throws.
         /// </summary>
         public static bool OpenFolder()
@@ -307,7 +307,7 @@ namespace BetterMods.Profiles
                 if (folder == null) return false;
 
                 Directory.CreateDirectory(folder);
-                NetUtil.OpenUrlInBrowser(folder);
+                ShellOpen.Open(folder);
                 return true;
             }
             catch (Exception e)
