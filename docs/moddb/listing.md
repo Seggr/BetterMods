@@ -162,8 +162,8 @@ Notes for later edits:
   every `grid-area` end (the default pane's included) together. Spoilers inside a
   section use the lighter nested style (plain border, bold toggle). Text inside the grid inherits
   `line-height: 1.6` from its section, so its paragraphs and lists leave it out.
-- The file is **60,826 bytes with LF** and **61,242 bytes with CRLF** line endings (most of it inline
-  styling). The hard limit is 65,535 bytes, so **4,709** (LF) / **4,293** (CRLF) bytes are left. Check BOTH
+- The file is **61,213 bytes with LF** and **61,629 bytes with CRLF** line endings (most of it inline
+  styling). The hard limit is 65,535 bytes, so **4,322** (LF) / **3,906** (CRLF) bytes are left. Check BOTH
   counts after every edit, and keep at least 300 bytes free with CRLF. Image alt texts are short
   because the captions hold the full description; keep them short. Anything new needs an equal trim elsewhere -
   measure the byte count (not characters) after every edit.
@@ -348,6 +348,9 @@ window), the settings keys in one line, a one-line description of each report ta
 `14`, `15`, `17` and `16`, and the in-game Mod Performance window (Ticks, Startup, Systems). The README's
 "Diagnostics" section has a little more (the button's tooltip states, the Mod Performance note on
 Harmony patches); `docs/DIAGNOSTICS-FORMAT.md` is the full file format.
+
+**The intro** (1.2.14) now names every main feature in one paragraph (profiles, versions and
+updates, the mod DB browser, Fix dependencies, config files, playstyles, diagnostics), 387 bytes more.
 
 The release notes are only a change summary, built by `.github/scripts/release-notes.sh` from the
 commit subjects since the previous tag: `feat:` commits under **New**, `fix:` under **Fixed**, other
