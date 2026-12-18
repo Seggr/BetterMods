@@ -668,20 +668,18 @@ namespace BetterMods.Startup
 
         /// <summary>
         /// To the game's log and to bettermods-hook.log, which is where a player looking into a hooked
-        /// launch already looks. The game's log treats every line as a format string, so braces are doubled.
+        /// launch already looks. StartupLog passes the text as a <c>{0}</c> argument, so braces print as-is.
         /// </summary>
         private static void Info(string message)
         {
-            StartupLog.Notification("[BetterMods] Early load: " + EscapeBraces(message));
+            StartupLog.Notification("[BetterMods] Early load: " + message);
             HookLog.Write("Early load: " + message);
         }
 
         private static void Warn(string message)
         {
-            StartupLog.Warning("[BetterMods] Early load: " + EscapeBraces(message));
+            StartupLog.Warning("[BetterMods] Early load: " + message);
             HookLog.Write("Early load: " + message);
         }
-
-        private static string EscapeBraces(string text) => text?.Replace("{", "{{").Replace("}", "}}");
     }
 }
