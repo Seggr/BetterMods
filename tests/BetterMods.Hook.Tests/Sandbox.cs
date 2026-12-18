@@ -27,6 +27,7 @@ namespace BetterMods.Hook.Tests
         public SortedDictionary<string, string> Paths { get; set; }
         public List<string> Escaped { get; set; }
         public Dictionary<string, bool> Compare { get; set; }
+        public bool? IsDevEnvironment { get; set; }
 
         /// <summary>Versions whose ApplyPatches() ran in this process, in order.</summary>
         public string[] Applied = Array.Empty<string>();
@@ -181,6 +182,71 @@ namespace BetterMods.Hook.Tests
         public ProbeResult Launch(bool withApi = false, string hook = null, string worldZip = null)
         {
             return Run("launch", withApi, hook, worldZip, null);
+        }
+
+        /// <summary>
+        /// HookPaths.DataPath as the game folder's layout alone decides it: the child gets NO
+        /// <c>--dataPath</c>. The probe's <c>datapath</c> mode only reads that property and the
+        /// dev-environment rule (folder probes, no file read or written), so a non-dev answer may name
+        /// the real data folder without anything being done there. The hook runs from the game folder,
+        /// not ModConfig, and is not a startup hook.
+        /// </summary>
+        public ProbeResult ResolveDataPath()
+        {
+            runs++;
+            string resultFile = Path.Combine(Root, "result-" + runs + ".json");
+            string hookDll = Path.Combine(Game, "BetterModsHook.dll");
+            File.Copy(TestEnvironment.CurrentHook, hookDll, overwrite: true);
+
+            ProcessStartInfo start = new ProcessStartInfo("dotnet")
+            {
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                WorkingDirectory = Game
+            };
+            start.ArgumentList.Add(Path.Combine(Game, "HookProbe.dll"));
+
+            foreach (string name in RedirectedVariables)
+            {
+                start.Environment[name] = Directory.CreateDirectory(Path.Combine(Root, "env", name)).FullName;
+            }
+
+            foreach (string name in start.Environment.Keys.Where(k => k.StartsWith("BM_PROBE_", StringComparison.Ordinal)).ToList())
+            {
+                start.Environment.Remove(name);
+            }
+
+            start.Environment.Remove("DOTNET_STARTUP_HOOKS");
+            start.Environment["BM_PROBE_MODE"] = "datapath";
+            start.Environment["BM_PROBE_HOOK"] = hookDll;
+            start.Environment["BM_PROBE_RESULT"] = resultFile;
+
+            using Process process = Process.Start(start);
+            Task<string> stdout = process.StandardOutput.ReadToEndAsync();
+            Task<string> stderr = process.StandardError.ReadToEndAsync();
+            if (!process.WaitForExit(60000))
+            {
+                process.Kill(entireProcessTree: true);
+                throw new TimeoutException("The probe did not finish.");
+            }
+
+            string console = stdout.Result + stderr.Result;
+            Assert.True(File.Exists(resultFile), "The probe wrote no result (exit " + process.ExitCode + "): " + console);
+
+            ProbeResult result = JsonSerializer.Deserialize<ProbeResult>(File.ReadAllText(resultFile));
+            output.WriteLine("[datapath] root " + Root);
+            foreach (KeyValuePair<string, string> path in result.Paths ?? new SortedDictionary<string, string>())
+            {
+                output.WriteLine("  path " + path.Key + " = " + path.Value);
+            }
+            output.WriteLine("  dev environment: " + result.IsDevEnvironment + ", known-folder AppData: " + result.KnownFolderAppData);
+            if (result.ProbeError != null) output.WriteLine("  probe error: " + result.ProbeError);
+
+            Assert.Null(result.ProbeError);
+            Assert.Equal(0, process.ExitCode);
+            return result;
         }
 
         private ProbeResult Run(string mode, bool withApi, string hook, string worldZip, string compare)
