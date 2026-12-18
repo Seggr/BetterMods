@@ -201,9 +201,9 @@ namespace BetterMods.Updates
 
         /// <summary>
         /// The browser launch vanilla's own <c>OpenLink</c> makes once the player confirms
-        /// (<c>NetUtil.OpenUrlInBrowser</c>), re-validated immediately before. The canonical form is
-        /// passed: no quotes, spaces or shell metacharacters survive <c>Uri</c> escaping, which matters
-        /// because <c>OpenUrlInBrowser</c> quotes the address into a command line.
+        /// (the platform layer's default-browser launch, here <see cref="ShellOpen"/>: 1.23.0-pre.4 made
+        /// <c>NetUtil.OpenUrlInBrowser</c> a compile error), re-validated immediately before. The canonical
+        /// form is passed: no quotes, spaces or shell metacharacters survive <c>Uri</c> escaping.
         /// </summary>
         private static bool OpenValidated(string url)
         {
@@ -211,7 +211,7 @@ namespace BetterMods.Updates
             {
                 if (ValidatedHost(url) == null || !Uri.TryCreate(url, UriKind.Absolute, out Uri uri)) return false;
 
-                NetUtil.OpenUrlInBrowser(uri.AbsoluteUri);
+                ShellOpen.Open(uri.AbsoluteUri);
                 return true;
             }
             catch (Exception e)
