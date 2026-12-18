@@ -130,7 +130,7 @@ namespace BetterMods.Profiles
                     {
                         File.Move(temp, target, overwrite: false);
                         temp = null;
-                        BetterModsModSystem.Logger?.Notification("[BetterMods] Exported profile '" + profileName + "' to " + target);
+                        BetterModsModSystem.Logger?.Notification("[BetterMods] Exported profile '{0}' to {1}", profileName, target);
                         return target;
                     }
                     catch (IOException) when (File.Exists(target))
@@ -203,7 +203,7 @@ namespace BetterMods.Profiles
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not list " + FolderName + ": " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not list {0}: {1}", FolderName, e.Message);
             }
 
             return files
@@ -264,7 +264,7 @@ namespace BetterMods.Profiles
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not read the profile file " + path + ": " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not read the profile file {0}: {1}", path, e.Message);
                 error = Tr.T("it could not be read ({0})", ModUpdateRules.DisplayLine(e.Message, 120));
                 return null;
             }
@@ -312,7 +312,7 @@ namespace BetterMods.Profiles
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not open " + FolderName + ": " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not open {0}: {1}", FolderName, e.Message);
                 return false;
             }
         }
@@ -336,7 +336,7 @@ namespace BetterMods.Profiles
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not set the clipboard: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not set the clipboard: {0}", e.Message);
                 return false;
             }
         }
@@ -364,7 +364,7 @@ namespace BetterMods.Profiles
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not read the clipboard: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not read the clipboard: {0}", e.Message);
                 return null;
             }
         }

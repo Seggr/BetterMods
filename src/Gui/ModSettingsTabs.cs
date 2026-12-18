@@ -741,7 +741,7 @@ namespace BetterMods.Gui
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Error("[BetterMods] GuiCompositeSettings." + name + " lookup failed: " + e.Message);
+                BetterModsModSystem.Logger?.Error("[BetterMods] GuiCompositeSettings.{0} lookup failed: {1}", name, e.Message);
                 return null;
             }
         }

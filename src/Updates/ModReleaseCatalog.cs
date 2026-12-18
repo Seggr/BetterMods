@@ -91,7 +91,7 @@ namespace BetterMods.Updates
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not ask the mod DB for the versions of " + modId + ": " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not ask the mod DB for the versions of {0}: {1}", modId, e.Message);
             }
         }
 
@@ -113,7 +113,7 @@ namespace BetterMods.Updates
             if (task.IsFaulted || task.IsCanceled)
             {
                 string reason = task.Exception?.GetBaseException() is ModDbException known ? known.Message : "unexpected error";
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not read the mod DB versions of " + modId + ": " + reason);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not read the mod DB versions of {0}: {1}", modId, reason);
                 entry.State = ReleaseListState.Failed;
                 entry.FailedAtUtc = DateTime.UtcNow;
                 return;
@@ -129,7 +129,7 @@ namespace BetterMods.Updates
 
             if (releases == null)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] The mod DB's version list for " + modId + " could not be read.");
+                BetterModsModSystem.Logger?.Warning("[BetterMods] The mod DB's version list for {0} could not be read.", modId);
                 entry.State = ReleaseListState.Failed;
                 entry.FailedAtUtc = DateTime.UtcNow;
                 return;

@@ -48,7 +48,7 @@ namespace BetterMods.Gui
             catch (Exception e)
             {
                 failed = true;
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not draw a mod card icon button's hover; it stays off this session: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not draw a mod card icon button's hover; it stays off this session: {0}", e.Message);
             }
         }
 

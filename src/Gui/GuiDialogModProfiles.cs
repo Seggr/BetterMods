@@ -187,7 +187,7 @@ namespace BetterMods.Gui
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not start the mod update check: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not start the mod update check: {0}", e.Message);
             }
 
             // Opening always lands on the active profile, matching the main-menu screen.
@@ -214,7 +214,7 @@ namespace BetterMods.Gui
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not reset the profiles dialog position: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not reset the profiles dialog position: {0}", e.Message);
             }
 
             // A fresh open, so no scroll to carry over - the dialog is not disposed when it closes,
@@ -677,7 +677,7 @@ namespace BetterMods.Gui
                 switch (ModPageLinks.Classify(url, out string host))
                 {
                     case ModPageTrust.Trusted:
-                        if (!ModPageLinks.OpenTrusted(url)) BetterModsModSystem.Logger?.Warning("[BetterMods] The mod page was not opened: " + url);
+                        if (!ModPageLinks.OpenTrusted(url)) BetterModsModSystem.Logger?.Warning("[BetterMods] The mod page was not opened: {0}", url);
                         return;
 
                     case ModPageTrust.Untrusted:
@@ -761,7 +761,7 @@ namespace BetterMods.Gui
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not load the warning icon: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not load the warning icon: {0}", e.Message);
                 warningIcon = null;
             }
 
@@ -794,7 +794,7 @@ namespace BetterMods.Gui
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not place the mod list toolbar: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not place the mod list toolbar: {0}", e.Message);
                 return -1.0;
             }
         }
@@ -883,7 +883,7 @@ namespace BetterMods.Gui
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not refresh the profiles dialog toolbar: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not refresh the profiles dialog toolbar: {0}", e.Message);
             }
         }
 
@@ -1332,7 +1332,7 @@ namespace BetterMods.Gui
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Error("[BetterMods] Applying profile '" + viewedProfileId + "' failed.");
+                BetterModsModSystem.Logger?.Error("[BetterMods] Applying profile '{0}' failed.", viewedProfileId);
                 BetterModsModSystem.Logger?.Error(e);
             }
 

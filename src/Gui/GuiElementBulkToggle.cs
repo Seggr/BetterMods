@@ -67,7 +67,7 @@ namespace BetterMods.Gui
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not draw the enable-all checkbox: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not draw the enable-all checkbox: {0}", e.Message);
             }
         }
 

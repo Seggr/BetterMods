@@ -139,7 +139,7 @@ namespace BetterMods.Profiles
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not read the running game version; no profile is hidden: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not read the running game version; no profile is hidden: {0}", e.Message);
                 return "";
             }
         }
@@ -267,7 +267,7 @@ namespace BetterMods.Profiles
                     if (ReadConfigFile(BackupFilePath, out BetterModsConfig backup) == ReadOutcome.Ok)
                     {
                         BetterModsModSystem.Logger?.Warning(
-                            "[BetterMods] " + path + " could not be parsed; recovering from " + BackupFilePath + ".");
+                            "[BetterMods] {0} could not be parsed; recovering from {1}.", path, BackupFilePath);
                         read = backup;
                     }
 
@@ -376,9 +376,10 @@ namespace BetterMods.Profiles
                     string old = profile.Id;
                     profile.Id = Guid.NewGuid().ToString();
                     BetterModsModSystem.Logger?.Warning(
-                        "[BetterMods] Profile file " + files[i].FileName + (string.IsNullOrWhiteSpace(old)
+                        "[BetterMods] Profile file {0}{1}",
+                        files[i].FileName, string.IsNullOrWhiteSpace(old)
                             ? " had no Id; it was given " + profile.Id + "."
-                            : " has the same Id as an earlier file (" + old + "); it was given " + profile.Id + "."));
+                            : " has the same Id as an earlier file (" + old + "); it was given " + profile.Id + ".");
                 }
 
                 profiles.Add(profile);
@@ -406,8 +407,8 @@ namespace BetterMods.Profiles
                     if (actions[i] == StaleArrayAction.SkipHasFile)
                     {
                         BetterModsModSystem.Logger?.Notification(
-                            "[BetterMods] Profile '" + entry.Name + "' (" + entry.Id + ") in " + ConfigFileName +
-                            " already has a profile file; the file is kept and the copy in " + ConfigFileName + " is dropped.");
+                            "[BetterMods] Profile '{0}' ({1}) in {2} already has a profile file; the file is kept and the copy in {3} is dropped.",
+                            entry.Name, entry.Id, ConfigFileName, ConfigFileName);
                         continue;
                     }
 
@@ -416,8 +417,8 @@ namespace BetterMods.Profiles
                         string old = entry.Id;
                         entry.Id = Guid.NewGuid().ToString();
                         BetterModsModSystem.Logger?.Warning(
-                            "[BetterMods] Profile '" + entry.Name + "' in " + ConfigFileName + " had " +
-                            (string.IsNullOrWhiteSpace(old) ? "no Id" : "a repeated Id (" + old + ")") + "; it was given " + entry.Id + ".");
+                            "[BetterMods] Profile '{0}' in {1} had {2}; it was given {3}.",
+                            entry.Name, ConfigFileName, string.IsNullOrWhiteSpace(old) ? "no Id" : "a repeated Id (" + old + ")", entry.Id);
                     }
 
                     profiles.Add(entry);
@@ -425,7 +426,7 @@ namespace BetterMods.Profiles
                 }
 
                 BetterModsModSystem.Logger?.Notification(
-                    "[BetterMods] Moving " + imported + " profile(s) from " + ConfigFileName + " into their own files in " + SafeProfileFolder() + ".");
+                    "[BetterMods] Moving {0} profile(s) from {1} into their own files in {2}.", imported, ConfigFileName, SafeProfileFolder());
             }
 
             int adopted = 0;
@@ -444,8 +445,7 @@ namespace BetterMods.Profiles
             if (adopted > 0)
             {
                 BetterModsModSystem.Logger?.Notification(
-                    "[BetterMods] " + adopted + " profile(s) had no game version; they are now profiles for " +
-                    ProfileGameVersionRules.LogLabel(ClientGameVersion) + ".");
+                    "[BetterMods] {0} profile(s) had no game version; they are now profiles for {1}.", adopted, ProfileGameVersionRules.LogLabel(ClientGameVersion));
             }
 
             return listed;
@@ -468,14 +468,14 @@ namespace BetterMods.Profiles
                 if (File.Exists(backup) || !File.Exists(rawConfigPath)) return true;
 
                 File.Copy(rawConfigPath, backup, overwrite: false);
-                BetterModsModSystem.Logger?.Notification("[BetterMods] Kept a copy of " + ConfigFileName + " before moving its profiles out: " + backup + ".");
+                BetterModsModSystem.Logger?.Notification("[BetterMods] Kept a copy of {0} before moving its profiles out: {1}.", ConfigFileName, backup);
                 return true;
             }
             catch (Exception e)
             {
                 BetterModsModSystem.Logger?.Error(
-                    "[BetterMods] Could not back up " + rawConfigPath + " before moving its profiles out (" + e.Message +
-                    "); the profiles are written to their own files but also stay in " + ConfigFileName + " for now.");
+                    "[BetterMods] Could not back up {0} before moving its profiles out ({1}); the profiles are written to their own files but also stay in {2} for now.",
+                    rawConfigPath, e.Message, ConfigFileName);
                 return false;
             }
         }
@@ -536,7 +536,7 @@ namespace BetterMods.Profiles
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Error("[BetterMods] Could not read " + path + ": " + e.Message);
+                BetterModsModSystem.Logger?.Error("[BetterMods] Could not read {0}: {1}", path, e.Message);
                 return ReadOutcome.Unreadable;
             }
 
@@ -549,7 +549,7 @@ namespace BetterMods.Profiles
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Error("[BetterMods] " + path + " is not readable as a config: " + e.Message);
+                BetterModsModSystem.Logger?.Error("[BetterMods] {0} is not readable as a config: {1}", path, e.Message);
                 return ReadOutcome.Corrupt;
             }
 
@@ -572,13 +572,13 @@ namespace BetterMods.Profiles
                 }
 
                 File.Move(path, target);
-                BetterModsModSystem.Logger?.Error("[BetterMods] Preserved the unreadable config as " + target + ".");
+                BetterModsModSystem.Logger?.Error("[BetterMods] Preserved the unreadable config as {0}.", target);
                 return true;
             }
             catch (Exception e)
             {
                 BetterModsModSystem.Logger?.Error(
-                    "[BetterMods] Could not preserve the unreadable config " + path + ": " + e.Message);
+                    "[BetterMods] Could not preserve the unreadable config {0}: {1}", path, e.Message);
                 return false;
             }
         }
@@ -593,8 +593,8 @@ namespace BetterMods.Profiles
             suspensionLogged = true;
 
             BetterModsModSystem.Logger?.Error(
-                "[BetterMods] " + ConfigFilePath + " exists but could not be read. Profiles are running from memory " +
-                "and this file will not be written until it can be read again, so it cannot be overwritten by defaults.");
+                "[BetterMods] {0} exists but could not be read. Profiles are running from memory " +
+                "and this file will not be written until it can be read again, so it cannot be overwritten by defaults.", ConfigFilePath);
         }
 
         /// <summary>Drops structurally broken entries rather than letting them poison the GUI.</summary>
@@ -709,8 +709,8 @@ namespace BetterMods.Profiles
             if (config.Version > BetterModsConfig.CurrentVersion)
             {
                 BetterModsModSystem.Logger?.Notification(
-                    "[BetterMods] " + ConfigFileName + " was written by a newer BetterMods (schema v" + config.Version +
-                    ", this build writes v" + BetterModsConfig.CurrentVersion + "). Keys this build does not know are kept as they are.");
+                    "[BetterMods] {0} was written by a newer BetterMods (schema v{1}, this build writes v{2}). Keys this build does not know are kept as they are.",
+                    ConfigFileName, config.Version, BetterModsConfig.CurrentVersion);
             }
 
             if (config.Version != version)
@@ -803,7 +803,7 @@ namespace BetterMods.Profiles
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Error("[BetterMods] Could not switch diagnostics recording " + (enabled ? "on." : "off."));
+                BetterModsModSystem.Logger?.Error("[BetterMods] Could not switch diagnostics recording {0}", enabled ? "on." : "off.");
                 BetterModsModSystem.Logger?.Error(e);
                 return false;
             }
@@ -932,7 +932,7 @@ namespace BetterMods.Profiles
                     }
                     else if (target != null && ProfileFiles.Move(name, target))
                     {
-                        BetterModsModSystem.Logger?.Notification("[BetterMods] Profile '" + profile.Name + "' renamed: its file " + name + " is now " + target + ".");
+                        BetterModsModSystem.Logger?.Notification("[BetterMods] Profile '{0}' renamed: its file {1} is now {2}.", profile.Name, name, target);
                         taken.Add(target);
                         name = target;
                         fileOf[profile.Id] = target;
@@ -985,7 +985,7 @@ namespace BetterMods.Profiles
                 }
                 catch (Exception e)
                 {
-                    BetterModsModSystem.Logger?.Error("[BetterMods] Could not write " + path + ".");
+                    BetterModsModSystem.Logger?.Error("[BetterMods] Could not write {0}.", path);
                     BetterModsModSystem.Logger?.Error(e);
                     lastWrittenJson = null;
                     return false;
@@ -1039,7 +1039,7 @@ namespace BetterMods.Profiles
             catch (Exception e)
             {
                 BetterModsModSystem.Logger?.Warning(
-                    "[BetterMods] Atomic replace of " + path + " failed (" + e.Message + "); falling back to copy + move.");
+                    "[BetterMods] Atomic replace of {0} failed ({1}); falling back to copy + move.", path, e.Message);
             }
 
             // Copy FIRST: from here on the old config exists in two places, so the delete below can
@@ -1053,7 +1053,7 @@ namespace BetterMods.Profiles
             catch (Exception e)
             {
                 haveBackup = false;
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not back up " + path + ": " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not back up {0}: {1}", path, e.Message);
             }
 
             try
@@ -1071,12 +1071,12 @@ namespace BetterMods.Profiles
                     {
                         File.Copy(backup, path, overwrite: true);
                         BetterModsModSystem.Logger?.Error(
-                            "[BetterMods] Could not install the new config; the previous one was restored from " + backup + ".");
+                            "[BetterMods] Could not install the new config; the previous one was restored from {0}.", backup);
                     }
                     catch (Exception restoreFailed)
                     {
                         BetterModsModSystem.Logger?.Error(
-                            "[BetterMods] Could not restore " + path + " from " + backup + ": " + restoreFailed.Message);
+                            "[BetterMods] Could not restore {0} from {1}: {2}", path, backup, restoreFailed.Message);
                     }
                 }
 
@@ -1219,9 +1219,8 @@ namespace BetterMods.Profiles
                 if (created != null)
                 {
                     BetterModsModSystem.Logger?.Notification(
-                        "[BetterMods] Migrated a copy of profile '" + source.Name + "' (" + ProfileGameVersionRules.LogLabel(source.GameVersion) +
-                        ") to " + ProfileGameVersionRules.LogLabel(ClientGameVersion) + ": " + plan.Installed.Count + " mods on, " +
-                        plan.TurnedOff.Count + " off. The original is unchanged.");
+                        "[BetterMods] Migrated a copy of profile '{0}' ({1}) to {2}: {3} mods on, {4} off. The original is unchanged.",
+                        source.Name, ProfileGameVersionRules.LogLabel(source.GameVersion), ProfileGameVersionRules.LogLabel(ClientGameVersion), plan.Installed.Count, plan.TurnedOff.Count);
                 }
 
                 return created;
@@ -1385,8 +1384,7 @@ namespace BetterMods.Profiles
                 if (!Visible(profile))
                 {
                     BetterModsModSystem.Logger?.Warning(
-                        "[BetterMods] Not applying profile '" + profile.Name + "': it is for " +
-                        ProfileGameVersionRules.LogLabel(profile.GameVersion) + ".");
+                        "[BetterMods] Not applying profile '{0}': it is for {1}.", profile.Name, ProfileGameVersionRules.LogLabel(profile.GameVersion));
                     NoteProblem(OtherVersionProfile);
                     return false;
                 }
@@ -1792,9 +1790,8 @@ namespace BetterMods.Profiles
                     clientTouched = true;
 
                     BetterModsModSystem.Logger?.Notification(
-                        "[BetterMods] Installed " + newKey + "; " +
-                        (viewedOn ? "profile '" + viewed.Name + "' now uses it" : "no profile was switched to it") +
-                        ", every other profile keeps its previous choice.");
+                        "[BetterMods] Installed {0}; {1}, every other profile keeps its previous choice.",
+                        newKey, viewedOn ? "profile '" + viewed.Name + "' now uses it" : "no profile was switched to it");
                 }
 
                 bool written = !clientTouched || (clientKnown && WriteClientDisabledMods(client));
@@ -1803,12 +1800,12 @@ namespace BetterMods.Profiles
                 if (!written)
                 {
                     BetterModsModSystem.Logger?.Error(
-                        "[BetterMods] The game's disabled-mods setting could not be updated for what was just installed." +
-                        (sharedInstall != null ? " No BetterMods version was selected." : ""));
+                        "[BetterMods] The game's disabled-mods setting could not be updated for what was just installed.{0}",
+                        sharedInstall != null ? " No BetterMods version was selected." : "");
                 }
                 else if (sharedInstall != null)
                 {
-                    BetterModsModSystem.Logger?.Notification(sharedInstall);
+                    BetterModsModSystem.Logger?.Notification("{0}", sharedInstall);
                 }
 
                 return written;
@@ -1899,8 +1896,8 @@ namespace BetterMods.Profiles
                 if (baseline != null && !baseline.SequenceEqual(SortedClean(current), StringComparer.OrdinalIgnoreCase))
                 {
                     BetterModsModSystem.Logger?.Notification(
-                        "[BetterMods] Mod enable/disable changes made outside BetterMods were not adopted into profile '" + active.Name +
-                        "': it is for " + ProfileGameVersionRules.LogLabel(active.GameVersion) + ".");
+                        "[BetterMods] Mod enable/disable changes made outside BetterMods were not adopted into profile '{0}': it is for {1}.",
+                        active.Name, ProfileGameVersionRules.LogLabel(active.GameVersion));
                 }
 
                 SetBaseline(current);
@@ -1937,7 +1934,7 @@ namespace BetterMods.Profiles
             if (changed)
             {
                 BetterModsModSystem.Logger?.Notification(
-                    "[BetterMods] Adopted mod enable/disable changes made outside BetterMods into profile '" + active.Name + "'.");
+                    "[BetterMods] Adopted mod enable/disable changes made outside BetterMods into profile '{0}'.", active.Name);
             }
 
             SetBaseline(current);
@@ -2527,8 +2524,8 @@ namespace BetterMods.Profiles
                 if (binding != null && IsForeignCopy(binding, savegameId, saveFilePath))
                 {
                     BetterModsModSystem.Logger?.Notification(
-                        "[BetterMods] Savegame identifier '" + savegameId + "' is claimed by both '" + binding.SaveFilePath +
-                        "' and '" + saveFilePath + "' — this world is a copy. Giving it its own binding.");
+                        "[BetterMods] Savegame identifier '{0}' is claimed by both '{1}' and '{2}' — this world is a copy. Giving it its own binding.",
+                        savegameId, binding.SaveFilePath, saveFilePath);
                     binding = null;
                 }
 
@@ -2540,8 +2537,8 @@ namespace BetterMods.Profiles
                     if (string.IsNullOrWhiteSpace(saveFilePath) && CountBindingsWithId(savegameId) > 0)
                     {
                         BetterModsModSystem.Logger?.Notification(
-                            "[BetterMods] Not binding savegame '" + savegameId +
-                            "': that identifier is shared by more than one known world and no file path is available here.");
+                            "[BetterMods] Not binding savegame '{0}': that identifier is shared by more than one known world and no file path is available here.",
+                            savegameId);
                         return false;
                     }
 
@@ -2681,8 +2678,8 @@ namespace BetterMods.Profiles
             if (string.IsNullOrWhiteSpace(saveFilePath))
             {
                 BetterModsModSystem.Logger?.Notification(
-                    "[BetterMods] Savegame identifier '" + id + "' is shared by " + byId.Count +
-                    " known worlds and no file path was supplied, so it cannot be told which one this is.");
+                    "[BetterMods] Savegame identifier '{0}' is shared by {1} known worlds and no file path was supplied, so it cannot be told which one this is.",
+                    id, byId.Count);
                 return null;
             }
 
@@ -2710,7 +2707,7 @@ namespace BetterMods.Profiles
             catch (Exception e)
             {
                 BetterModsModSystem.Logger?.Warning(
-                    "[BetterMods] Could not stat '" + binding.SaveFilePath + "': " + e.Message);
+                    "[BetterMods] Could not stat '{0}': {1}", binding.SaveFilePath, e.Message);
                 return false;
             }
         }
@@ -2831,7 +2828,7 @@ namespace BetterMods.Profiles
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Blocklist check failed for '" + entry + "': " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Blocklist check failed for '{0}': {1}", entry, e.Message);
                 return false;
             }
         }
@@ -2876,7 +2873,7 @@ namespace BetterMods.Profiles
 
         private static void NoteProblem(TrMessage problem)
         {
-            BetterModsModSystem.Logger?.Warning("[BetterMods] " + problem.English + ".");
+            BetterModsModSystem.Logger?.Warning("[BetterMods] {0}.", problem.English);
             writeProblem ??= problem;
         }
 
@@ -2909,7 +2906,7 @@ namespace BetterMods.Profiles
             }
             catch (Exception e)
             {
-                if (!unreadableLogged) BetterModsModSystem.Logger?.Warning("[BetterMods] Could not read ClientSettings.DisabledMods: " + e.Message);
+                if (!unreadableLogged) BetterModsModSystem.Logger?.Warning("[BetterMods] Could not read ClientSettings.DisabledMods: {0}", e.Message);
                 unreadableLogged = true;
                 entries = new List<string>();
                 return false;

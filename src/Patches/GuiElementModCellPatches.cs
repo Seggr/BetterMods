@@ -148,7 +148,7 @@ namespace BetterMods.Patches
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not draw a mod icon (vanilla passthrough): " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not draw a mod icon (vanilla passthrough): {0}", e.Message);
             }
         }
 
@@ -202,7 +202,7 @@ namespace BetterMods.Patches
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not draw a mod row's text (vanilla passthrough): " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not draw a mod row's text (vanilla passthrough): {0}", e.Message);
                 return 0.0;
             }
         }
@@ -350,8 +350,7 @@ namespace BetterMods.Patches
         public static void ReportMiss(string methodName, string what)
         {
             BetterModsModSystem.Logger?.Warning(
-                "[BetterMods] GuiElementModCell." + methodName + " does not look like it did in 1.23.0 (" + what
-                + " not found); the mod rows stay vanilla.");
+                "[BetterMods] GuiElementModCell.{0} does not look like it did in 1.23.0 ({1} not found); the mod rows stay vanilla.", methodName, what);
         }
     }
 
@@ -555,7 +554,7 @@ namespace BetterMods.Patches
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not move a mod's version warning into its tooltip: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not move a mod's version warning into its tooltip: {0}", e.Message);
             }
         }
     }
@@ -672,7 +671,7 @@ namespace BetterMods.Patches
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not pin a mod card's height: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not pin a mod card's height: {0}", e.Message);
             }
         }
     }

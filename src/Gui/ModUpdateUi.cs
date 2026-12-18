@@ -160,7 +160,7 @@ namespace BetterMods.Gui
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not measure the restart notice: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not measure the restart notice: {0}", e.Message);
                 return 54.0;
             }
         }

@@ -183,8 +183,8 @@ namespace BetterMods
                 catch (Exception e)
                 {
                     BetterModsModSystem.Logger?.Error(
-                        "[BetterMods] Patch class " + type.FullName + " could not be applied on this game " +
-                        "version; the feature it provides stays vanilla and the other patches are unaffected.");
+                        "[BetterMods] Patch class {0} could not be applied on this game " +
+                        "version; the feature it provides stays vanilla and the other patches are unaffected.", type.FullName);
                     BetterModsModSystem.Logger?.Error(e);
                 }
             }
@@ -221,7 +221,7 @@ namespace BetterMods
             catch (Exception e)
             {
                 // Worst case the player sees the pre-fix behaviour: patches gone until the next world.
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not schedule the patch check: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not schedule the patch check: {0}", e.Message);
             }
         }
 
@@ -305,7 +305,7 @@ namespace BetterMods
             catch (Exception e)
             {
                 BetterModsModSystem.Logger?.Warning(
-                    "[BetterMods] Could not read the disabled-mods setting, carrying on as enabled: " + e.Message);
+                    "[BetterMods] Could not read the disabled-mods setting, carrying on as enabled: {0}", e.Message);
                 return null;
             }
 
@@ -319,7 +319,7 @@ namespace BetterMods
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not list the installed BetterMods versions: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not list the installed BetterMods versions: {0}", e.Message);
             }
 
             if (SelfDisableRule.StaysOffOnRearm(disabled, BetterModsModSystem.ModId, RunningVersion(), installed))
@@ -389,17 +389,16 @@ namespace BetterMods
                 if (runningVersion == null)
                 {
                     BetterModsModSystem.Logger?.Warning(
-                        "[BetterMods] Could not determine this copy's version (no readable modinfo.json beside '" +
-                        location + "'); only a bare '" + BetterModsModSystem.ModId +
-                        "' entry in the disabled mods will switch BetterMods off this session.");
+                        "[BetterMods] Could not determine this copy's version (no readable modinfo.json beside '{0}'); only a bare '{1}" +
+                        "' entry in the disabled mods will switch BetterMods off this session.", location, BetterModsModSystem.ModId);
                 }
             }
             catch (Exception e)
             {
                 runningVersion = null;
                 BetterModsModSystem.Logger?.Warning(
-                    "[BetterMods] Could not determine this copy's version (" + e.Message + "); only a bare '" +
-                    BetterModsModSystem.ModId + "' entry in the disabled mods will switch BetterMods off this session.");
+                    "[BetterMods] Could not determine this copy's version ({0}); only a bare '{1}' entry in the disabled mods will switch BetterMods off this session.",
+                    e.Message, BetterModsModSystem.ModId);
             }
 
             return runningVersion;

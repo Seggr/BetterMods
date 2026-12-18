@@ -55,7 +55,7 @@ namespace BetterMods.Gui
             {
                 // Unknown: treat as a server, the cautious side (server files read-only).
                 remote = true;
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Config editor: could not tell single player from multiplayer: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Config editor: could not tell single player from multiplayer: {0}", e.Message);
             }
 
             editor = new ConfigEditor(group, new ConfigEditorHost
@@ -100,7 +100,7 @@ namespace BetterMods.Gui
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not reset the config editor position: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not reset the config editor position: {0}", e.Message);
             }
 
             Compose();

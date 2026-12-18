@@ -97,7 +97,7 @@ namespace BetterMods.Updates
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not look up an inline image: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not look up an inline image: {0}", e.Message);
                 return null;
             }
         }
@@ -141,7 +141,7 @@ namespace BetterMods.Updates
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not clear the inline image cache: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not clear the inline image cache: {0}", e.Message);
             }
         }
 
@@ -190,7 +190,7 @@ namespace BetterMods.Updates
                 if (task.IsFaulted)
                 {
                     string reason = task.Exception?.GetBaseException() is ModDbException known ? known.Message : "unexpected error";
-                    BetterModsModSystem.Logger?.Warning("[BetterMods] Could not load an inline image: " + reason);
+                    BetterModsModSystem.Logger?.Warning("[BetterMods] Could not load an inline image: {0}", reason);
                 }
 
                 entry.State = ImageState.None;
@@ -208,7 +208,7 @@ namespace BetterMods.Updates
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not upload an inline image: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not upload an inline image: {0}", e.Message);
                 entry.State = ImageState.None;
             }
             finally

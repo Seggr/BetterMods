@@ -135,7 +135,7 @@ namespace BetterMods.Profiles
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Error("[BetterMods] Could not switch '" + group.ModId + "' in profile '" + profileId + "'.");
+                BetterModsModSystem.Logger?.Error("[BetterMods] Could not switch '{0}' in profile '{1}'.", group.ModId, profileId);
                 BetterModsModSystem.Logger?.Error(e);
                 return false;
             }
@@ -175,7 +175,7 @@ namespace BetterMods.Profiles
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Error("[BetterMods] Could not switch " + groups.Count + " mods in profile '" + profileId + "'.");
+                BetterModsModSystem.Logger?.Error("[BetterMods] Could not switch {0} mods in profile '{1}'.", groups.Count, profileId);
                 BetterModsModSystem.Logger?.Error(e);
                 return false;
             }
@@ -201,7 +201,7 @@ namespace BetterMods.Profiles
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Error("[BetterMods] Could not select a version of '" + group.ModId + "'.");
+                BetterModsModSystem.Logger?.Error("[BetterMods] Could not select a version of '{0}'.", group.ModId);
                 BetterModsModSystem.Logger?.Error(e);
                 return false;
             }
@@ -289,8 +289,8 @@ namespace BetterMods.Profiles
                 // handling of odd suffixes can manage. Leave the group in discovery order rather
                 // than losing it: the selection logic below still works, just not newest-first.
                 BetterModsModSystem.Logger?.Warning(
-                    "[BetterMods] Could not order the installed versions of '" + group.ModId +
-                    "': " + e.Message + ". It is displayed in discovery order and its version choice will not be rewritten.");
+                    "[BetterMods] Could not order the installed versions of '{0}': {1}. It is displayed in discovery order and its version choice will not be rewritten.",
+                    group.ModId, e.Message);
                 return false;
             }
 

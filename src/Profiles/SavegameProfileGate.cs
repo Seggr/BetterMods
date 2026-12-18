@@ -576,7 +576,7 @@ namespace BetterMods.Profiles
         /// <summary>Says why no copy was made, then goes back to the world list. Never throws.</summary>
         private static void ShowMigrateFailure(ScreenManager screenManager, TrMessage problem)
         {
-            BetterModsModSystem.Logger?.Error("[BetterMods] Could not copy the world's profile for this game version: " + problem?.English);
+            BetterModsModSystem.Logger?.Error("[BetterMods] Could not copy the world's profile for this game version: {0}", problem?.English);
 
             try
             {
@@ -619,8 +619,8 @@ namespace BetterMods.Profiles
                     Tr.T("Could not switch mod profiles for this world, so it loaded with the mods that were already set.") + " " + problem?.Local + ".";
 
                 BetterModsModSystem.Logger?.Error(
-                    "[BetterMods] Could not switch profile for this world (" + problem?.English +
-                    "); it starts with the current mods, and its profile binding and recorded mods are left alone.");
+                    "[BetterMods] Could not switch profile for this world ({0}" +
+                    "); it starts with the current mods, and its profile binding and recorded mods are left alone.", problem?.English);
             }
 
             SyncServerArgs(serverargs);
@@ -687,9 +687,8 @@ namespace BetterMods.Profiles
             if (repairMode || info.NeedsUpgrade)
             {
                 BetterModsModSystem.Logger?.Notification(
-                    "[BetterMods] Not mirroring the profile into '" + saveFilePath + "': this start is " +
-                    (repairMode ? "a corrupt-save repair." : "a database upgrade.") +
-                    " The mirror is refreshed on the next normal start.");
+                    "[BetterMods] Not mirroring the profile into '{0}': this start is {1} The mirror is refreshed on the next normal start.",
+                    saveFilePath, repairMode ? "a corrupt-save repair." : "a database upgrade.");
                 return;
             }
 
@@ -859,8 +858,8 @@ namespace BetterMods.Profiles
                 if (appliedOther != null)
                 {
                     BetterModsModSystem.Logger?.Notification(
-                        "[BetterMods] World '" + savegameId + "' loaded with the mods of profile '" + appliedOther.Name + "', which is for " +
-                        ProfileGameVersionRules.LogLabel(appliedOther.GameVersion) + ".");
+                        "[BetterMods] World '{0}' loaded with the mods of profile '{1}', which is for {2}.",
+                        savegameId, appliedOther.Name, ProfileGameVersionRules.LogLabel(appliedOther.GameVersion));
 
                     lines.Add(Tr.T("This world loaded with the mods of {0}.", loadedWith)); // tr: {0} is a profile name in quotes
                 }
@@ -875,7 +874,7 @@ namespace BetterMods.Profiles
                         : "\"" + boundName + "\"";
 
                     BetterModsModSystem.Logger?.Notification(
-                        "[BetterMods] World '" + savegameId + "' is bound to profile '" + boundId + "' but loaded with '" + (appliedOther ?? active).Name + "'.");
+                        "[BetterMods] World '{0}' is bound to profile '{1}' but loaded with '{2}'.", savegameId, boundId, (appliedOther ?? active).Name);
 
                     lines.Add(Tr.T("This world is bound to the mod profile {0}, but it loaded with {1}.", boundName, loadedWith)); // tr: {0} and {1} are profile names in quotes
                 }
@@ -923,7 +922,7 @@ namespace BetterMods.Profiles
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not queue the profile notice: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not queue the profile notice: {0}", e.Message);
             }
         }
 
@@ -935,7 +934,7 @@ namespace BetterMods.Profiles
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not show the profile mismatch notice: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not show the profile mismatch notice: {0}", e.Message);
             }
         }
 

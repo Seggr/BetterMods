@@ -233,7 +233,7 @@ namespace BetterMods.Gui
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not restore the mod list scroll position: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not restore the mod list scroll position: {0}", e.Message);
             }
         }
 
@@ -572,7 +572,7 @@ namespace BetterMods.Gui
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not refresh the mod list toolbar: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not refresh the mod list toolbar: {0}", e.Message);
             }
         }
 
@@ -591,7 +591,7 @@ namespace BetterMods.Gui
             catch (Exception e)
             {
                 // Negative: FitsWidth then says no, and the screen goes without a toolbar.
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not place the mod list toolbar: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not place the mod list toolbar: {0}", e.Message);
                 return -1.0;
             }
         }
@@ -1210,7 +1210,7 @@ namespace BetterMods.Gui
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not fit the mods screen beside the sidebar: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not fit the mods screen beside the sidebar: {0}", e.Message);
             }
         }
 
@@ -1249,7 +1249,7 @@ namespace BetterMods.Gui
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not hide the vanilla Browse Online Mods button: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not hide the vanilla Browse Online Mods button: {0}", e.Message);
             }
 
             return false;
@@ -1410,7 +1410,7 @@ namespace BetterMods.Gui
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not show the mod update status: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not show the mod update status: {0}", e.Message);
             }
 
             return added;
@@ -1785,7 +1785,7 @@ namespace BetterMods.Gui
                 switch (ModPageLinks.Classify(url, out string host))
                 {
                     case ModPageTrust.Trusted:
-                        if (!ModPageLinks.OpenTrusted(url)) BetterModsModSystem.Logger?.Warning("[BetterMods] The mod page was not opened: " + url);
+                        if (!ModPageLinks.OpenTrusted(url)) BetterModsModSystem.Logger?.Warning("[BetterMods] The mod page was not opened: {0}", url);
                         then?.Invoke();
                         return;
 
@@ -1836,7 +1836,7 @@ namespace BetterMods.Gui
                     _ => true
                 };
 
-                if (!opened) BetterModsModSystem.Logger?.Warning("[BetterMods] The mod page was not opened: " + url);
+                if (!opened) BetterModsModSystem.Logger?.Warning("[BetterMods] The mod page was not opened: {0}", url);
                 then?.Invoke();
             }, manager, screen, popupKind: PopupKinds.OpenModPage));
         }
@@ -1863,7 +1863,7 @@ namespace BetterMods.Gui
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not add the mod card tooltip: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not add the mod card tooltip: {0}", e.Message);
                 return null;
             }
         }
@@ -2028,7 +2028,7 @@ namespace BetterMods.Gui
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Error("[BetterMods] Applying profile '" + viewedProfileId + "' failed.");
+                BetterModsModSystem.Logger?.Error("[BetterMods] Applying profile '{0}' failed.", viewedProfileId);
                 BetterModsModSystem.Logger?.Error(e);
             }
 

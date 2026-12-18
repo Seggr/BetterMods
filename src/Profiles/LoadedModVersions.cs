@@ -111,7 +111,7 @@ namespace BetterMods.Profiles
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not record which mod versions this session loaded: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not record which mod versions this session loaded: {0}", e.Message);
             }
         }
 
@@ -155,7 +155,7 @@ namespace BetterMods.Profiles
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not check an early-loaded mod: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not check an early-loaded mod: {0}", e.Message);
                 return false;
             }
         }
@@ -207,7 +207,7 @@ namespace BetterMods.Profiles
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not work out whether a restart is needed: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not work out whether a restart is needed: {0}", e.Message);
             }
 
             return ids;

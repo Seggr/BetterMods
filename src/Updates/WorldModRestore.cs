@@ -122,8 +122,8 @@ namespace BetterMods.Updates
 
                 if (ProfileStore.PersistenceSuspended)
                 {
-                    BetterModsModSystem.Logger?.Warning("[BetterMods] Restore: the profile config is unreadable, so this world's missing mods (" +
-                        string.Join(", ", WorldRestoreRules.Keys(missing)) + ") are not offered.");
+                    BetterModsModSystem.Logger?.Warning("[BetterMods] Restore: the profile config is unreadable, so this world's missing mods ({0}) are not offered.",
+                        string.Join(", ", WorldRestoreRules.Keys(missing)));
                     return false;
                 }
 
@@ -135,8 +135,8 @@ namespace BetterMods.Updates
                 ModProfile target = TargetProfile(info, saveFilePath, active);
                 string restartNotice = RestartNotice(missing);
 
-                BetterModsModSystem.Logger?.Notification("[BetterMods] Restore: world '" + info.WorldName + "' recorded mods that are not installed: " +
-                    string.Join(", ", WorldRestoreRules.Keys(missing)) + ". Asking whether to download them into profile '" + target.Name + "'.");
+                BetterModsModSystem.Logger?.Notification("[BetterMods] Restore: world '{0}' recorded mods that are not installed: {1}. Asking whether to download them into profile '{2}'.",
+                    info.WorldName, string.Join(", ", WorldRestoreRules.Keys(missing)), target.Name);
 
                 screenManager.LoadScreen(new GuiScreenBetterModsConfirm(
                     WorldRestoreRules.PromptTitle(missing.Count),
@@ -195,8 +195,8 @@ namespace BetterMods.Updates
                         return;
 
                     case BetterModsConfirmChoice.Extra:
-                        BetterModsModSystem.Logger?.Notification("[BetterMods] Restore: the player chose to play without " +
-                            string.Join(", ", WorldRestoreRules.Keys(missing)) + ".");
+                        BetterModsModSystem.Logger?.Notification("[BetterMods] Restore: the player chose to play without {0}.",
+                            string.Join(", ", WorldRestoreRules.Keys(missing)));
                         resume(WorldRestoreRules.Keys(missing));
                         return;
 
@@ -450,7 +450,7 @@ namespace BetterMods.Updates
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Restore: could not show the error notice: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Restore: could not show the error notice: {0}", e.Message);
             }
 
             try

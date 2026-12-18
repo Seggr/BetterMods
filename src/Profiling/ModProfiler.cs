@@ -339,7 +339,7 @@ namespace BetterMods.Profiling
                     if (!LoggedOnce.Add(id ?? "")) return;
                 }
 
-                BetterModsModSystem.Logger?.Warning(message);
+                BetterModsModSystem.Logger?.Warning("{0}", message);
             }
             catch (Exception)
             {

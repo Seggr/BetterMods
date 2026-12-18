@@ -109,7 +109,7 @@ namespace BetterMods.Profiles
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not read ScreenManager.allMods: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not read ScreenManager.allMods: {0}", e.Message);
                 return new List<ModContainer>();
             }
         }

@@ -55,7 +55,7 @@ namespace BetterMods.Patches
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not reload a cloned world config's playstyles: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not reload a cloned world config's playstyles: {0}", e.Message);
             }
         }
     }
