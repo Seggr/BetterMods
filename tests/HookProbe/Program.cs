@@ -17,6 +17,8 @@ namespace BetterMods.HookProbe
     /// <item><c>locate</c>: loads a hook dll and calls its own locate logic, loading no mod.</item>
     /// <item><c>launch</c>: the hook is a REAL startup hook (DOTNET_STARTUP_HOOKS); the probe replays
     /// the startup events it waits for, then optionally the game's world-load unpack and load.</item>
+    /// <item><c>datapath</c>: started without <c>--dataPath</c>; reports only HookPaths.DataPath and the
+    /// dev-environment rule, touching no file.</item>
     /// </list>
     /// In both modes nothing of the hook that touches a mod runs until every path it resolves has been
     /// checked to be inside BM_PROBE_ROOT.
@@ -32,7 +34,8 @@ namespace BetterMods.HookProbe
             int exit = 1;
             try
             {
-                exit = Env("BM_PROBE_MODE") == "launch" ? Launch() : Locate();
+                string mode = Env("BM_PROBE_MODE");
+                exit = mode == "launch" ? Launch() : mode == "datapath" ? DataPath() : Locate();
             }
             catch (Exception e)
             {
@@ -73,6 +76,28 @@ namespace BetterMods.HookProbe
             Result["Locator"] = "HookPaths.FindModAssemblies (needs exactly one candidate)";
             Result["Candidates"] = candidates;
             Result["Located"] = candidates.Count == 1 ? candidates[0] : null;
+            return 0;
+        }
+
+        /// <summary>
+        /// Only HookPaths.DataPath and the dev-environment rule behind it, run WITHOUT --dataPath so the
+        /// rule decides. Reading DataPath only probes for folders: it reads no file and writes nothing, so
+        /// it is safe even when the answer is the player's real data folder. Nothing else of the hook
+        /// (mod search paths, clientsettings.json, the log) is touched in this mode.
+        /// </summary>
+        private static int DataPath()
+        {
+            Assembly hook = Assembly.LoadFrom(Env("BM_PROBE_HOOK"));
+            Type type = hook.GetType("BetterMods.Hook.HookPaths", throwOnError: true);
+
+            Result["Paths"] = new SortedDictionary<string, string>
+            {
+                ["GameDirectory"] = (string)type.GetProperty("GameDirectory").GetValue(null),
+                ["DataPath"] = (string)type.GetProperty("DataPath").GetValue(null)
+            };
+            Result["IsDevEnvironment"] = (bool)Invoke(type, "IsDevEnvironment");
+            Result["KnownFolderAppData"] = Environment.GetFolderPath(
+                Environment.SpecialFolder.ApplicationData, Environment.SpecialFolderOption.DoNotVerify);
             return 0;
         }
 
