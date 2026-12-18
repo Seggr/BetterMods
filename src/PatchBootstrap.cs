@@ -103,6 +103,11 @@ namespace BetterMods
 
                 EnsureProfileStore();
 
+                // The opt-in diagnostics recorder: reads its setting now that the store is loaded and, when on,
+                // starts recording - before the patches go in, so on a cold launch (the startup hook) it is
+                // active before the singleplayer server's first StartPre. Once per process; never throws.
+                Diagnostics.DiagnosticsRecorder.Start();
+
                 // Registers the mod DB browser's inline-image VTML tag into the process-global
                 // VtmlUtil.TagConverters, exactly once. Here (not in a surface) because this is the single
                 // idempotent startup path both callers take, and the dictionary is static and persists;

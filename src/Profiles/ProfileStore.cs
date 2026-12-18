@@ -754,6 +754,52 @@ namespace BetterMods.Profiles
             }
         }
 
+        // ---------------------------------------------------------------- diagnostics recorder
+
+        /// <summary>
+        /// The diagnostics recorder's settings (<see cref="BetterModsConfig.Diagnostics"/>), normalized - a
+        /// copy, defaults (off) when absent. <c>Diagnostics.DiagnosticsRecorder.Start</c> asks once per launch,
+        /// from <c>PatchBootstrap</c> right after the store is loaded; the Mods screen's Diagnostics button asks
+        /// for its tooltip and its "turn it on?" question.
+        /// </summary>
+        public static Diagnostics.DiagnosticsSettings DiagnosticsConfig
+        {
+            get
+            {
+                lock (Lock)
+                {
+                    EnsureLoaded();
+                    return Diagnostics.DiagnosticsSettings.Normalized(config?.Diagnostics);
+                }
+            }
+        }
+
+        /// <summary>
+        /// Switches diagnostics recording on in <c>bettermods.json</c> (<c>Diagnostics.Enabled</c>; the other
+        /// diagnostics settings are kept) and saves. It takes effect at the next launch - the recorder reads the
+        /// setting once per process. False when the save failed or persistence is suspended (the change then
+        /// lasts for this session only, like every other change). Never throws.
+        /// </summary>
+        public static bool EnableDiagnostics()
+        {
+            try
+            {
+                lock (Lock)
+                {
+                    EnsureLoaded();
+                    config.Diagnostics ??= new Diagnostics.DiagnosticsSettings();
+                    config.Diagnostics.Enabled = true;
+                    return Save();
+                }
+            }
+            catch (Exception e)
+            {
+                BetterModsModSystem.Logger?.Error("[BetterMods] Could not switch diagnostics recording on.");
+                BetterModsModSystem.Logger?.Error(e);
+                return false;
+            }
+        }
+
         // ---------------------------------------------------------------- trusted link hosts
 
         /// <summary>

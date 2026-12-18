@@ -63,7 +63,15 @@ namespace BetterMods.Updates
                 PooledConnectionLifetime = TimeSpan.FromMinutes(5)
             };
 
-            HttpClient client = new HttpClient(handler) { Timeout = Timeout.InfiniteTimeSpan };
+            // Opt-in diagnostics: time every request (host + path, status, duration) - only when recording this
+            // launch. The client is created on first use, after the setting was read at startup.
+            HttpMessageHandler chain = handler;
+            if (Diagnostics.DiagnosticsRecorder.Active)
+            {
+                chain = new Diagnostics.DiagnosticsHttpHandler(handler, Diagnostics.DiagnosticsRecorder.Enqueue);
+            }
+
+            HttpClient client = new HttpClient(chain) { Timeout = Timeout.InfiniteTimeSpan };
             client.DefaultRequestHeaders.UserAgent.ParseAdd("BetterMods-VintageStory-ModManager");
             return client;
         }

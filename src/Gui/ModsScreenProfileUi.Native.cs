@@ -96,6 +96,7 @@ namespace BetterMods.Gui
             List<ModListChip> chips;
             List<double> chipWidths;
             List<ModRect> footerRects;
+            ModRect? diagnosticsRect;
 
             try
             {
@@ -181,6 +182,18 @@ namespace BetterMods.Gui
                 if (reload != null) footerWidths.Add(ModManagerLayoutRules.ButtonWidth(LabelWidth(reload.Text, guiScale)));
                 if (openFolder != null) footerWidths.Add(ModManagerLayoutRules.ButtonWidth(LabelWidth(openFolder.Text, guiScale)));
                 footerRects = ModManagerLayoutRules.PackRight(barRow, footerWidths, ModManagerLayoutRules.StatusButtonGap, ModManagerLayoutRules.StatusButtonHeight).ToList();
+
+                // BetterMods' Diagnostics joins them on the left, a utility button like those two - only while the
+                // status line keeps its minimum width (at the native layout's minimum width it always does).
+                diagnosticsRect = null;
+                double diagnosticsWidth = ModManagerLayoutRules.ButtonWidth(LabelWidth(Diagnostics.DiagnosticsEntryRules.ButtonLabel, guiScale));
+                double footerLeftNow = footerRects.Count > 0 ? footerRects.Min(r => r.X) : barRow.Right;
+                double diagnosticsX = footerLeftNow - (footerRects.Count > 0 ? ModManagerLayoutRules.StatusButtonGap : 0.0) - diagnosticsWidth;
+                if (diagnosticsX - ModManagerLayoutRules.Gap - (barRow.X + 4.0) >= MinStatusWidth)
+                {
+                    diagnosticsRect = new ModRect(diagnosticsX, barRow.Y + (barRow.Height - ModManagerLayoutRules.StatusButtonHeight) / 2.0,
+                        diagnosticsWidth, ModManagerLayoutRules.StatusButtonHeight);
+                }
             }
             catch (Exception e)
             {
@@ -321,8 +334,18 @@ namespace BetterMods.Gui
                 added.Add(selfBounds);
             }
 
-            // Status bar: the line at the left, vanilla's buttons at the right.
+            // Status bar: the line at the left, Diagnostics and vanilla's buttons at the right.
             double footerLeft = footerRects.Count > 0 ? footerRects.Min(r => r.X) : frame.StatusBar.Right;
+            if (diagnosticsRect.HasValue)
+            {
+                ElementBounds diagnosticsBounds = MenuLayout.ButtonBoundsAt(diagnosticsRect.Value);
+                ElementBounds diagnosticsHover = MenuLayout.ButtonBoundsAt(diagnosticsRect.Value);
+                AddDiagnosticsButton(screen, composer, diagnosticsBounds, diagnosticsHover);
+                added.Add(diagnosticsBounds);
+                added.Add(diagnosticsHover);
+                footerLeft = Math.Min(footerLeft, diagnosticsRect.Value.X);
+            }
+
             ModRect statusLine = new ModRect(frame.StatusBar.X + 4.0, frame.StatusBar.Y + 2.0 + (frame.StatusBar.Height - 2.0 - 18.0) / 2.0,
                 footerLeft - ModManagerLayoutRules.Gap - frame.StatusBar.X - 4.0, 18.0);
             ElementBounds statusBarBounds = Fixed(statusLine);

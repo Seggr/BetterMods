@@ -108,6 +108,19 @@ namespace BetterMods.Profiles
         public bool AllowEarlyLoad = true;
 
         /// <summary>
+        /// The opt-in local diagnostics recorder (<c>Diagnostics\DiagnosticsRecorder</c>,
+        /// <c>docs\DIAGNOSTICS-FORMAT.md</c>): <c>Enabled</c> (default false), <c>MaxDiskMB</c> (50),
+        /// <c>SlowCallMs</c> (50), <c>RecordHardware</c> (true). Read once per launch when the patches are
+        /// installed (with the startup hook: before the singleplayer server's first <c>StartPre</c>), so a
+        /// change takes effect at the next launch. Null or absent = the defaults (off).
+        /// <para>
+        /// Added WITHOUT a schema bump, like <see cref="AllowEarlyLoad"/>: absent in every older file, kept by
+        /// every v6+ build that does not know it (<see cref="UnknownKeys"/>).
+        /// </para>
+        /// </summary>
+        public BetterMods.Diagnostics.DiagnosticsSettings Diagnostics = new BetterMods.Diagnostics.DiagnosticsSettings();
+
+        /// <summary>
         /// Keys this build does not know (written by a newer BetterMods), kept so a load/save round
         /// trip does not drop them. Never read.
         /// </summary>

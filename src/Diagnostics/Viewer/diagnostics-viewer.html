@@ -1,0 +1,2103 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- No network, ever: the page only reads the files the player picks or drops, and the data script
+     the mod writes next to it ('self' = this page's own folder on file://). -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'">
+<title>BetterMods diagnostics</title>
+<!--
+  BetterMods offline diagnostics viewer (FEAT-0031). One self-contained page: no CDN, no external
+  fetch, no libraries. It reads the files of ModConfig\BetterMods\Diagnostics (session parts and
+  hourly rollups, .jsonl and .jsonl.gz) as described in docs\DIAGNOSTICS-FORMAT.md (format 1).
+  Every string that comes from the files (mod ids, handlers, log and exception text) is untrusted
+  and only ever reaches the page as a text node (textContent / createTextNode) - never as markup.
+-->
+<style>
+:root {
+  color-scheme: light;
+  --bg: #f6f6f4;
+  --surface-1: #ffffff;
+  --surface-2: #f0f0ee;
+  --surface-3: #e4e4e1;
+  --border: #d6d6d2;
+  --text-primary: #191919;
+  --text-secondary: #5c5c5c;
+  --accent: #1b64be;
+  --accent-text: #ffffff;
+  --grid: #e6e6e3;
+  --crit: #dc3c3d;
+  --crit-text: #b3261e;
+  --warn: #fbb315;
+  --warn-text: #8a5a00;
+  --good: #0aac23;
+  --s1: #257de0; --s2: #f47230; --s3: #00b894; --s4: #f2a600;
+  --s5: #ee7fac; --s6: #008a17; --s7: #6a4ce2; --s8: #ec4647;
+  --mono: ui-monospace, "Cascadia Mono", Consolas, Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --bg: #121212;
+    --surface-1: #191919;
+    --surface-2: #222222;
+    --surface-3: #2e2e2e;
+    --border: #3a3a3a;
+    --text-primary: #efefef;
+    --text-secondary: #a3a3a3;
+    --accent: #338ced;
+    --accent-text: #0b0b0b;
+    --grid: #2b2b2b;
+    --crit: #dc3c3d;
+    --crit-text: #ff8a80;
+    --warn-text: #fbb315;
+    --s1: #338ced; --s2: #e76624; --s3: #00a888; --s4: #d28e05;
+    --s5: #e24d8b; --s6: #0aac23; --s7: #9887ef; --s8: #eb6263;
+  }
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--bg); color: var(--text-primary);
+  font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+button, input, select { font: inherit; color: inherit; }
+button { background: var(--surface-1); border: 1px solid var(--border); border-radius: 6px; padding: 4px 10px; cursor: pointer; }
+button:hover { background: var(--surface-2); }
+button.primary { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
+button:disabled { opacity: .5; cursor: default; }
+input, select { background: var(--surface-1); border: 1px solid var(--border); border-radius: 6px; padding: 3px 6px; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+header { position: sticky; top: 0; z-index: 5; background: var(--surface-1); border-bottom: 1px solid var(--border); }
+.bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 8px 16px; }
+.bar h1 { font-size: 16px; margin: 0 8px 0 0; font-weight: 600; }
+.bar .grow { flex: 1; }
+.bar label { display: inline-flex; align-items: center; gap: 6px; color: var(--text-secondary); }
+#status { padding: 0 16px 6px; color: var(--text-secondary); font-size: 12.5px; display: flex; flex-wrap: wrap; gap: 4px 14px; }
+#status .warn { color: var(--warn-text); }
+#status .bad { color: var(--crit-text); }
+nav[role=tablist] { display: flex; gap: 2px; padding: 0 12px; overflow-x: auto; }
+nav[role=tablist] button { border: none; border-bottom: 3px solid transparent; border-radius: 0; background: none; padding: 8px 12px; color: var(--text-secondary); white-space: nowrap; }
+nav[role=tablist] button[aria-selected=true] { color: var(--text-primary); border-bottom-color: var(--accent); font-weight: 600; }
+main { padding: 16px; max-width: 1500px; margin: 0 auto; }
+section[role=tabpanel] > h2 { font-size: 18px; margin: 0 0 12px; font-weight: 600; }
+.card { background: var(--surface-1); border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; margin-bottom: 16px; }
+.card h3 { font-size: 14px; margin: 0 0 10px; font-weight: 600; }
+.hint { color: var(--text-secondary); font-size: 12.5px; }
+.empty { color: var(--text-secondary); font-style: italic; margin: 8px 0; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(165px, 1fr)); gap: 12px; margin-bottom: 16px; }
+.tile { background: var(--surface-1); border: 1px solid var(--border); border-radius: 10px; padding: 10px 14px; }
+.tile .v { font-size: 24px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.tile .l { color: var(--text-secondary); font-size: 12.5px; }
+.tile .v.crit { color: var(--crit-text); }
+.grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(440px, 100%), 1fr)); gap: 16px; }
+.controls { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; margin-bottom: 12px; }
+.controls label { display: inline-flex; align-items: center; gap: 6px; }
+table { border-collapse: collapse; width: 100%; font-size: 13px; }
+th, td { text-align: left; padding: 5px 8px; border-bottom: 1px solid var(--grid); vertical-align: top; }
+th { color: var(--text-secondary); font-weight: 600; white-space: nowrap; }
+th button { border: none; background: none; padding: 0; font-weight: 600; color: inherit; }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+td.mono, .mono { font-family: var(--mono); font-size: 12.5px; word-break: break-all; }
+tr.click { cursor: pointer; }
+tr.click:hover td { background: var(--surface-2); }
+.pager { display: flex; gap: 8px; align-items: center; margin-top: 8px; color: var(--text-secondary); }
+.sharebar { display: inline-block; height: 8px; border-radius: 0 4px 4px 0; background: var(--s1); vertical-align: middle; }
+.chart { position: relative; margin: 4px 0 8px; min-width: 0; }
+.sized { width: 100%; min-width: 0; overflow: hidden; }
+.sized svg, .chart svg { display: block; overflow: hidden; }
+.card { min-width: 0; }
+#source { padding: 0 16px 6px; font-size: 12.5px; display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; }
+#source:empty { display: none; }
+#source .warn { color: var(--warn-text); }
+#source span { overflow-wrap: anywhere; }
+#source input { font-family: var(--mono); font-size: 12px; width: min(60ch, 100%); padding: 1px 6px; }
+#source button { padding: 1px 8px; font-size: 12.5px; }
+.chart svg:focus-visible { outline: 2px solid var(--accent); }
+.chart-title { font-weight: 600; font-size: 13px; margin: 0 0 2px; }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12.5px; color: var(--text-primary); margin: 2px 0 4px; }
+.legend span.sw { display: inline-block; width: 12px; height: 3px; border-radius: 2px; margin-right: 6px; vertical-align: middle; }
+.legend span.sq { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
+svg text { fill: var(--text-secondary); font-size: 11px; }
+svg .axis { stroke: var(--border); }
+svg .gridl { stroke: var(--grid); }
+svg .marker { stroke: var(--text-secondary); stroke-dasharray: 3 3; }
+svg .xhair { stroke: var(--text-secondary); }
+svg .wf-row:focus { outline: none; }
+svg .wf-row:focus-visible rect.wf-bg { stroke: var(--accent); stroke-width: 2; }
+svg rect.wf-bg { fill: transparent; }
+svg .wf-row:hover rect.wf-bg { fill: var(--surface-2); }
+svg text.lbl { fill: var(--text-primary); }
+svg text.failed { fill: var(--crit-text); font-weight: 600; }
+#tip { position: fixed; z-index: 50; pointer-events: none; display: none; max-width: 520px;
+  background: var(--surface-1); color: var(--text-primary); border: 1px solid var(--border); border-radius: 8px;
+  padding: 6px 10px; font-size: 12.5px; box-shadow: 0 4px 16px rgba(0,0,0,.18); }
+#tip .t { color: var(--text-secondary); margin-bottom: 2px; }
+#tip .r { display: flex; gap: 8px; align-items: center; white-space: nowrap; }
+#tip .r .n { flex: 1; overflow: hidden; text-overflow: ellipsis; }
+#tip .r .v { font-variant-numeric: tabular-nums; font-weight: 600; }
+.badge { display: inline-block; padding: 0 6px; border-radius: 9px; font-size: 11.5px; border: 1px solid var(--border); white-space: nowrap; }
+.badge.error, .badge.fatal { color: var(--crit-text); border-color: var(--crit); }
+.badge.warning { color: var(--warn-text); border-color: var(--warn); }
+.logline td.msg { white-space: pre-wrap; word-break: break-word; font-family: var(--mono); font-size: 12.5px; }
+pre.stack { white-space: pre-wrap; word-break: break-word; font-family: var(--mono); font-size: 12px; background: var(--surface-2); border-radius: 6px; padding: 8px 10px; max-height: 360px; overflow: auto; margin: 6px 0 0; }
+details.fail { border-bottom: 1px solid var(--grid); padding: 6px 0; }
+details.fail summary { cursor: pointer; display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: baseline; }
+details.fail summary .ex { font-family: var(--mono); font-weight: 600; }
+.modpick { max-height: 260px; overflow: auto; border: 1px solid var(--border); border-radius: 6px; padding: 4px 8px; columns: 3 220px; }
+.modpick label { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; break-inside: avoid; }
+.modpick .tot { color: var(--text-secondary); font-size: 12px; }
+.diff-add { color: var(--good); }
+.diff-del { color: var(--crit-text); }
+#drop { position: fixed; inset: 0; z-index: 40; display: none; align-items: center; justify-content: center;
+  background: rgba(27,100,190,.18); border: 4px dashed var(--accent); font-size: 22px; font-weight: 600; }
+#drop.on { display: flex; }
+#welcome ol { padding-left: 20px; }
+code { font-family: var(--mono); font-size: 12.5px; background: var(--surface-2); padding: 1px 4px; border-radius: 4px; }
+.cols2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(520px, 100%), 1fr)); gap: 16px; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+@media (forced-colors: active) { .sharebar { border: 1px solid CanvasText; } }
+</style>
+</head>
+<body>
+<header>
+  <div class="bar">
+    <h1>BetterMods diagnostics</h1>
+    <button id="pickFolder" class="primary" type="button">Open Diagnostics folder...</button>
+    <button id="pickFiles" type="button">Open files...</button>
+    <input id="folderInput" type="file" webkitdirectory multiple hidden>
+    <input id="filesInput" type="file" multiple accept=".jsonl,.gz" hidden>
+    <span class="grow"></span>
+    <label>Range
+      <select id="preset">
+        <option value="1">Last 24 hours</option>
+        <option value="7" selected>Last 7 days</option>
+        <option value="30">Last 30 days</option>
+        <option value="90">Last 90 days</option>
+        <option value="365">Last 365 days</option>
+        <option value="all">All data</option>
+        <option value="custom">Custom</option>
+      </select>
+    </label>
+    <label>From <input id="from" type="datetime-local"></label>
+    <label>To <input id="to" type="datetime-local"></label>
+  </div>
+  <div id="source"></div>
+  <div id="status" role="status" aria-live="polite"></div>
+  <nav role="tablist" aria-label="Report pages" id="tabs"></nav>
+</header>
+<main id="main"></main>
+<div id="tip" role="tooltip"></div>
+<div id="drop" aria-hidden="true">Drop the Diagnostics folder or its files</div>
+<!-- Written by the mod next to this page: window.BETTERMODS_DIAG (the bundled data files). It may not
+     exist; a missing file only leaves the page waiting for a folder pick. -->
+<script src="diagnostics-data.js"></script>
+<script>
+'use strict';
+(() => {
+  // ================================================================ constants
+
+  const MIN = 60000, HOUR = 3600000, DAY = 86400000;
+  const KNOWN_FORMAT = 1;
+  const PART_RE = /^(\d{8}-\d{6}-[0-9a-f]{4})\.p(\d{3,})\.jsonl(\.gz)?$/;
+  const ROLLUP_RE = /^(\d{8}-\d{6}-[0-9a-f]{4})\.hourly\.jsonl(\.gz)?$/;
+  const DATA_RE = /\.jsonl(\.gz)?$/i;
+  const MAX_SERIES = 8;
+  const PHASES = ['start_pre', 'start', 'assets_loaded', 'assets_finalize', 'start_server_side', 'start_client_side'];
+  const LOG_LEVELS = ['event', 'story_event', 'build', 'notification', 'warning', 'error', 'fatal'];
+
+  // ================================================================ DOM helpers (text only, never markup)
+
+  const $ = id => document.getElementById(id);
+
+  function append(node, kids) {
+    for (const c of kids) {
+      if (c == null || c === false) continue;
+      if (Array.isArray(c)) append(node, c);
+      else if (typeof c === 'object') node.appendChild(c);
+      else node.appendChild(document.createTextNode(String(c)));
+    }
+    return node;
+  }
+
+  function setProps(e, props) {
+    if (!props) return;
+    for (const k of Object.keys(props)) {
+      const v = props[k];
+      if (v == null || v === false) continue;
+      if (k === 'class') e.setAttribute('class', v);
+      else if (k === 'text') e.textContent = String(v);
+      else if (k.startsWith('on') && typeof v === 'function') e.addEventListener(k.slice(2), v);
+      else e.setAttribute(k, v === true ? '' : String(v));
+    }
+  }
+
+  function el(tag, props, ...kids) {
+    const e = document.createElement(tag);
+    setProps(e, props);
+    return append(e, kids);
+  }
+
+  const SVGNS = 'http://www.w3.org/2000/svg';
+  function sv(tag, props, ...kids) {
+    const e = document.createElementNS(SVGNS, tag);
+    setProps(e, props);
+    return append(e, kids);
+  }
+
+  // ================================================================ formatting
+
+  function nf(v, d) {
+    if (v == null || !isFinite(v)) return '–';
+    return v.toLocaleString(undefined, { minimumFractionDigits: d || 0, maximumFractionDigits: d || 0 });
+  }
+  function fmtMs(ms) {
+    if (ms == null || !isFinite(ms)) return '–';
+    const a = Math.abs(ms);
+    if (a >= 100000) return nf(ms / 1000, 0) + ' s';
+    if (a >= 10000) return nf(ms / 1000, 1) + ' s';
+    if (a >= 100) return nf(ms, 0) + ' ms';
+    if (a >= 10) return nf(ms, 1) + ' ms';
+    if (a >= 1) return nf(ms, 2) + ' ms';
+    return nf(ms, 3) + ' ms';
+  }
+  const fmtUs = us => us == null ? '–' : fmtMs(us / 1000);
+  function fmtBytes(b) {
+    if (b == null || !isFinite(b)) return '–';
+    if (b >= 1073741824) return nf(b / 1073741824, 2) + ' GB';
+    if (b >= 1048576) return nf(b / 1048576, 0) + ' MB';
+    return nf(b / 1024, 0) + ' KB';
+  }
+  const p2 = n => (n < 10 ? '0' : '') + n;
+  function fmtTime(t, sec) {
+    if (t == null || !isFinite(t)) return '–';
+    const d = new Date(t);
+    return d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate()) + ' ' + p2(d.getHours()) + ':' + p2(d.getMinutes()) +
+      (sec ? ':' + p2(d.getSeconds()) : '');
+  }
+  function fmtDur(ms) {
+    if (ms == null || !isFinite(ms) || ms < 0) return '–';
+    const m = Math.round(ms / MIN);
+    if (m < 60) return m + ' min';
+    const h = Math.floor(m / 60);
+    if (h < 48) return h + ' h ' + p2(m % 60) + ' min';
+    return nf(ms / DAY, 1) + ' days';
+  }
+  function toLocalInput(t) {
+    const d = new Date(t);
+    return d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate()) + 'T' + p2(d.getHours()) + ':' + p2(d.getMinutes());
+  }
+  function fromLocalInput(s) {
+    const t = new Date(s).getTime();
+    return isFinite(t) ? t : null;
+  }
+  const str = v => typeof v === 'string' ? v : (v == null ? '' : String(v));
+  const num = v => typeof v === 'number' && isFinite(v) ? v : 0;
+  const optNum = v => typeof v === 'number' && isFinite(v) ? v : null;
+  const profileName = p => p && typeof p === 'object' ? str(p.name || p.id) : '';
+
+  // ================================================================ histograms (log2 us, spec "Latency histograms")
+
+  const newHist = () => ({ n: 0, s: 0, m: 0, b: new Float64Array(40) });
+  function histAdd(h, n, s, m, b) {
+    h.n += num(n); h.s += num(s);
+    if (num(m) > h.m) h.m = num(m);
+    if (Array.isArray(b)) for (let i = 0; i < b.length; i++) { const v = num(b[i]); if (v) h.b[i < 40 ? i : 39] += v; }
+  }
+  /** Upper bound 2^i us of the bucket where the running count reaches ceil(q*n), capped at max (spec). */
+  function histQ(h, q) {
+    if (!h.n) return null;
+    const target = Math.max(1, Math.ceil(q * h.n));
+    let run = 0;
+    for (let i = 0; i < 40; i++) { run += h.b[i]; if (run >= target) return Math.min(Math.pow(2, i), h.m); }
+    return h.m;
+  }
+
+  // ================================================================ store
+
+  const store = {
+    entries: new Map(),     // file name -> entry
+    sessions: new Map(),    // session id -> session
+    keys: [], keyIdx: new Map(),
+    ignored: 0,
+    version: 0,
+  };
+
+  function keyOf(o) {
+    const mod = str(o.mod), ver = str(o.ver), side = str(o.side), kind = str(o.kind);
+    const k = mod + '\u0000' + ver + '\u0000' + side + '\u0000' + kind;
+    let i = store.keyIdx.get(k);
+    if (i === undefined) { i = store.keys.length; store.keys.push({ mod, ver, side, kind }); store.keyIdx.set(k, i); }
+    return i;
+  }
+
+  function sessionStartFromId(id) {
+    const m = /^(\d{4})(\d{2})(\d{2})-(\d{2})(\d{2})(\d{2})/.exec(id);
+    return m ? Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +m[6]) : null;
+  }
+
+  function getSession(id) {
+    let s = store.sessions.get(id);
+    if (!s) {
+      s = { id, start: sessionStartFromId(id), resource: null, parts: new Map(), rollup: null,
+        raw: null, roll: null, rawLoaded: false, rollLoaded: false };
+      store.sessions.set(id, s);
+    }
+    return s;
+  }
+
+  const newData = () => ({ tick: [], slow: [], fail: [], log: [], http: [], perf: [], cperf: [], sperf: [],
+    joins: [], events: [], hardware: [], minT: Infinity, maxT: -Infinity });
+
+  /** The data a session is shown from: its own parts when read, else its hourly rollup. */
+  function dataOf(s) {
+    if (s.rawLoaded && s.raw && s.raw.maxT >= s.raw.minT) return { d: s.raw, src: 'raw' };
+    if (s.rollLoaded && s.roll && s.roll.maxT >= s.roll.minT) return { d: s.roll, src: 'rollup' };
+    if (s.rawLoaded && s.raw) return { d: s.raw, src: 'raw' };
+    return null;
+  }
+
+  function sessionEnd(s) {
+    const x = dataOf(s);
+    return x ? Math.max(x.d.maxT, s.start || 0) : s.start;
+  }
+
+  // ---------------------------------------------------------------- adding files
+
+  async function addFiles(list) {
+    let added = 0;
+    for (const { file, path } of list) {
+      const name = file.name;
+      if (name.endsWith('.tmp') || !DATA_RE.test(name)) { store.ignored++; continue; }
+      const old = store.entries.get(name);
+      if (old && old.size === file.size && old.mtime === file.lastModified) continue;
+
+      const entry = { name, path: path || name, file, size: file.size, mtime: file.lastModified,
+        gz: /\.gz$/i.test(name), kind: 'other', session: null, part: 0,
+        lines: 0, bad: 0, unknown: 0, truncated: false, refused: false, error: null, parsed: false };
+
+      let m;
+      if ((m = PART_RE.exec(name))) { entry.kind = 'part'; entry.session = m[1]; entry.part = +m[2]; }
+      else if ((m = ROLLUP_RE.exec(name))) { entry.kind = 'rollup'; entry.session = m[1]; }
+      else {
+        // Not a recorder file name: the header line says what it is.
+        const h = await readHeader(entry);
+        if (h && typeof h.session === 'string' && h.session) {
+          entry.session = h.session;
+          entry.kind = h.kind === 'rollup' ? 'rollup' : 'part';
+          entry.part = num(h.part) || 1;
+        } else { store.ignored++; continue; }
+      }
+
+      store.entries.set(name, entry);
+      const s = getSession(entry.session);
+      // A part closed since it was picked arrives again as .gz: the plain copy is replaced, not kept.
+      const replaced = entry.kind === 'rollup' ? s.rollup : s.parts.get(entry.part);
+      if (replaced && replaced.name !== name) store.entries.delete(replaced.name);
+      if (entry.kind === 'rollup') { s.rollup = entry; s.roll = null; s.rollLoaded = false; }
+      else { s.parts.set(entry.part, entry); s.raw = null; s.rawLoaded = false; }
+      added++;
+    }
+    if (added) store.version++;
+    return added;
+  }
+
+  async function readHeader(entry) {
+    try {
+      let stream = entry.file.stream();
+      if (entry.gz) stream = stream.pipeThrough(new DecompressionStream('gzip'));
+      const reader = stream.pipeThrough(new TextDecoderStream()).getReader();
+      let buf = '';
+      while (buf.indexOf('\n') < 0 && buf.length < 1048576) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buf += value;
+      }
+      reader.cancel().catch(() => {});
+      const line = buf.split('\n')[0];
+      const o = JSON.parse(line);
+      return o && o.type === 'header' ? o : null;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  // ---------------------------------------------------------------- parsing (streamed, line by line)
+
+  let lastYield = 0;
+  async function maybeYield() {
+    const now = performance.now();
+    if (now - lastYield > 40) { lastYield = now; await new Promise(r => setTimeout(r, 0)); }
+  }
+
+  async function parseFile(entry, data, session, which) {
+    entry.lines = 0; entry.bad = 0; entry.unknown = 0; entry.truncated = false; entry.changed = false; entry.refused = false; entry.error = null;
+    let stop = false;
+
+    const handle = line => {
+      if (line.endsWith('\r')) line = line.slice(0, -1);
+      if (!line.trim()) return;
+      entry.lines++;
+      let o;
+      try { o = JSON.parse(line); } catch (e) { entry.bad++; return; }
+      if (!o || typeof o !== 'object' || Array.isArray(o) || typeof o.type !== 'string' || typeof o.t !== 'number' || !isFinite(o.t)) {
+        entry.bad++; return;
+      }
+      if (o.type === 'header') {
+        if (typeof o.format === 'number' && Math.floor(o.format) > KNOWN_FORMAT) { entry.refused = true; stop = true; return; }
+        if (o.resource && typeof o.resource === 'object' && (which === 'raw' || !session.resource)) session.resource = o.resource;
+        return;
+      }
+      if (!addRecord(data, o, session)) entry.unknown++;
+    };
+
+    let reader;
+    try {
+      let stream = entry.file.stream();
+      if (entry.gz) stream = stream.pipeThrough(new DecompressionStream('gzip'));
+      reader = stream.pipeThrough(new TextDecoderStream()).getReader();
+    } catch (e) {
+      entry.error = String(e && e.message || e);
+      entry.parsed = true;
+      return;
+    }
+
+    let rest = '';
+    try {
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        rest += value;
+        let p = 0, i;
+        while (!stop && (i = rest.indexOf('\n', p)) >= 0) { handle(rest.slice(p, i)); p = i + 1; }
+        if (stop) { rest = ''; reader.cancel().catch(() => {}); break; }
+        rest = rest.slice(p);
+        await maybeYield();
+      }
+    } catch (e) {
+      // A .gz cut short by a crash: keep what decompressed (spec, "Folder layout"). A plain part the
+      // running game appended to after it was picked cannot be read on (browser file snapshot).
+      if (entry.gz) entry.truncated = true;
+      else entry.changed = true;
+    }
+    if (!stop && rest.length) handle(rest);   // the last line of a plain or truncated file may be cut: counted bad if so
+    entry.parsed = true;
+  }
+
+  function addRecord(d, o, s) {
+    const t = o.t;
+    let hourly = false;
+    switch (o.type) {
+      case 'tick':
+      case 'tick_hour':
+        hourly = o.type === 'tick_hour';
+        d.tick.push({ t, k: keyOf(o), n: num(o.n), s: num(o.sum_us), m: num(o.max_us), b: Array.isArray(o.b) ? o.b : null,
+          h: hourly, rows: hourly ? Math.max(1, num(o.rows)) : 1 });
+        break;
+      case 'slow': d.slow.push(o); break;
+      case 'fail': d.fail.push(o); break;
+      case 'log': d.log.push(o); break;
+      case 'http': d.http.push(o); break;
+      case 'perf': case 'perf_hour': hourly = o.type === 'perf_hour'; o.h = hourly; d.perf.push(o); break;
+      case 'client_perf': case 'client_perf_hour': hourly = o.type === 'client_perf_hour'; o.h = hourly; d.cperf.push(o); break;
+      case 'server_perf': case 'server_perf_hour': hourly = o.type === 'server_perf_hour'; o.h = hourly; d.sperf.push(o); break;
+      case 'join': o.session = s.id; d.joins.push(o); break;
+      case 'event': o.session = s.id; d.events.push(o); break;
+      case 'hardware': d.hardware.push(o); break;
+      default: return false;   // unknown types are skipped (spec)
+    }
+    if (t < d.minT) d.minT = t;
+    const end = hourly ? t + HOUR - 1 : t;
+    if (end > d.maxT) d.maxT = end;
+    return true;
+  }
+
+  let busy = false;
+  let progressText = '';
+
+  /** Reads what the range needs: every rollup (small), and the parts of sessions that can overlap [from, to]. */
+  async function ensureLoaded(from, to, forceIds) {
+    const jobs = [];
+    for (const s of store.sessions.values()) {
+      if (s.rollup && !s.rollLoaded) jobs.push({ s, which: 'roll', entries: [s.rollup] });
+    }
+    await runJobs(jobs);
+
+    const jobs2 = [];
+    for (const s of store.sessions.values()) {
+      if (!s.parts.size || s.rawLoaded) continue;
+      const rollEnd = s.rollLoaded && s.roll && s.roll.maxT >= s.roll.minT ? s.roll.maxT : null;
+      const wanted = (forceIds && forceIds.includes(s.id)) ||
+        ((s.start == null || s.start <= to) && (rollEnd == null || rollEnd >= from));
+      if (wanted) jobs2.push({ s, which: 'raw', entries: [...s.parts.values()].sort((a, b) => a.part - b.part) });
+    }
+    await runJobs(jobs2);
+  }
+
+  async function runJobs(jobs) {
+    if (!jobs.length) return;
+    const total = jobs.reduce((n, j) => n + j.entries.length, 0);
+    let done = 0;
+    for (const job of jobs) {
+      const data = newData();
+      for (const entry of job.entries) {
+        done++;
+        progressText = 'Reading ' + entry.name + ' (' + done + '/' + total + ')...';
+        renderStatus();
+        await parseFile(entry, data, job.s, job.which);
+      }
+      for (const arr of [data.tick, data.slow, data.fail, data.log, data.http, data.perf, data.cperf, data.sperf, data.joins, data.events]) {
+        arr.sort((a, b) => a.t - b.t);   // write order is not t order (spec "Lines")
+      }
+      if (job.which === 'raw') { job.s.raw = data; job.s.rawLoaded = true; }
+      else { job.s.roll = data; job.s.rollLoaded = true; }
+    }
+    progressText = '';
+    store.version++;
+  }
+
+  // ================================================================ range and selection
+
+  const range = { preset: '7', from: 0, to: 0, note: '' };
+
+  function newestKnown() {
+    let t = -Infinity;
+    for (const s of store.sessions.values()) {
+      if (s.start != null) t = Math.max(t, s.start);
+      if (s.roll && s.roll.maxT > t) t = s.roll.maxT;
+      if (s.raw && s.raw.maxT > t) t = s.raw.maxT;
+    }
+    return t;
+  }
+  function oldestKnown() {
+    let t = Infinity;
+    for (const s of store.sessions.values()) if (s.start != null) t = Math.min(t, s.start);
+    return t;
+  }
+
+  function applyPreset() {
+    const now = Date.now();
+    range.note = '';
+    if (range.preset === 'custom') return;
+    if (range.preset === 'all') {
+      const o = oldestKnown();
+      range.from = isFinite(o) ? o - MIN : now - 7 * DAY;
+      range.to = Math.max(now, newestKnown() + MIN);
+    } else {
+      const span = (+range.preset) * DAY;
+      let end = now;
+      const newest = newestKnown();
+      if (isFinite(newest) && newest < now - span) {
+        end = Math.ceil((newest + 1) / HOUR) * HOUR;
+        range.note = 'No data in the last ' + $('preset').selectedOptions[0].textContent.replace(/^Last /, '') +
+          '; showing the same span up to the newest data.';
+      }
+      range.from = end - span;
+      range.to = end;
+    }
+    $('from').value = toLocalInput(range.from);
+    $('to').value = toLocalInput(range.to);
+  }
+
+  /** Sessions overlapping the range, each with the data it is shown from. */
+  function selected() {
+    const out = [];
+    for (const s of store.sessions.values()) {
+      const x = dataOf(s);
+      if (!x) continue;
+      if (x.d.minT > range.to || x.d.maxT < range.from) continue;
+      out.push({ s, d: x.d, src: x.src });
+    }
+    out.sort((a, b) => (a.s.start || 0) - (b.s.start || 0) || (a.s.id < b.s.id ? -1 : 1));
+    return out;
+  }
+
+  const inRange = r => r.t <= range.to && (r.h ? r.t + HOUR > range.from : r.t >= range.from);
+
+  /** Rows of one array across the selected sessions, in range. */
+  function rows(sel, name) {
+    const out = [];
+    for (const x of sel) for (const r of x.d[name]) if (inRange(r)) out.push(r);
+    return out;
+  }
+
+  // memo per data version + range
+  let memoKey = '', memo = new Map();
+  function cached(name, fn) {
+    const k = store.version + '|' + range.from + '|' + range.to;
+    if (k !== memoKey) { memoKey = k; memo = new Map(); }
+    if (!memo.has(name)) memo.set(name, fn());
+    return memo.get(name);
+  }
+
+  // ---------------------------------------------------------------- tick aggregation
+
+  /**
+   * In-world minutes: distinct minutes with tick rows (per session), plus for hourly rows an estimate per
+   * session-hour (the largest `rows` of any key that hour, at most 60).
+   */
+  function recordedMinutes(sel) {
+    return cached('minutes', () => {
+      const raw = new Map();   // minute -> count of sessions
+      const hourly = new Map(); // hour -> minutes
+      for (const x of sel) {
+        const seen = new Set();
+        const hourMax = new Map();
+        for (const r of x.d.tick) {
+          if (!inRange(r)) continue;
+          if (r.h) hourMax.set(r.t, Math.max(hourMax.get(r.t) || 0, Math.min(60, r.rows)));
+          else if (!seen.has(r.t)) { seen.add(r.t); raw.set(r.t, (raw.get(r.t) || 0) + 1); }
+        }
+        for (const [t, m] of hourMax) hourly.set(t, (hourly.get(t) || 0) + m);
+      }
+      let total = 0;
+      for (const v of raw.values()) total += v;
+      for (const v of hourly.values()) total += v;
+      const anyHourly = hourly.size > 0;
+      return { raw, hourly, total, anyHourly };
+    });
+  }
+
+  function modTotals(sel) {
+    return cached('modTotals', () => {
+      const map = new Map();
+      for (const x of sel) for (const r of x.d.tick) {
+        if (!inRange(r)) continue;
+        const k = store.keys[r.k];
+        let m = map.get(k.mod);
+        if (!m) { m = { mod: k.mod, h: newHist(), vers: new Set(), sides: new Set(), kinds: new Set() }; map.set(k.mod, m); }
+        histAdd(m.h, r.n, r.s, r.m, r.b);
+        if (k.ver) m.vers.add(k.ver);
+        m.sides.add(k.side); m.kinds.add(k.kind);
+      }
+      return [...map.values()].sort((a, b) => b.h.s - a.h.s);
+    });
+  }
+
+  // ================================================================ tooltip
+
+  const tip = $('tip');
+  function showTip(title, lines, x, y) {
+    tip.replaceChildren();
+    if (title) tip.appendChild(el('div', { class: 't', text: title }));
+    for (const l of lines) {
+      if (l && l.nodeType) { tip.appendChild(l); continue; }
+      tip.appendChild(el('div', { class: 'r' },
+        l.color ? el('span', { class: 'sq', style: 'background:' + l.color }) : null,
+        el('span', { class: 'n', text: l.name }),
+        l.value != null ? el('span', { class: 'v', text: l.value }) : null));
+    }
+    tip.style.display = 'block';
+    const w = tip.offsetWidth, h = tip.offsetHeight;
+    let left = x + 14, top = y + 14;
+    if (left + w > window.innerWidth - 8) left = Math.max(8, x - w - 14);
+    if (top + h > window.innerHeight - 8) top = Math.max(8, y - h - 14);
+    tip.style.left = left + 'px';
+    tip.style.top = top + 'px';
+  }
+  const hideTip = () => { tip.style.display = 'none'; };
+
+  // ================================================================ charts (hand-written SVG)
+
+  const slot = i => 'var(--s' + ((i % 8) + 1) + ')';
+
+  function niceStep(span, n) {
+    const raw = span / Math.max(1, n);
+    const mag = Math.pow(10, Math.floor(Math.log10(raw)));
+    const f = raw / mag;
+    return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10) * mag;
+  }
+  function niceTicks(max, n) {
+    if (!(max > 0)) return { max: 1, ticks: [0, 0.5, 1] };
+    const step = niceStep(max, n);
+    const top = Math.ceil(max / step) * step;
+    const ticks = [];
+    for (let v = 0; v <= top + step / 2; v += step) ticks.push(v);
+    return { max: top, ticks };
+  }
+
+  const TIME_STEPS = [MIN, 2 * MIN, 5 * MIN, 10 * MIN, 15 * MIN, 30 * MIN, HOUR, 2 * HOUR, 3 * HOUR, 6 * HOUR, 12 * HOUR, DAY, 2 * DAY, 7 * DAY, 14 * DAY, 30 * DAY, 91 * DAY];
+  function timeTicks(a, b, n) {
+    const span = Math.max(1, b - a);
+    const step = TIME_STEPS.find(s => span / s <= n) || TIME_STEPS[TIME_STEPS.length - 1];
+    const off = new Date(a).getTimezoneOffset() * MIN;   // local alignment
+    const ticks = [];
+    for (let t = Math.ceil((a - off) / step) * step + off; t <= b; t += step) {
+      const d = new Date(t);
+      const midnight = d.getHours() === 0 && d.getMinutes() === 0;
+      const label = step >= DAY ? p2(d.getMonth() + 1) + '-' + p2(d.getDate())
+        : (midnight || (ticks.length === 0 && span > DAY)) ? p2(d.getMonth() + 1) + '-' + p2(d.getDate()) + ' ' + p2(d.getHours()) + ':' + p2(d.getMinutes())
+        : p2(d.getHours()) + ':' + p2(d.getMinutes());
+      ticks.push({ t, label });
+    }
+    return ticks;
+  }
+
+  function legend(items) {
+    return el('div', { class: 'legend' }, items.map(it =>
+      el('span', null, el('span', { class: it.square ? 'sq' : 'sw', style: 'background:' + it.color }), it.name)));
+  }
+
+  /**
+   * A block drawn for its real width: draw(width) builds the content, again whenever the width changes.
+   * Charts are never sized from a guessed column width, so a chart cannot spill into the next card.
+   * height (px) is reserved up front, so the page keeps its length (and scroll position) until it draws.
+   */
+  function sized(height, draw) {
+    const host = el('div', { class: 'sized', style: height ? 'height:' + height + 'px' : null });
+    let lastW = -1;
+    const paint = () => {
+      if (!host.isConnected) return false;
+      const w = Math.floor(host.clientWidth);
+      if (w <= 0 || w === lastW) return true;
+      lastW = w;
+      try { host.replaceChildren(draw(w)); }
+      catch (e) { console.error(e); host.replaceChildren(el('pre', { class: 'stack', text: String(e && e.stack || e) })); }
+      return true;
+    };
+    if (typeof ResizeObserver === 'function') {
+      const ro = new ResizeObserver(() => { if (!paint()) ro.disconnect(); });
+      ro.observe(host);
+    } else {
+      requestAnimationFrame(paint);
+    }
+    return host;
+  }
+
+  let chartSeq = 0;
+
+  /** Median spacing of consecutive points (gaps excluded); null with fewer than two. */
+  function typicalStep(pts) {
+    const d = [];
+    for (let i = 1; i < pts.length; i++) if (pts[i] && pts[i - 1] && pts[i][0] > pts[i - 1][0]) d.push(pts[i][0] - pts[i - 1][0]);
+    if (!d.length) return null;
+    d.sort((a, b) => a - b);
+    return d[d.length >> 1];
+  }
+
+  /**
+   * Line chart over time. series: [{name, color, pts: [[t, v] | null, ...]}] sorted by t, null = gap.
+   * markers: [{t, label}]. One y axis (unit in o.yLabel, values formatted by o.fmt).
+   * One x axis over the union of every series (o.domain widens it, e.g. to line up the charts of a page).
+   * o.gap: false = only the nulls break a line; otherwise a line also breaks where two points are further
+   * apart than 2.5 sample intervals (the series' median spacing) - a world leave or a stretch in the menu.
+   */
+  function lineChart(o) {
+    const wrap = el('div', { class: 'chart' });
+    if (o.title) wrap.appendChild(el('div', { class: 'chart-title', text: o.title }));
+    const series = o.series.filter(s => s.pts.some(p => p));
+    if (!series.length) { wrap.appendChild(el('p', { class: 'empty', text: 'No data in this range.' })); return wrap; }
+    if (series.length > 1) wrap.appendChild(legend(series.map(s => ({ name: s.name, color: s.color }))));
+
+    // Shared scales: x from all series together, y from 0 to the largest value of any series (+ headroom).
+    let t0 = Infinity, t1 = -Infinity, vmax = 0;
+    const allT = new Set();
+    const prepared = series.map(s => {
+      const step = typicalStep(s.pts);
+      const maxGap = o.gap === false || step == null ? Infinity : 2.5 * step;
+      const runs = [];
+      let run = null, prev = null;
+      const flat = [];
+      for (const p of s.pts) {
+        if (!p || !isFinite(p[0]) || !isFinite(p[1])) { run = null; prev = null; continue; }
+        if (!run || (prev && p[0] - prev[0] > maxGap)) { run = []; runs.push(run); }
+        run.push(p); flat.push(p); prev = p;
+        if (p[0] < t0) t0 = p[0];
+        if (p[0] > t1) t1 = p[0];
+        if (p[1] > vmax) vmax = p[1];
+        allT.add(p[0]);
+      }
+      flat.sort((a, b) => a[0] - b[0]);
+      // hover: a series answers at a time if it has a point within one sample interval of it (client and
+      // server samples are taken at unrelated moments)
+      return { s, runs, flat, snap: step != null ? step : 0 };
+    });
+    if (o.domain) {
+      if (isFinite(o.domain[0]) && o.domain[0] < t0) t0 = o.domain[0];
+      if (isFinite(o.domain[1]) && o.domain[1] > t1) t1 = o.domain[1];
+    }
+    if (t1 - t0 < 2 * MIN) { const c = (t0 + t1) / 2; t0 = c - MIN; t1 = c + MIN; }
+    const yt = niceTicks(vmax * 1.08, 4);
+    const ts = [...allT].sort((a, b) => a - b);
+    const H = o.height || 220;
+    wrap.appendChild(sized(H, W => drawLineChart(o, prepared, ts, t0, t1, yt, Math.max(240, W), H)));
+    return wrap;
+  }
+
+  function drawLineChart(o, prepared, ts, t0, t1, yt, W, H) {
+    const fmt = o.fmt || (v => nf(v, 2));
+    let lw = 0;
+    for (const v of yt.ticks) lw = Math.max(lw, fmt(v).length);
+    const M = { l: Math.max(40, Math.min(90, 12 + lw * 6.6)), r: 12, t: 12, b: 24 };
+    const pw = W - M.l - M.r, ph = H - M.t - M.b;
+    const X = t => M.l + (t - t0) / (t1 - t0) * pw;
+    const Y = v => M.t + (1 - v / yt.max) * ph;
+    const series = prepared.map(x => x.s);
+    const clipId = 'bmclip' + (++chartSeq);
+
+    const svg = sv('svg', { width: W, height: H, viewBox: '0 0 ' + W + ' ' + H, tabindex: 0, role: 'img',
+      'aria-label': (o.title || o.yLabel || 'Chart') + '. Use the left and right arrow keys to read values.' });
+    // the plot area, a little wider than the axes so a line at the edge keeps its full stroke
+    svg.appendChild(sv('defs', null, sv('clipPath', { id: clipId },
+      sv('rect', { x: M.l - 4, y: M.t - 4, width: pw + 8, height: ph + 6 }))));
+    for (const v of yt.ticks) {
+      svg.appendChild(sv('line', { class: 'gridl', x1: M.l, x2: W - M.r, y1: Y(v), y2: Y(v) }));
+      svg.appendChild(sv('text', { x: M.l - 6, y: Y(v) + 4, 'text-anchor': 'end', text: fmt(v) }));
+    }
+    // one x axis: ticks at least ~90 px apart, labels kept inside the chart
+    for (const tk of timeTicks(t0, t1, Math.max(2, Math.floor(pw / 90)))) {
+      const x = X(tk.t);
+      if (x < M.l - 0.5 || x > M.l + pw + 0.5) continue;
+      const half = tk.label.length * 3.3;
+      const anchor = x + half > W - 2 ? 'end' : x - half < 2 ? 'start' : 'middle';
+      svg.appendChild(sv('line', { class: 'axis', x1: x, x2: x, y1: M.t + ph, y2: M.t + ph + 4 }));
+      svg.appendChild(sv('text', { x, y: H - 6, 'text-anchor': anchor, text: tk.label }));
+    }
+    svg.appendChild(sv('line', { class: 'axis', x1: M.l, x2: W - M.r, y1: M.t + ph, y2: M.t + ph }));
+    if (o.yLabel) svg.appendChild(sv('text', { x: M.l, y: M.t - 2, text: o.yLabel }));
+
+    const plot = sv('g', { 'clip-path': 'url(#' + clipId + ')' });
+    svg.appendChild(plot);
+    for (const mk of (o.markers || [])) {
+      if (mk.t < t0 || mk.t > t1) continue;
+      plot.appendChild(sv('g', null,
+        sv('line', { class: 'marker', x1: X(mk.t), x2: X(mk.t), y1: M.t, y2: M.t + ph }),
+        sv('path', { d: 'M' + (X(mk.t) - 4) + ' ' + M.t + 'l8 0l-4 6z', fill: 'var(--text-secondary)' }),
+        sv('title', { text: fmtTime(mk.t) + '  ' + mk.label })));
+    }
+    for (const x of prepared) {
+      let d = '';
+      for (const run of x.runs) {
+        if (run.length === 1) {
+          plot.appendChild(sv('circle', { cx: X(run[0][0]), cy: Y(run[0][1]), r: 2.5, fill: x.s.color }));
+          continue;
+        }
+        run.forEach((p, i) => { d += (i ? 'L' : 'M') + X(p[0]).toFixed(1) + ' ' + Y(p[1]).toFixed(1); });
+      }
+      if (d) plot.appendChild(sv('path', { d, fill: 'none', stroke: x.s.color, 'stroke-width': 2, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' }));
+    }
+
+    // hover / keyboard layer
+    const xhair = sv('line', { class: 'xhair', y1: M.t, y2: M.t + ph, visibility: 'hidden' });
+    const dots = series.map(s => sv('circle', { r: 4, fill: s.color, stroke: 'var(--surface-1)', 'stroke-width': 2, visibility: 'hidden' }));
+    svg.appendChild(xhair);
+    dots.forEach(d => svg.appendChild(d));
+    svg.appendChild(sv('rect', { x: M.l, y: M.t, width: pw, height: ph, fill: 'transparent' }));
+    const nearestIn = (arr, t, key) => {
+      let lo = 0, hi = arr.length - 1;
+      while (lo < hi) { const mid = (lo + hi) >> 1; if (key(arr[mid]) < t) lo = mid + 1; else hi = mid; }
+      if (lo > 0 && Math.abs(key(arr[lo - 1]) - t) <= Math.abs(key(arr[lo]) - t)) lo--;
+      return lo;
+    };
+    let cur = -1;
+    const show = (idx, cx, cy) => {
+      cur = Math.max(0, Math.min(ts.length - 1, idx));
+      const t = ts[cur], x = X(t);
+      xhair.setAttribute('x1', x); xhair.setAttribute('x2', x); xhair.setAttribute('visibility', 'visible');
+      const lines = [];
+      prepared.forEach((p, i) => {
+        const q = p.flat.length ? p.flat[nearestIn(p.flat, t, a => a[0])] : null;
+        if (!q || Math.abs(q[0] - t) > p.snap) { dots[i].setAttribute('visibility', 'hidden'); return; }
+        dots[i].setAttribute('cx', X(q[0])); dots[i].setAttribute('cy', Y(q[1])); dots[i].setAttribute('visibility', 'visible');
+        lines.push({ name: p.s.name, value: fmt(q[1]) + (o.unit ? ' ' + o.unit : ''), color: p.s.color });
+      });
+      for (const mk of (o.markers || [])) {
+        if (Math.abs(mk.t - t) <= (o.markerSnap || 0) || (cur > 0 && mk.t > ts[cur - 1] && mk.t <= t)) lines.push({ name: '▼ ' + mk.label });
+      }
+      const r = svg.getBoundingClientRect();
+      showTip((o.tipTime || fmtTime)(t), lines, cx != null ? cx : r.left + x, cy != null ? cy : r.top + M.t + 10);
+    };
+    const hide = () => { xhair.setAttribute('visibility', 'hidden'); dots.forEach(d => d.setAttribute('visibility', 'hidden')); hideTip(); };
+    svg.addEventListener('pointermove', e => {
+      const r = svg.getBoundingClientRect();
+      const x = (e.clientX - r.left) * (W / r.width);
+      if (x < M.l - 4 || x > W - M.r + 4 || !ts.length) { hide(); return; }
+      show(nearestIn(ts, t0 + (x - M.l) / pw * (t1 - t0), a => a), e.clientX, e.clientY);
+    });
+    svg.addEventListener('pointerleave', hide);
+    svg.addEventListener('keydown', e => {
+      let i = cur < 0 ? ts.length - 1 : cur;
+      if (e.key === 'ArrowLeft') i--; else if (e.key === 'ArrowRight') i++;
+      else if (e.key === 'Home') i = 0; else if (e.key === 'End') i = ts.length - 1;
+      else if (e.key === 'Escape') { hide(); return; } else return;
+      e.preventDefault();
+      show(i);
+    });
+    svg.addEventListener('focus', () => show(cur < 0 ? ts.length - 1 : cur));
+    svg.addEventListener('blur', hide);
+    return svg;
+  }
+
+  /** Series points from samples: a gap (null) where consecutive samples are further apart than gapMs. */
+  function withGaps(pts, gapFor) {
+    const out = [];
+    for (let i = 0; i < pts.length; i++) {
+      if (i > 0 && pts[i][0] - pts[i - 1][0] > gapFor(pts[i - 1], pts[i])) out.push(null);
+      out.push(pts[i]);
+    }
+    return out;
+  }
+
+  // ================================================================ tables
+
+  /**
+   * Sortable, paged table. cols: [{label, get(row), fmt?(value,row) -> string|Node, num?, cls?}].
+   * opts: {sort: colIndex, desc, pageSize, onRow(row), empty}
+   */
+  function dataTable(cols, data, opts) {
+    opts = opts || {};
+    const wrap = el('div');
+    if (!data.length) { wrap.appendChild(el('p', { class: 'empty', text: opts.empty || 'Nothing in this range.' })); return wrap; }
+    let sort = opts.sort != null ? opts.sort : -1, desc = !!opts.desc, page = 0;
+    const size = opts.pageSize || 200;
+    const table = el('table');
+    const thead = el('thead'), tbody = el('tbody');
+    const pager = el('div', { class: 'pager' });
+    table.append(thead, tbody);
+    wrap.append(table, pager);
+
+    const sorted = () => {
+      if (sort < 0) return data;
+      const g = cols[sort].get;
+      const arr = data.slice();
+      arr.sort((a, b) => {
+        const x = g(a), y = g(b);
+        let c = (typeof x === 'number' && typeof y === 'number') ? x - y : str(x).localeCompare(str(y));
+        if (x == null && y != null) c = -1; else if (y == null && x != null) c = 1;
+        return desc ? -c : c;
+      });
+      return arr;
+    };
+
+    const draw = () => {
+      const tr = el('tr');
+      cols.forEach((c, i) => {
+        const th = el('th', { class: c.num ? 'num' : null, scope: 'col',
+          'aria-sort': i === sort ? (desc ? 'descending' : 'ascending') : 'none' });
+        if (c.nosort) th.textContent = c.label;
+        else th.appendChild(el('button', { type: 'button', onclick: () => {
+          if (sort === i) desc = !desc; else { sort = i; desc = !!c.num; }
+          page = 0; draw();
+        } }, c.label + (i === sort ? (desc ? ' ▾' : ' ▴') : '')));
+        tr.appendChild(th);
+      });
+      thead.replaceChildren(tr);
+
+      const arr = sorted();
+      const pages = Math.max(1, Math.ceil(arr.length / size));
+      page = Math.min(page, pages - 1);
+      const body = [];
+      for (const r of arr.slice(page * size, page * size + size)) {
+        const row = el('tr', { class: (opts.onRow ? 'click ' : '') + (opts.rowClass ? opts.rowClass(r) : '') });
+        if (opts.onRow) {
+          row.tabIndex = 0;
+          row.addEventListener('click', () => opts.onRow(r));
+          row.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); opts.onRow(r); } });
+        }
+        for (const c of cols) {
+          const v = c.get(r);
+          const out = c.fmt ? c.fmt(v, r) : (v == null ? '–' : v);
+          row.appendChild(el('td', { class: (c.num ? 'num ' : '') + (c.cls || '') }, out));
+        }
+        body.push(row);
+      }
+      tbody.replaceChildren(...body);
+      pager.replaceChildren();
+      if (pages > 1 || arr.length > size) {
+        pager.append(
+          el('button', { type: 'button', disabled: page === 0, onclick: () => { page--; draw(); } }, 'Previous'),
+          el('span', { text: 'Page ' + (page + 1) + ' of ' + pages + ' (' + nf(arr.length) + ' rows)' }),
+          el('button', { type: 'button', disabled: page >= pages - 1, onclick: () => { page++; draw(); } }, 'Next'));
+      } else if (opts.countLabel) {
+        pager.append(el('span', { text: nf(arr.length) + ' ' + opts.countLabel }));
+      }
+    };
+    draw();
+    return wrap;
+  }
+
+  function card(title, ...kids) { return el('div', { class: 'card' }, title ? el('h3', { text: title }) : null, kids); }
+  function tile(label, value, crit) { return el('div', { class: 'tile' }, el('div', { class: 'v' + (crit ? ' crit' : ''), text: value }), el('div', { class: 'l', text: label })); }
+  function select(options, value, onchange, label) {
+    const s = el('select', { 'aria-label': label || null, onchange: e => onchange(e.target.value) });
+    for (const o of options) {
+      const opt = el('option', { value: o.value }, o.label);
+      if (String(o.value) === String(value)) opt.selected = true;
+      s.appendChild(opt);
+    }
+    return s;
+  }
+  const modLabel = m => m === '*base' ? '*base (base game)' : m === '*engine' ? '*engine (game engine)' : m === '*unknown' ? '*unknown (no mod)' : m;
+
+  // ================================================================ pages
+
+  const ui = {
+    tab: 'overview',
+    perfMods: null, perfSplit: 'none', perfGrain: 'auto', perfFilter: '',
+    joinA: null, joinB: null, wfMin: 0, wfSort: 'start',
+    failSort: 'count',
+    slowMod: '', slowText: '',
+    logLevels: null, logSrc: '', logText: '', logFrom: '', logTo: '', logPage: 0,
+    httpText: '',
+    sessAll: false, sessA: '', sessB: '', diffTried: '',
+  };
+
+  const PAGES = [
+    { id: 'overview', label: 'Overview', render: renderOverview },
+    { id: 'performance', label: 'Performance', render: renderPerformance },
+    { id: 'startup', label: 'Startup', render: renderStartup },
+    { id: 'failures', label: 'Failures', render: renderFailures },
+    { id: 'slow', label: 'Slow calls', render: renderSlow },
+    { id: 'logs', label: 'Logs', render: renderLogs },
+    { id: 'deps', label: 'Dependencies', render: renderDeps },
+    { id: 'counters', label: 'Counters', render: renderCounters },
+    { id: 'sessions', label: 'Sessions', render: renderSessions },
+  ];
+
+  // ---------------------------------------------------------------- overview
+
+  function renderOverview(p) {
+    const sel = selected();
+    const mins = recordedMinutes(sel);
+    const mods = modTotals(sel);
+    const fails = rows(sel, 'fail'), slows = rows(sel, 'slow'), cp = rows(sel, 'cperf'), joins = rows(sel, 'joins');
+    const events = rows(sel, 'events');
+    let frames = 0, dur = 0;
+    for (const r of cp) { frames += num(r.frames); dur += num(r.dur); }
+    const failCount = fails.reduce((n, r) => n + num(r.count), 0);
+    const slowCount = slows.reduce((n, r) => n + num(r.count), 0);
+    const crashes = events.filter(e => e.name === 'crash').length;
+    const tickMs = mods.reduce((n, m) => n + m.h.s, 0) / 1000;
+
+    p.appendChild(el('div', { class: 'tiles' },
+      tile('Sessions in range', nf(sel.length)),
+      tile('World joins', nf(joins.length)),
+      tile('In-world time recorded', fmtDur(mins.total * MIN)),
+      tile('Tick time, all mods (ms per minute)', mins.total ? nf(tickMs / mins.total, 1) : '–'),
+      tile('Failures', nf(failCount), failCount > 0),
+      tile('Slow calls', nf(slowCount)),
+      tile('Average FPS', dur ? nf(frames * 1000 / dur, 1) : '–'),
+      tile('Crashes', nf(crashes), crashes > 0)));
+
+    const top = mods.slice(0, 15);
+    const maxS = top.length ? top[0].h.s : 1;
+    p.appendChild(card('Top mods by tick time',
+      el('p', { class: 'hint', text: 'Milliseconds per in-world minute, client and server together. Click a mod to open its performance chart.' }),
+      dataTable([
+        { label: 'Mod', get: r => r.mod, fmt: v => modLabel(v), cls: 'mono' },
+        { label: 'ms per minute', num: true, get: r => mins.total ? r.h.s / 1000 / mins.total : 0, fmt: v => nf(v, 2) },
+        { label: '', nosort: true, get: r => r.h.s, fmt: v => el('span', { class: 'sharebar', style: 'width:' + Math.max(1, Math.round(v / maxS * 140)) + 'px' }) },
+        { label: 'Total', num: true, get: r => r.h.s / 1000, fmt: v => fmtMs(v) },
+        { label: 'Calls', num: true, get: r => r.h.n, fmt: v => nf(v) },
+        { label: 'p99 call', num: true, get: r => histQ(r.h, 0.99), fmt: v => fmtUs(v) },
+        { label: 'Longest call', num: true, get: r => r.h.m, fmt: v => fmtUs(v) },
+      ], top, { onRow: r => { ui.perfMods = [r.mod]; switchTab('performance'); }, empty: 'No tick data in this range.' })));
+
+    const byMod = (arr) => {
+      const m = new Map();
+      for (const r of arr) m.set(str(r.mod), (m.get(str(r.mod)) || 0) + num(r.count));
+      return [...m.entries()].map(([mod, count]) => ({ mod, count })).sort((a, b) => b.count - a.count).slice(0, 8);
+    };
+    p.appendChild(el('div', { class: 'grid2' },
+      card('Failures by mod', dataTable([
+        { label: 'Mod', get: r => r.mod, fmt: v => modLabel(v), cls: 'mono' },
+        { label: 'Failures', num: true, get: r => r.count, fmt: v => nf(v) }],
+      byMod(fails), { sort: 1, desc: true, onRow: () => switchTab('failures'), empty: 'No failures in this range.' })),
+      card('Slow calls by mod', dataTable([
+        { label: 'Mod', get: r => r.mod, fmt: v => modLabel(v), cls: 'mono' },
+        { label: 'Slow calls', num: true, get: r => r.count, fmt: v => nf(v) }],
+      byMod(slows), { sort: 1, desc: true, onRow: r => { ui.slowMod = r.mod; switchTab('slow'); }, empty: 'No slow calls in this range.' }))));
+
+    const changes = events.filter(e => ['mod_enabled', 'mod_disabled', 'mod_version_changed', 'profile_switch', 'crash'].includes(e.name));
+    p.appendChild(card('Changes and crashes', dataTable([
+      { label: 'Time', get: r => r.t, fmt: v => fmtTime(v) },
+      { label: 'Event', get: r => str(r.name) },
+      { label: 'Details', get: r => eventText(r), cls: 'mono' }],
+    changes, { sort: 0, desc: true, pageSize: 50, empty: 'No mod, profile or crash events in this range.' })));
+  }
+
+  function eventText(e) {
+    switch (e.name) {
+      case 'mod_enabled': return str(e.mod) + ' ' + str(e.ver) + ' enabled';
+      case 'mod_disabled': return str(e.mod) + ' ' + str(e.ver) + ' disabled';
+      case 'mod_version_changed': return str(e.mod) + ' ' + str(e.from_ver) + ' → ' + str(e.to_ver);
+      case 'profile_switch': return profileName(e.from) + ' → ' + profileName(e.to);
+      case 'crash': return str(e.ex) + (e.msg != null ? ': ' + str(e.msg) : '');
+      case 'session_end': return 'reason ' + str(e.reason) + (e.dropped != null ? ', dropped ' + e.dropped : '');
+      case 'world_join': return 'world ' + str(e.world) + (e.join_ms != null ? ', ' + fmtMs(e.join_ms) : '');
+      case 'world_leave': return 'world ' + str(e.world);
+      default: return '';
+    }
+  }
+
+  // ---------------------------------------------------------------- performance
+
+  function renderPerformance(p) {
+    const sel = selected();
+    const mods = modTotals(sel);
+    const mins = recordedMinutes(sel);
+    if (!mods.length) { p.appendChild(card(null, el('p', { class: 'empty', text: 'No tick data in this range.' }))); return; }
+    const known = new Set(mods.map(m => m.mod));
+    if (!ui.perfMods) ui.perfMods = mods.slice(0, 5).map(m => m.mod);
+    ui.perfMods = ui.perfMods.filter(m => known.has(m));
+
+    // picker
+    const pick = el('div', { class: 'modpick', role: 'group', 'aria-label': 'Mods to chart' });
+    const fillPick = () => {
+      const f = ui.perfFilter.toLowerCase();
+      pick.replaceChildren(...mods.filter(m => !f || m.mod.includes(f)).map(m => {
+        const on = ui.perfMods.includes(m.mod);
+        const cb = el('input', { type: 'checkbox', checked: on, disabled: !on && ui.perfMods.length >= MAX_SERIES });
+        cb.addEventListener('change', () => {
+          if (cb.checked) ui.perfMods.push(m.mod); else ui.perfMods = ui.perfMods.filter(x => x !== m.mod);
+          rerender();
+        });
+        return el('label', null, cb, ' ', el('span', { class: 'mono', text: modLabel(m.mod) }), ' ',
+          el('span', { class: 'tot', text: fmtMs(m.h.s / 1000) }));
+      }));
+    };
+    fillPick();
+    const search = el('input', { type: 'search', placeholder: 'Filter mods', 'aria-label': 'Filter mods', value: ui.perfFilter });
+    search.addEventListener('input', () => { ui.perfFilter = search.value; fillPick(); });
+
+    // Auto granularity follows the recorded data's extent, not the range: a short session in a long range stays readable.
+    let dMin = Infinity, dMax = -Infinity;
+    for (const t of mins.raw.keys()) { if (t < dMin) dMin = t; if (t > dMax) dMax = t; }
+    for (const t of mins.hourly.keys()) { if (t < dMin) dMin = t; if (t + HOUR > dMax) dMax = t + HOUR; }
+    const span = dMax > dMin ? dMax - dMin : range.to - range.from;
+    let bucket = ui.perfGrain === 'auto' ? (span <= 12 * HOUR ? MIN : span <= 3 * DAY ? 10 * MIN : HOUR) : +ui.perfGrain;
+    let grainNote = '';
+    if (mins.anyHourly && bucket < HOUR) { bucket = HOUR; grainNote = 'Hourly: part of the range comes from hourly rollups.'; }
+
+    p.appendChild(card('Tick time per mod',
+      el('div', { class: 'controls' }, search,
+        el('button', { type: 'button', onclick: () => { ui.perfMods = mods.slice(0, 5).map(m => m.mod); rerender(); } }, 'Top 5'),
+        el('button', { type: 'button', onclick: () => { ui.perfMods = []; rerender(); } }, 'Clear'),
+        el('label', null, 'Split by', select([
+          { value: 'none', label: 'Mod only' }, { value: 'side', label: 'Side' }, { value: 'kind', label: 'Kind' }, { value: 'both', label: 'Side and kind' }],
+        ui.perfSplit, v => { ui.perfSplit = v; rerender(); })),
+        el('label', null, 'Granularity', select([
+          { value: 'auto', label: 'Auto' }, { value: MIN, label: 'Minute' }, { value: 10 * MIN, label: '10 minutes' }, { value: HOUR, label: 'Hour' }],
+        ui.perfGrain, v => { ui.perfGrain = v; rerender(); })),
+        el('span', { class: 'hint', text: 'Up to ' + MAX_SERIES + ' series. ' + grainNote })),
+      pick));
+
+    // series
+    const seriesKey = k => k.mod + (ui.perfSplit === 'side' || ui.perfSplit === 'both' ? ' · ' + k.side : '') +
+      (ui.perfSplit === 'kind' || ui.perfSplit === 'both' ? ' · ' + k.kind : '');
+    const chosen = new Set(ui.perfMods);
+    const agg = new Map();   // series name -> {mod, buckets: Map, h}
+    for (const x of sel) for (const r of x.d.tick) {
+      if (!inRange(r)) continue;
+      const k = store.keys[r.k];
+      if (!chosen.has(k.mod)) continue;
+      const name = seriesKey(k);
+      let a = agg.get(name);
+      if (!a) { a = { name, mod: k.mod, buckets: new Map(), h: newHist(), vers: new Set() }; agg.set(name, a); }
+      const bt = Math.floor(r.t / bucket) * bucket;
+      a.buckets.set(bt, (a.buckets.get(bt) || 0) + r.s);
+      histAdd(a.h, r.n, r.s, r.m, r.b);
+      if (k.ver) a.vers.add(k.ver);
+    }
+    // minutes per bucket (the denominator: in-world minutes, so idle mods read 0, not a gap)
+    const bm = new Map();
+    for (const [t, c] of mins.raw) { const bt = Math.floor(t / bucket) * bucket; bm.set(bt, (bm.get(bt) || 0) + c); }
+    for (const [t, c] of mins.hourly) { const bt = Math.floor(t / bucket) * bucket; bm.set(bt, (bm.get(bt) || 0) + c); }
+    const buckets = [...bm.keys()].sort((a, b) => a - b);
+
+    let list = [...agg.values()];
+    list.sort((a, b) => ui.perfMods.indexOf(a.mod) - ui.perfMods.indexOf(b.mod) || (a.name < b.name ? -1 : 1));
+    const truncated = list.length > MAX_SERIES;
+    list = list.slice(0, MAX_SERIES);
+    const series = list.map((a, i) => {
+      const pts = [];
+      for (let j = 0; j < buckets.length; j++) {
+        if (j > 0 && buckets[j] - buckets[j - 1] > bucket) pts.push(null);
+        const minutes = Math.max(1, bm.get(buckets[j]));
+        pts.push([buckets[j], (a.buckets.get(buckets[j]) || 0) / 1000 / minutes]);
+      }
+      return { name: a.name, color: slot(i), pts, a };
+    });
+
+    // version markers: mod_version_changed events, and version changes seen in the tick rows
+    const markers = [];
+    const seenMk = new Set();
+    for (const e of rows(sel, 'events')) {
+      if (e.name === 'mod_version_changed' && chosen.has(str(e.mod))) {
+        markers.push({ t: e.t, label: str(e.mod) + ' ' + str(e.from_ver) + ' → ' + str(e.to_ver) });
+        seenMk.add(str(e.mod) + '|' + str(e.to_ver));
+      }
+    }
+    const lastVer = new Map();
+    const tickRows = [];
+    for (const x of sel) for (const r of x.d.tick) if (inRange(r) && chosen.has(store.keys[r.k].mod)) tickRows.push(r);
+    tickRows.sort((a, b) => a.t - b.t);
+    for (const r of tickRows) {
+      const k = store.keys[r.k];
+      if (!k.ver) continue;
+      const prev = lastVer.get(k.mod);
+      if (prev && prev !== k.ver && !seenMk.has(k.mod + '|' + k.ver)) {
+        markers.push({ t: r.t, label: k.mod + ' ' + prev + ' → ' + k.ver });
+        seenMk.add(k.mod + '|' + k.ver);
+      }
+      lastVer.set(k.mod, k.ver);
+    }
+
+    const chartCard = card(null);
+    chartCard.appendChild(lineChart({ title: 'Tick time (ms per in-world minute, ' + (bucket === MIN ? 'per minute' : bucket === HOUR ? 'hourly average' : '10-minute average') + ')',
+      series, markers, height: 280, fmt: v => nf(v, v < 10 ? 2 : 1), unit: 'ms/min', markerSnap: bucket / 2,
+      tipTime: t => fmtTime(t) + (bucket > MIN ? ' – ' + fmtTime(t + bucket).slice(11) : '') }));
+    if (truncated) chartCard.appendChild(el('p', { class: 'hint', text: 'More than ' + MAX_SERIES + ' series: only the first ' + MAX_SERIES + ' are drawn. Pick fewer mods or split less.' }));
+    if (markers.length) chartCard.appendChild(el('p', { class: 'hint', text: '▼ marks a mod version change.' }));
+    p.appendChild(chartCard);
+
+    p.appendChild(card('Per series, whole range',
+      el('p', { class: 'hint', text: 'p50 / p99 are upper-bound estimates from the log2 histograms (exact to a power of two).' }),
+      dataTable([
+        { label: '', nosort: true, get: r => r.color, fmt: v => el('span', { class: 'sq', style: 'display:inline-block;width:10px;height:10px;border-radius:2px;background:' + v }) },
+        { label: 'Series', get: r => r.name, cls: 'mono' },
+        { label: 'Versions', get: r => [...r.a.vers].join(', '), cls: 'mono' },
+        { label: 'ms per minute', num: true, get: r => mins.total ? r.a.h.s / 1000 / mins.total : 0, fmt: v => nf(v, 2) },
+        { label: 'Total', num: true, get: r => r.a.h.s / 1000, fmt: v => fmtMs(v) },
+        { label: 'Calls', num: true, get: r => r.a.h.n, fmt: v => nf(v) },
+        { label: 'Average', num: true, get: r => r.a.h.n ? r.a.h.s / r.a.h.n : null, fmt: v => fmtUs(v) },
+        { label: 'p50', num: true, get: r => histQ(r.a.h, 0.5), fmt: v => fmtUs(v) },
+        { label: 'p99', num: true, get: r => histQ(r.a.h, 0.99), fmt: v => fmtUs(v) },
+        { label: 'Max', num: true, get: r => r.a.h.m, fmt: v => fmtUs(v) },
+      ], series, { empty: 'Pick at least one mod.' })));
+  }
+
+  // ---------------------------------------------------------------- startup
+
+  function joinLabel(j) {
+    return fmtTime(j.t, true) + '  ' + (j.sp === true ? 'singleplayer' : j.sp === false ? 'multiplayer' : '') +
+      (j.world ? '  world ' + j.world : '') + '  ' + fmtMs(num(j.ms)) + (j.complete === false ? '  (incomplete)' : '');
+  }
+
+  function phaseColor(ph) {
+    const i = PHASES.indexOf(ph);
+    return i >= 0 ? slot(i) : 'var(--s7)';
+  }
+
+  function waterfall(j) {
+    const sides = Array.isArray(j.sides) ? j.sides : [];
+    const rowsW = [];
+    let total = num(j.ms);
+    for (const s of sides) {
+      if (!s || typeof s !== 'object') continue;
+      rowsW.push({ side: s });
+      let mods = (Array.isArray(s.mods) ? s.mods : []).filter(m => m && num(m.ms) >= ui.wfMin);
+      mods = mods.slice().sort(ui.wfSort === 'self' ? (a, b) => num(b.ms) - num(a.ms) : (a, b) => num(a.start_ms) - num(b.start_ms));
+      for (const m of mods) {
+        rowsW.push({ mod: m, sideName: str(s.side) });
+        for (const ph of (Array.isArray(m.phases) ? m.phases : [])) total = Math.max(total, num(ph.start_ms) + num(ph.ms));
+      }
+      total = Math.max(total, num(s.start_ms) + num(s.ms));
+    }
+    if (!(total > 0)) total = 1;
+    const RH = 18, TOP = 24;
+    const H = TOP + rowsW.length * RH + 6;
+    return sized(H, width => drawWaterfall(j, rowsW, total, Math.max(320, width), H, RH, TOP));
+  }
+
+  function drawWaterfall(j, rowsW, total, W, H, RH, TOP) {
+    const LW = Math.min(260, Math.round(W * 0.3));
+    // room right of the bars for the self time, and for the "failed" mark when a row has one
+    const pw = W - LW - (rowsW.some(r => r.mod && r.mod.failed) ? 130 : 70);
+    const X = ms => LW + ms / total * pw;
+    const svg = sv('svg', { width: W, height: H, viewBox: '0 0 ' + W + ' ' + H, role: 'group', 'aria-label': 'Join waterfall: ' + joinLabel(j) });
+    const xt = niceTicks(total, Math.max(2, Math.floor(pw / 110)));
+    for (const v of xt.ticks) {
+      if (v > total * 1.001) continue;
+      svg.appendChild(sv('line', { class: 'gridl', x1: X(v), x2: X(v), y1: TOP - 4, y2: H }));
+      svg.appendChild(sv('text', { x: X(v), y: 12, 'text-anchor': 'middle', text: fmtMs(v) }));
+    }
+    rowsW.forEach((r, i) => {
+      const y = TOP + i * RH;
+      if (r.side) {
+        const s = r.side;
+        svg.appendChild(sv('rect', { x: 0, y, width: W, height: RH, fill: 'var(--surface-2)' }));
+        svg.appendChild(sv('text', { class: 'lbl', x: 4, y: y + 13, 'font-weight': 600, text: str(s.side) + ' side  (' + fmtMs(num(s.ms)) + ' wall)' }));
+        svg.appendChild(sv('rect', { x: X(num(s.start_ms)), y: y + 6, width: Math.max(1, X(num(s.start_ms) + num(s.ms)) - X(num(s.start_ms))), height: 6, rx: 3, fill: 'var(--text-secondary)', opacity: 0.5 }));
+        return;
+      }
+      const m = r.mod;
+      const phases = Array.isArray(m.phases) ? m.phases : [];
+      const label = str(m.id) + (m.ver ? ' ' + str(m.ver) : '');
+      const tipLines = () => phases.map(ph => ({ name: str(ph.phase) + '  ' + str(ph.sys), value: fmtMs(num(ph.ms)) + (ph.failed ? '  FAILED' : ''), color: phaseColor(str(ph.phase)) }));
+      const g = sv('g', { class: 'wf-row', tabindex: 0, role: 'img',
+        'aria-label': label + ', ' + r.sideName + ', self time ' + fmtMs(num(m.ms)) + ', ' + phases.length + ' phases' + (m.failed ? ', failed' : '') });
+      g.appendChild(sv('rect', { class: 'wf-bg', x: 0, y, width: W, height: RH }));
+      g.appendChild(sv('text', { class: 'lbl', x: 14, y: y + 13, text: label.length > 34 ? label.slice(0, 33) + '…' : label }));
+      let end = 0;
+      for (const ph of phases) {
+        const x0 = X(num(ph.start_ms)), w = Math.max(2, X(num(ph.start_ms) + num(ph.ms)) - x0);
+        end = Math.max(end, x0 + w);
+        const rect = sv('rect', { x: x0, y: y + 3, width: w, height: RH - 6, rx: 2, fill: phaseColor(str(ph.phase)),
+          stroke: ph.failed ? 'var(--crit)' : 'none', 'stroke-width': ph.failed ? 2 : 0 });
+        rect.addEventListener('pointermove', e => showTip(label + ' (' + r.sideName + ')', [
+          { name: 'System', value: str(ph.sys) }, { name: 'Phase', value: str(ph.phase) },
+          { name: 'Starts at', value: fmtMs(num(ph.start_ms)) }, { name: 'Duration', value: fmtMs(num(ph.ms)) },
+          ph.failed ? { name: 'Failed', value: 'yes' } : null].filter(Boolean), e.clientX, e.clientY));
+        rect.addEventListener('pointerleave', hideTip);
+        g.appendChild(rect);
+      }
+      g.appendChild(sv('text', { x: end + 4, y: y + 13, text: fmtMs(num(m.ms)) }));
+      if (m.failed) g.appendChild(sv('text', { class: 'failed', x: end + 62, y: y + 13, text: '⚠ failed' }));
+      g.addEventListener('focus', () => { const b = g.getBoundingClientRect(); showTip(label + ' (' + r.sideName + '), self ' + fmtMs(num(m.ms)), tipLines(), b.left + LW, b.bottom); });
+      g.addEventListener('blur', hideTip);
+      svg.appendChild(g);
+    });
+    return svg;
+  }
+
+  function renderStartup(p) {
+    const sel = selected();
+    const joins = rows(sel, 'joins').slice().sort((a, b) => b.t - a.t);
+    if (!joins.length) { p.appendChild(card(null, el('p', { class: 'empty', text: 'No world joins in this range.' }))); return; }
+    const id = j => j.session + '@' + j.t;
+    if (!joins.some(j => id(j) === ui.joinA)) ui.joinA = id(joins[0]);
+    if (ui.joinB && !joins.some(j => id(j) === ui.joinB)) ui.joinB = null;
+    const opts = joins.map(j => ({ value: id(j), label: joinLabel(j) }));
+    const A = joins.find(j => id(j) === ui.joinA), B = ui.joinB ? joins.find(j => id(j) === ui.joinB) : null;
+
+    p.appendChild(card('World joins',
+      el('div', { class: 'controls' },
+        el('label', null, 'Join', select(opts, ui.joinA, v => { ui.joinA = v; rerender(); }, 'Join to show')),
+        el('label', null, 'Compare with', select([{ value: '', label: '(none)' }].concat(opts), ui.joinB || '', v => { ui.joinB = v || null; rerender(); }, 'Join to compare')),
+        el('label', null, 'Order', select([{ value: 'start', label: 'Load order' }, { value: 'self', label: 'Self time' }], ui.wfSort, v => { ui.wfSort = v; rerender(); })),
+        el('label', null, 'Hide mods under', (() => {
+          const i = el('input', { type: 'number', min: 0, step: 1, value: ui.wfMin, style: 'width:70px', 'aria-label': 'Hide mods under milliseconds' });
+          i.addEventListener('change', () => { ui.wfMin = Math.max(0, +i.value || 0); rerender(); });
+          return i;
+        })(), 'ms')),
+      legend(PHASES.map(ph => ({ name: ph, color: phaseColor(ph), square: true }))),
+      el('p', { class: 'hint', text: 'Bars are mod system phases at their real start (offset from the join start). A mod\'s number is its self time: the sum of its phases. Hover a bar or tab to a row for details.' })));
+
+    if (B) {
+      p.appendChild(el('div', { class: 'cols2' },
+        card('A: ' + joinLabel(A), waterfall(A)),
+        card('B: ' + joinLabel(B), waterfall(B))));
+      const map = new Map();
+      const add = (j, which) => {
+        for (const s of (Array.isArray(j.sides) ? j.sides : [])) for (const m of (Array.isArray(s.mods) ? s.mods : [])) {
+          const k = str(s.side) + '|' + str(m.id);
+          let x = map.get(k);
+          if (!x) { x = { side: str(s.side), id: str(m.id), a: null, b: null, va: '', vb: '' }; map.set(k, x); }
+          x[which] = (x[which] || 0) + num(m.ms);
+          x['v' + which] = str(m.ver);
+        }
+      };
+      add(A, 'a'); add(B, 'b');
+      const diffs = [...map.values()];
+      p.appendChild(card('Per-mod self time, B minus A',
+        el('p', { class: 'hint', text: 'Join total: A ' + fmtMs(num(A.ms)) + ', B ' + fmtMs(num(B.ms)) + ' (' + (num(B.ms) >= num(A.ms) ? '+' : '') + fmtMs(num(B.ms) - num(A.ms)) + ').' }),
+        dataTable([
+          { label: 'Side', get: r => r.side },
+          { label: 'Mod', get: r => r.id, cls: 'mono' },
+          { label: 'Version A', get: r => r.va, cls: 'mono' },
+          { label: 'Version B', get: r => r.vb, cls: 'mono' },
+          { label: 'A', num: true, get: r => r.a, fmt: v => v == null ? 'not loaded' : fmtMs(v) },
+          { label: 'B', num: true, get: r => r.b, fmt: v => v == null ? 'not loaded' : fmtMs(v) },
+          { label: 'Delta', num: true, get: r => (r.b || 0) - (r.a || 0), fmt: v => (v > 0 ? '+' : '') + fmtMs(v) },
+          { label: '|Delta|', num: true, get: r => Math.abs((r.b || 0) - (r.a || 0)), fmt: v => fmtMs(v) },
+        ], diffs, { sort: 7, desc: true, pageSize: 100 })));
+    } else {
+      p.appendChild(card(joinLabel(A), waterfall(A)));
+    }
+  }
+
+  // ---------------------------------------------------------------- failures
+
+  function renderFailures(p) {
+    const sel = selected();
+    const fails = rows(sel, 'fail');
+    const groups = new Map();
+    for (const r of fails) {
+      const k = str(r.mod) + '\u0000' + str(r.ex);
+      let g = groups.get(k);
+      if (!g) { g = { mod: str(r.mod), ex: str(r.ex), count: 0, first: Infinity, last: -Infinity, handlers: new Map(), vers: new Set(), sides: new Set(), kinds: new Set(), stack: null, msg: null }; groups.set(k, g); }
+      g.count += num(r.count);
+      g.first = Math.min(g.first, r.t); g.last = Math.max(g.last, r.t);
+      g.handlers.set(str(r.handler), (g.handlers.get(str(r.handler)) || 0) + num(r.count));
+      if (r.ver) g.vers.add(str(r.ver));
+      g.sides.add(str(r.side)); g.kinds.add(str(r.kind));
+      if (!g.stack && typeof r.stack === 'string') g.stack = r.stack;
+      if (typeof r.msg === 'string') g.msg = r.msg;
+    }
+    // A group's first line (with the stack) may sit before the range: look for it in the whole session.
+    for (const g of groups.values()) {
+      if (g.stack) continue;
+      outer: for (const x of sel) for (const r of x.d.fail) if (str(r.mod) === g.mod && str(r.ex) === g.ex && typeof r.stack === 'string') { g.stack = r.stack; break outer; }
+    }
+    let list = [...groups.values()];
+    const sorts = { count: (a, b) => b.count - a.count, last: (a, b) => b.last - a.last, mod: (a, b) => a.mod.localeCompare(b.mod) };
+    list.sort(sorts[ui.failSort] || sorts.count);
+    const total = list.reduce((n, g) => n + g.count, 0);
+
+    const c = card('Failures grouped by mod and exception type',
+      el('div', { class: 'controls' },
+        el('span', { text: nf(total) + ' failures in ' + nf(list.length) + ' groups' }),
+        el('label', null, 'Sort', select([{ value: 'count', label: 'Count' }, { value: 'last', label: 'Last seen' }, { value: 'mod', label: 'Mod' }],
+          ui.failSort, v => { ui.failSort = v; rerender(); }))),
+      el('p', { class: 'hint', text: 'Only exceptions that escaped a timed call are recorded; a tick listener that catches its own errors never shows here.' }));
+    if (!list.length) c.appendChild(el('p', { class: 'empty', text: 'No failures in this range.' }));
+    for (const g of list) {
+      const handlers = [...g.handlers.entries()].sort((a, b) => b[1] - a[1]);
+      c.appendChild(el('details', { class: 'fail' },
+        el('summary', null,
+          el('span', { class: 'mono', text: modLabel(g.mod) + (g.vers.size ? ' ' + [...g.vers].join(', ') : '') }),
+          el('span', { class: 'ex', text: g.ex }),
+          el('span', { class: 'badge error', text: nf(g.count) + '×' }),
+          el('span', { class: 'hint', text: 'first ' + fmtTime(g.first, true) + ', last ' + fmtTime(g.last, true) + ' · ' + [...g.sides].join('/') + ' · ' + [...g.kinds].join('/') })),
+        g.msg != null ? el('div', null, el('strong', { text: 'Latest message: ' }), el('span', { class: 'mono', text: g.msg })) : null,
+        el('div', { class: 'hint', text: 'Handlers:' }),
+        el('ul', null, handlers.map(([h, n]) => el('li', { class: 'mono', text: h + '  (' + nf(n) + ')' }))),
+        g.stack ? el('pre', { class: 'stack', text: g.stack }) : el('p', { class: 'empty', text: 'No stack trace in the loaded data (it is only on a group\'s first line).' })));
+    }
+    p.appendChild(c);
+
+    const crashes = rows(sel, 'events').filter(e => e.name === 'crash');
+    const cc = card('Process crashes (unhandled .NET exceptions)');
+    if (!crashes.length) cc.appendChild(el('p', { class: 'empty', text: 'No crashes in this range.' }));
+    for (const e of crashes) {
+      cc.appendChild(el('details', { class: 'fail' },
+        el('summary', null, el('span', { text: fmtTime(e.t, true) }), el('span', { class: 'ex', text: str(e.ex) }), el('span', { class: 'mono', text: str(e.msg) })),
+        e.stack != null ? el('pre', { class: 'stack', text: str(e.stack) }) : null));
+    }
+    p.appendChild(cc);
+  }
+
+  // ---------------------------------------------------------------- slow calls
+
+  function renderSlow(p) {
+    const sel = selected();
+    const all = rows(sel, 'slow');
+    const mods = [...new Set(all.map(r => str(r.mod)))].sort();
+    const text = ui.slowText.toLowerCase();
+    const data = all.filter(r => (!ui.slowMod || str(r.mod) === ui.slowMod) && (!text || str(r.handler).toLowerCase().includes(text)));
+    const count = data.reduce((n, r) => n + num(r.count), 0);
+    const settingsMs = (() => { for (const x of sel) { const s = x.s.resource && x.s.resource.settings; if (s && s.slow_call_ms) return s.slow_call_ms; } return null; })();
+    const search = el('input', { type: 'search', placeholder: 'Handler contains', 'aria-label': 'Filter by handler', value: ui.slowText });
+    let t;
+    search.addEventListener('input', () => { clearTimeout(t); t = setTimeout(() => { ui.slowText = search.value; rerender(search); }, 250); });
+    p.appendChild(card('Slow calls',
+      el('div', { class: 'controls' },
+        el('label', null, 'Mod', select([{ value: '', label: 'All mods' }].concat(mods.map(m => ({ value: m, label: modLabel(m) }))), ui.slowMod, v => { ui.slowMod = v; rerender(); })),
+        search,
+        el('span', { text: nf(count) + ' slow calls in ' + nf(data.length) + ' lines' })),
+      el('p', { class: 'hint', text: 'Calls at or above ' + (settingsMs ? settingsMs + ' ms' : 'the SlowCallMs setting') + '. One line can stand for several calls of the same handler within 10 s: Count is how many, ms the largest.' }),
+      dataTable([
+        { label: 'Time', get: r => r.t, fmt: v => fmtTime(v, true) },
+        { label: 'Mod', get: r => str(r.mod), fmt: v => modLabel(v), cls: 'mono' },
+        { label: 'Version', get: r => str(r.ver), cls: 'mono' },
+        { label: 'Side', get: r => str(r.side) },
+        { label: 'Kind', get: r => str(r.kind) },
+        { label: 'Handler', get: r => str(r.handler), cls: 'mono' },
+        { label: 'Longest', num: true, get: r => num(r.ms), fmt: v => fmtMs(v) },
+        { label: 'Count', num: true, get: r => num(r.count), fmt: v => nf(v) },
+      ], data, { sort: 6, desc: true, pageSize: 200, empty: 'No slow calls in this range.' })));
+  }
+
+  // ---------------------------------------------------------------- logs
+
+  function renderLogs(p) {
+    const sel = selected();
+    const all = cached('logs', () => rows(sel, 'log').sort((a, b) => a.t - b.t));
+    const present = [...new Set(all.map(r => str(r.lvl)))];
+    const levels = LOG_LEVELS.filter(l => present.includes(l)).concat(present.filter(l => !LOG_LEVELS.includes(l)).sort());
+    if (!ui.logLevels) ui.logLevels = new Set(LOG_LEVELS.concat(['*other']));
+    const text = ui.logText.toLowerCase();
+    const lf = ui.logFrom ? fromLocalInput(ui.logFrom) : null, lt = ui.logTo ? fromLocalInput(ui.logTo) : null;
+    const data = all.filter(r => (ui.logLevels.has(str(r.lvl)) || !LOG_LEVELS.includes(str(r.lvl)) && ui.logLevels.has('*other')) &&
+      (!ui.logSrc || str(r.src) === ui.logSrc) && (lf == null || r.t >= lf) && (lt == null || r.t <= lt) &&
+      (!text || str(r.msg).toLowerCase().includes(text)));
+    const counts = new Map();
+    for (const r of all) counts.set(str(r.lvl), (counts.get(str(r.lvl)) || 0) + 1);
+
+    const lvlBoxes = levels.map(l => {
+      const known = LOG_LEVELS.includes(l);
+      const cb = el('input', { type: 'checkbox', checked: known ? ui.logLevels.has(l) : ui.logLevels.has('*other') });
+      cb.addEventListener('change', () => { const k = known ? l : '*other'; if (cb.checked) ui.logLevels.add(k); else ui.logLevels.delete(k); ui.logPage = 0; rerender(); });
+      return el('label', null, cb, el('span', { class: 'badge ' + l, text: l }), el('span', { class: 'hint', text: nf(counts.get(l) || 0) }));
+    });
+    const search = el('input', { type: 'search', placeholder: 'Text contains', 'aria-label': 'Search log text', value: ui.logText });
+    let tmr;
+    search.addEventListener('input', () => { clearTimeout(tmr); tmr = setTimeout(() => { ui.logText = search.value; ui.logPage = 0; rerender(search); }, 250); });
+    const fromI = el('input', { type: 'datetime-local', value: ui.logFrom, 'aria-label': 'Logs from' });
+    const toI = el('input', { type: 'datetime-local', value: ui.logTo, 'aria-label': 'Logs to' });
+    fromI.addEventListener('change', () => { ui.logFrom = fromI.value; ui.logPage = 0; rerender(); });
+    toI.addEventListener('change', () => { ui.logTo = toI.value; ui.logPage = 0; rerender(); });
+
+    const size = 500;
+    const pages = Math.max(1, Math.ceil(data.length / size));
+    ui.logPage = Math.min(ui.logPage, pages - 1);
+    const shown = data.slice(ui.logPage * size, ui.logPage * size + size);
+    const tbody = el('tbody', null, shown.map(r => el('tr', { class: 'logline' },
+      el('td', { class: 'num', text: fmtTime(r.t, true) }),
+      el('td', { text: str(r.src) }),
+      el('td', null, el('span', { class: 'badge ' + str(r.lvl), text: str(r.lvl) })),
+      el('td', { class: 'msg' }, str(r.msg), r.trunc ? el('span', { class: 'hint', text: '  [cut at 2000 characters]' }) : null))));
+    p.appendChild(card('Game log',
+      el('div', { class: 'controls' }, lvlBoxes),
+      el('div', { class: 'controls' },
+        el('label', null, 'Source', select([{ value: '', label: 'Client and server' }, { value: 'client', label: 'Client' }, { value: 'server', label: 'Server' }], ui.logSrc, v => { ui.logSrc = v; ui.logPage = 0; rerender(); })),
+        search,
+        el('label', null, 'From', fromI), el('label', null, 'To', toI),
+        el('button', { type: 'button', onclick: () => { ui.logFrom = ui.logTo = ui.logText = ''; ui.logPage = 0; rerender(); } }, 'Reset')),
+      el('p', { class: 'hint', text: nf(data.length) + ' of ' + nf(all.length) + ' lines. Chat, audit, debug and worldgen lines are never recorded; at most 300 lines per source per minute.' }),
+      shown.length ? el('table', null, el('thead', null, el('tr', null, el('th', { class: 'num', text: 'Time' }), el('th', { text: 'Source' }), el('th', { text: 'Level' }), el('th', { text: 'Message' }))), tbody)
+        : el('p', { class: 'empty', text: 'No log lines match.' }),
+      pages > 1 ? el('div', { class: 'pager' },
+        el('button', { type: 'button', disabled: ui.logPage === 0, onclick: () => { ui.logPage--; rerender(); } }, 'Previous'),
+        el('span', { text: 'Page ' + (ui.logPage + 1) + ' of ' + pages }),
+        el('button', { type: 'button', disabled: ui.logPage >= pages - 1, onclick: () => { ui.logPage++; rerender(); } }, 'Next')) : null));
+  }
+
+  // ---------------------------------------------------------------- dependencies
+
+  function pct(sortedVals, q) {
+    if (!sortedVals.length) return null;
+    return sortedVals[Math.min(sortedVals.length - 1, Math.max(0, Math.ceil(q * sortedVals.length) - 1))];
+  }
+
+  function renderDeps(p) {
+    const sel = selected();
+    const all = rows(sel, 'http');
+    const g = new Map();
+    for (const r of all) {
+      const k = str(r.method) + ' ' + str(r.host) + str(r.path);
+      let x = g.get(k);
+      if (!x) { x = { key: k, method: str(r.method), host: str(r.host), path: str(r.path), n: 0, fails: 0, statuses: new Map(), ms: [], last: 0 }; g.set(k, x); }
+      x.n++;
+      if (r.ok !== true) x.fails++;
+      const st = r.status != null ? String(r.status) : (r.err != null ? str(r.err) : 'no response');
+      x.statuses.set(st, (x.statuses.get(st) || 0) + 1);
+      x.ms.push(num(r.ms));
+      x.last = Math.max(x.last, r.t);
+    }
+    const groups = [...g.values()];
+    for (const x of groups) x.ms.sort((a, b) => a - b);
+    const fails = all.filter(r => r.ok !== true).length;
+    p.appendChild(el('div', { class: 'tiles' },
+      tile('Mod DB requests', nf(all.length)),
+      tile('Failed (not 2xx)', nf(fails), fails > 0),
+      tile('Distinct endpoints', nf(groups.length))));
+
+    const pts = all.map(r => [r.t, num(r.ms)]).sort((a, b) => a[0] - b[0]);
+    if (pts.length) {
+      const c = card(null, lineChart({ title: 'Time to response headers (ms)', series: [{ name: 'Request', color: slot(0), pts: withGaps(pts, () => 10 * MIN) }],
+        gap: false, height: 180, fmt: v => nf(v, 0), unit: 'ms' }));
+      p.appendChild(c);
+    }
+
+    p.appendChild(card('Endpoints', dataTable([
+      { label: 'Method', get: r => r.method },
+      { label: 'Host', get: r => r.host, cls: 'mono' },
+      { label: 'Path', get: r => r.path, cls: 'mono' },
+      { label: 'Calls', num: true, get: r => r.n, fmt: v => nf(v) },
+      { label: 'Failed', num: true, get: r => r.fails, fmt: v => nf(v) },
+      { label: 'Statuses', get: r => [...r.statuses.entries()].map(([s, n]) => s + ' ×' + n).join(', '), cls: 'mono' },
+      { label: 'Average', num: true, get: r => r.ms.reduce((a, b) => a + b, 0) / r.n, fmt: v => fmtMs(v) },
+      { label: 'p95', num: true, get: r => pct(r.ms, 0.95), fmt: v => fmtMs(v) },
+      { label: 'Max', num: true, get: r => r.ms[r.ms.length - 1], fmt: v => fmtMs(v) },
+      { label: 'Last', get: r => r.last, fmt: v => fmtTime(v, true) },
+    ], groups, { sort: 3, desc: true, empty: 'No mod DB requests in this range.' })));
+
+    p.appendChild(card('Requests', dataTable([
+      { label: 'Time', get: r => r.t, fmt: v => fmtTime(v, true) },
+      { label: 'Method', get: r => str(r.method) },
+      { label: 'Host', get: r => str(r.host), cls: 'mono' },
+      { label: 'Path', get: r => str(r.path), cls: 'mono' },
+      { label: 'Status', get: r => r.status != null ? num(r.status) : null, fmt: (v, r) => v != null ? String(v) : (r.err != null ? str(r.err) : 'no response') },
+      { label: 'Duration', num: true, get: r => num(r.ms), fmt: v => fmtMs(v) },
+      { label: 'Result', get: r => r.ok === true ? 'ok' : 'failed', fmt: v => el('span', { class: v === 'ok' ? '' : 'badge error', text: v }) },
+    ], all, { sort: 0, desc: true, pageSize: 200, empty: 'No mod DB requests in this range.' })));
+  }
+
+  // ---------------------------------------------------------------- counters
+
+  function renderCounters(p) {
+    const sel = selected();
+    const perf = rows(sel, 'perf'), cp = rows(sel, 'cperf'), sp = rows(sel, 'sperf');
+    // A line breaks after 2.5 sample intervals without a sample: a world leave, a stretch in the menu (client
+    // and server samples only exist in a world), a stopped recorder. A raw sample covers `dur` (about 60 s).
+    const gap = (a, b) => (a.h || b.h) ? 2.5 * HOUR : 2.5 * Math.max(MIN, num(b.dur));
+    const mk = (arr, f) => {
+      const pts = [];
+      const src = [];
+      for (const r of arr) { const v = f(r); if (v != null && isFinite(v)) { pts.push([r.t, v]); src.push(r); } }
+      const out = [];
+      for (let i = 0; i < pts.length; i++) {
+        if (i > 0 && pts[i][0] - pts[i - 1][0] > gap(src[i - 1], src[i])) out.push(null);
+        out.push(pts[i]);
+      }
+      return out;
+    };
+    const perMin = (r, v) => r.h ? (r.samples ? v / num(r.samples) : null) : (num(r.dur) > 0 ? v / (num(r.dur) / MIN) : null);
+    // every chart of the page on the same time axis, so they can be read against each other
+    let d0 = Infinity, d1 = -Infinity;
+    for (const arr of [perf, cp, sp]) for (const r of arr) { if (r.t < d0) d0 = r.t; if (r.t > d1) d1 = r.t; }
+    const domain = [d0, d1];
+    const mb = v => v / 1048576;
+    const charts = [
+      { title: 'Process CPU (% of all cores)', unit: '%', series: [{ name: 'CPU', color: slot(0), pts: mk(perf, r => r.h ? optNum(r.cpu_pct_avg) : optNum(r.cpu_pct)) }], fmt: v => nf(v, 1) },
+      { title: 'Memory (MB)', unit: 'MB', series: [
+        { name: 'Working set', color: slot(0), pts: mk(perf, r => mb(num(r.h ? r.ws_bytes_max : r.ws_bytes))) },
+        { name: 'GC heap', color: slot(1), pts: mk(perf, r => mb(num(r.h ? r.gc_heap_bytes_max : r.gc_heap_bytes))) }], fmt: v => nf(v, 0) },
+      { title: 'GC collections per minute', unit: '/min', series: ['gc0', 'gc1', 'gc2'].map((g, i) => ({ name: ['Gen 0+ (all)', 'Gen 1+', 'Gen 2'][i], color: slot(i), pts: mk(perf, r => perMin(r, num(r[g]))) })), fmt: v => nf(v, 1) },
+      { title: 'GC pause (ms per minute)', unit: 'ms/min', series: [{ name: 'GC pause', color: slot(0), pts: mk(perf, r => perMin(r, num(r.gc_pause_ms))) }], fmt: v => nf(v, 1) },
+      { title: 'Thread pool', unit: '', series: [
+        { name: 'Threads', color: slot(0), pts: mk(perf.filter(r => !r.h), r => optNum(r.tp_threads)) },
+        { name: 'Queued work items' + (perf.some(r => r.h) ? ' (hourly: max)' : ''), color: slot(1), pts: mk(perf, r => optNum(r.h ? r.tp_pending_max : r.tp_pending)) }], fmt: v => nf(v, 0) },
+      { title: 'Frames per second', unit: 'fps', series: [{ name: 'FPS', color: slot(0), pts: mk(cp, r => optNum(r.fps)) }], fmt: v => nf(v, 1) },
+      { title: 'Frame time (ms)', unit: 'ms', series: [
+        { name: 'Average', color: slot(0), pts: mk(cp, r => r.h ? (num(r.frame_n) ? num(r.frame_sum_us) / num(r.frame_n) / 1000 : null) : optNum(r.frame_avg_ms)) },
+        { name: 'Longest', color: slot(1), pts: mk(cp, r => optNum(r.frame_max_ms)) }], fmt: v => nf(v, 1) },
+      { title: 'Loaded chunks', unit: '', series: [
+        { name: 'Client', color: slot(0), pts: mk(cp, r => optNum(r.h ? r.chunks_max : r.chunks)) },
+        { name: 'Server', color: slot(1), pts: mk(sp, r => optNum(r.h ? r.chunks_max : r.chunks)) }], fmt: v => nf(v, 0) },
+      { title: 'Loaded entities', unit: '', series: [
+        { name: 'Client', color: slot(0), pts: mk(cp, r => optNum(r.h ? r.entities_max : r.entities)) },
+        { name: 'Server', color: slot(1), pts: mk(sp, r => optNum(r.h ? r.entities_max : r.entities)) }], fmt: v => nf(v, 0) },
+    ];
+    if (perf.some(r => r.h) || cp.some(r => r.h)) p.appendChild(el('p', { class: 'hint', text: 'Part of the range comes from hourly rollups: those points are hourly averages (CPU, FPS, frame time, rates) or hourly maxima (memory, chunks, entities).' }));
+    const grid = el('div', { class: 'grid2' });
+    for (const c of charts) grid.appendChild(card(null, lineChart(Object.assign({ height: 190, domain, gap: false }, c))));
+    p.appendChild(grid);
+
+    let q = 0, l = 0, rt = 0, sessDropped = 0;
+    for (const r of perf) { q += num(r.q_dropped); l += num(r.log_dropped); rt += num(r.rate_dropped); }
+    for (const e of rows(sel, 'events')) if (e.name === 'session_end') sessDropped += num(e.dropped);
+    p.appendChild(card('Recorder health', el('div', { class: 'tiles' },
+      tile('Records dropped (queue full)', nf(q), q > 0),
+      tile('Log lines over the per-minute limit', nf(l)),
+      tile('Slow/fail occurrences over the group limit', nf(rt)),
+      tile('Dropped per session_end', nf(sessDropped), sessDropped > 0))));
+  }
+
+  // ---------------------------------------------------------------- sessions
+
+  function sessionInfo(s) {
+    const x = dataOf(s);
+    const d = x ? x.d : null;
+    const hw = d && d.hardware.length ? d.hardware[d.hardware.length - 1] : null;
+    let end = null, reason = '', joins = 0, lastJoin = null;
+    if (d) {
+      for (const e of d.events) {
+        if (e.name === 'session_end') { end = e.t; reason = str(e.reason); }
+        if (e.name === 'crash' && !reason) reason = 'crash';
+        if (e.name === 'world_join') lastJoin = e;
+      }
+      joins = d.joins.length;
+    }
+    const r = s.resource || {};
+    return { s, id: s.id, start: s.start != null ? s.start : (optNum(r.start)), end: end != null ? end : (d ? d.maxT : null),
+      reason: reason || (end != null ? '' : (d ? 'no session_end (running, or the process died)' : '')),
+      game: str(r.game), bm: str(r.bettermods), dotnet: str(r.dotnet), profile: profileName(r.profile),
+      hw, joins, lastJoin, src: x ? x.src : (s.parts.size || s.rollup ? 'not read (outside the range)' : ''),
+      files: s.parts.size + (s.rollup ? 1 : 0) };
+  }
+
+  function renderSessions(p) {
+    const sel = selected();
+    const inSel = new Set(sel.map(x => x.s.id));
+    const list = [...store.sessions.values()].filter(s => ui.sessAll || inSel.has(s.id)).map(sessionInfo)
+      .sort((a, b) => (b.start || 0) - (a.start || 0));
+    const allCb = el('input', { type: 'checkbox', checked: ui.sessAll });
+    allCb.addEventListener('change', () => { ui.sessAll = allCb.checked; rerender(); });
+
+    p.appendChild(card('Sessions (one per game launch)',
+      el('div', { class: 'controls' }, el('label', null, allCb, 'Show sessions outside the range too')),
+      dataTable([
+        { label: 'Started', get: r => r.start, fmt: v => fmtTime(v) },
+        { label: 'Length', num: true, get: r => r.end != null && r.start != null ? r.end - r.start : null, fmt: v => fmtDur(v) },
+        { label: 'End', get: r => r.reason, fmt: v => v === 'crash' ? el('span', { class: 'badge error', text: 'crash' }) : (v || 'exit') },
+        { label: 'Game', get: r => r.game, cls: 'mono' },
+        { label: 'BetterMods', get: r => r.bm, cls: 'mono' },
+        { label: '.NET', get: r => r.dotnet, cls: 'mono' },
+        { label: 'Profile', get: r => r.profile },
+        { label: 'Joins', num: true, get: r => r.joins, fmt: v => nf(v) },
+        { label: 'Hardware', get: r => r.hw ? [str(r.hw.cpu), r.hw.cores != null ? r.hw.cores + ' threads' : '', r.hw.ram_bytes != null ? fmtBytes(r.hw.ram_bytes) + ' RAM' : '', str(r.hw.gpu), str(r.hw.os)].filter(Boolean).join(' · ') : '' },
+        { label: 'Data', get: r => r.src },
+        { label: 'Session', get: r => r.id, cls: 'mono' },
+      ], list, { sort: 0, desc: true, pageSize: 100, empty: 'No sessions in this range.' })));
+
+    // diff
+    const opts = [{ value: '', label: '(pick a session)' }].concat(list.map(i => ({ value: i.id, label: fmtTime(i.start) + '  ' + i.id + (i.profile ? '  ' + i.profile : '') })));
+    const out = el('div');
+    p.appendChild(card('Compare two sessions',
+      el('div', { class: 'controls' },
+        el('label', null, 'A', select(opts, ui.sessA, v => { ui.sessA = v; rerender(); }, 'Session A')),
+        el('label', null, 'B', select(opts, ui.sessB, v => { ui.sessB = v; rerender(); }, 'Session B'))),
+      el('p', { class: 'hint', text: 'Mods are compared by each session\'s last world join (its world_join mod list).' }),
+      out));
+    if (ui.sessA && ui.sessB) {
+      const a = store.sessions.get(ui.sessA), b = store.sessions.get(ui.sessB);
+      if (!a || !b) return;
+      if (!dataOf(a) || !dataOf(b)) {
+        const key = a.id + '|' + b.id + '|' + store.version;
+        if (ui.diffTried === key || busy) {
+          out.appendChild(el('p', { class: 'empty', text: 'No data could be read for ' + (!dataOf(a) ? 'A' : 'B') + '.' }));
+          return;
+        }
+        ui.diffTried = key;
+        out.appendChild(el('p', { class: 'hint', text: 'Reading the sessions...' }));
+        busy = true;
+        ensureLoaded(range.from, range.to, [a.id, b.id]).finally(() => { busy = false; ui.diffTried = a.id + '|' + b.id + '|' + store.version; rerender(); });
+        return;
+      }
+      out.appendChild(sessionDiff(sessionInfo(a), sessionInfo(b)));
+    }
+  }
+
+  function sessionDiff(A, B) {
+    const wrap = el('div');
+    const props = [
+      ['Game version', A.game, B.game], ['BetterMods', A.bm, B.bm], ['.NET', A.dotnet, B.dotnet], ['Profile at launch', A.profile, B.profile],
+      ['Profile at last join', A.lastJoin ? profileName(A.lastJoin.profile) : '', B.lastJoin ? profileName(B.lastJoin.profile) : ''],
+      ['CPU', A.hw ? str(A.hw.cpu) : '', B.hw ? str(B.hw.cpu) : ''], ['GPU', A.hw ? str(A.hw.gpu) : '', B.hw ? str(B.hw.gpu) : ''],
+      ['RAM', A.hw && A.hw.ram_bytes != null ? fmtBytes(A.hw.ram_bytes) : '', B.hw && B.hw.ram_bytes != null ? fmtBytes(B.hw.ram_bytes) : ''],
+      ['OS', A.hw ? str(A.hw.os) : '', B.hw ? str(B.hw.os) : ''],
+    ];
+    wrap.appendChild(el('table', null,
+      el('thead', null, el('tr', null, el('th', { text: '' }), el('th', { text: 'A' }), el('th', { text: 'B' }))),
+      el('tbody', null, props.map(([k, a, b]) => el('tr', null, el('td', { text: k }), el('td', { class: 'mono', text: a || '–' }),
+        el('td', { class: 'mono' + (a !== b ? ' diff-add' : ''), text: (b || '–') + (a !== b ? '  (changed)' : '') }))))));
+    if (!A.lastJoin || !B.lastJoin) {
+      wrap.appendChild(el('p', { class: 'empty', text: 'No world join in ' + (!A.lastJoin ? 'A' : 'B') + ', so there is no mod list to compare.' }));
+      return wrap;
+    }
+    const ma = new Map(), mb = new Map();
+    for (const m of (Array.isArray(A.lastJoin.mods) ? A.lastJoin.mods : [])) ma.set(str(m.id), m);
+    for (const m of (Array.isArray(B.lastJoin.mods) ? B.lastJoin.mods : [])) mb.set(str(m.id), m);
+    const rowsD = [];
+    for (const [id, m] of mb) {
+      const o = ma.get(id);
+      if (!o) rowsD.push({ change: 'added', id, a: '', b: str(m.ver) });
+      else if (str(o.ver) !== str(m.ver)) rowsD.push({ change: 'version changed', id, a: str(o.ver), b: str(m.ver) });
+      else if (str(o.side) !== str(m.side)) rowsD.push({ change: 'side changed', id, a: str(o.side), b: str(m.side) });
+    }
+    for (const [id, m] of ma) if (!mb.has(id)) rowsD.push({ change: 'removed', id, a: str(m.ver), b: '' });
+    const order = { added: 0, removed: 1, 'version changed': 2, 'side changed': 3 };
+    rowsD.sort((x, y) => order[x.change] - order[y.change] || x.id.localeCompare(y.id));
+    wrap.appendChild(el('h3', { text: 'Mods: ' + rowsD.length + ' differences (' + ma.size + ' in A, ' + mb.size + ' in B)' }));
+    wrap.appendChild(dataTable([
+      { label: 'Change', get: r => r.change, fmt: v => el('span', { class: v === 'added' ? 'diff-add' : v === 'removed' ? 'diff-del' : '', text: v }) },
+      { label: 'Mod', get: r => r.id, cls: 'mono' },
+      { label: 'A', get: r => r.a, cls: 'mono' },
+      { label: 'B', get: r => r.b, cls: 'mono' },
+    ], rowsD, { empty: 'Same mods and versions.' }));
+    return wrap;
+  }
+
+  // ================================================================ shell
+
+  function renderStatus() {
+    const st = $('status');
+    const parts = [];
+    let lines = 0, bad = 0, unknown = 0, trunc = 0, refused = 0, errors = 0, files = 0, read = 0, changed = 0;
+    for (const e of store.entries.values()) {
+      files++;
+      if (!e.parsed) continue;
+      read++; lines += e.lines; bad += e.bad; unknown += e.unknown;
+      if (e.truncated) trunc++;
+      if (e.changed) changed++;
+      if (e.refused) refused++;
+      if (e.error) errors++;
+    }
+    if (progressText) parts.push(el('span', { text: progressText }));
+    if (files) {
+      parts.push(el('span', { text: nf(store.sessions.size) + ' sessions, ' + nf(files) + ' files (' + nf(read) + ' read), ' + nf(lines) + ' lines' }));
+      if (bad) parts.push(el('span', { class: 'warn', text: nf(bad) + ' bad or cut-off lines skipped' }));
+      if (trunc) parts.push(el('span', { class: 'warn', text: nf(trunc) + ' truncated .gz files (read up to the break)' }));
+      if (refused) parts.push(el('span', { class: 'bad', text: nf(refused) + ' files skipped: newer format than this viewer knows' }));
+      if (changed) parts.push(el('span', { class: 'warn', text: nf(changed) + ' files changed while being read (the game is running?): open the folder again for the rest' }));
+      if (errors) parts.push(el('span', { class: 'bad', text: nf(errors) + ' files could not be read' }));
+      if (unknown) parts.push(el('span', { text: nf(unknown) + ' records of unknown types skipped' }));
+      if (store.ignored) parts.push(el('span', { text: nf(store.ignored) + ' other files ignored' }));
+    }
+    if (range.note) parts.push(el('span', { class: 'warn', text: range.note }));
+    st.replaceChildren(...parts);
+  }
+
+  function buildTabs() {
+    const nav = $('tabs');
+    nav.replaceChildren(...PAGES.map(pg => {
+      const b = el('button', { type: 'button', role: 'tab', id: 'tab-' + pg.id, 'aria-controls': 'panel', 'aria-selected': pg.id === ui.tab ? 'true' : 'false',
+        tabindex: pg.id === ui.tab ? 0 : -1, onclick: () => switchTab(pg.id) }, pg.label);
+      b.addEventListener('keydown', e => {
+        const i = PAGES.findIndex(x => x.id === pg.id);
+        let j = null;
+        if (e.key === 'ArrowRight') j = (i + 1) % PAGES.length;
+        else if (e.key === 'ArrowLeft') j = (i - 1 + PAGES.length) % PAGES.length;
+        else if (e.key === 'Home') j = 0; else if (e.key === 'End') j = PAGES.length - 1;
+        if (j == null) return;
+        e.preventDefault();
+        switchTab(PAGES[j].id);
+        $('tab-' + PAGES[j].id).focus();
+      });
+      return b;
+    }));
+  }
+
+  function switchTab(id) {
+    ui.tab = id;
+    buildTabs();
+    rerender();
+    window.scrollTo(0, 0);
+  }
+
+  function welcome() {
+    return el('section', { id: 'welcome', class: 'card' },
+      el('h3', { text: 'Open your diagnostics' }),
+      el('ol', null,
+        el('li', null, 'Switch recording on with ', el('code', { text: 'Diagnostics.Enabled' }), ' in ', el('code', { text: 'ModConfig\\bettermods.json' }), ' and play a while.'),
+        el('li', null, 'Click ', el('strong', { text: 'Open Diagnostics folder...' }), ' and pick ', el('code', { text: 'ModConfig\\BetterMods\\Diagnostics' }), ' (this page sits in it; the path is shown above, with a Copy button), or drag the folder or single ', el('code', { text: '.jsonl' }), ' / ', el('code', { text: '.jsonl.gz' }), ' files onto this page.')),
+      el('p', { class: 'hint', text: 'Everything stays on this computer: the page has no network access and only reads the files you give it.' }));
+  }
+
+  /** Re-renders the active page. keepFocus: an input to give focus back to (search boxes). */
+  function rerender(keepFocus) {
+    const main = $('main');
+    const focusId = keepFocus ? keepFocus.getAttribute('aria-label') : null;
+    const caret = keepFocus ? keepFocus.selectionStart : null;
+    const y = window.scrollY;
+    hideTip();
+    renderStatus();
+    if (!store.sessions.size) { main.replaceChildren(welcome()); return; }
+    const pg = PAGES.find(x => x.id === ui.tab) || PAGES[0];
+    const panel = el('section', { role: 'tabpanel', id: 'panel', 'aria-labelledby': 'tab-' + pg.id, tabindex: -1 });
+    panel.appendChild(el('h2', { text: pg.label + '  ·  ' + fmtTime(range.from) + ' – ' + fmtTime(range.to) }));
+    main.replaceChildren(panel);
+    try {
+      pg.render(panel);
+    } catch (e) {
+      panel.appendChild(card('Could not draw this page', el('pre', { class: 'stack', text: String(e && e.stack || e) })));
+      console.error(e);
+    }
+    window.scrollTo(0, y);
+    if (focusId) {
+      const again = [...panel.querySelectorAll('input')].find(i => i.getAttribute('aria-label') === focusId);
+      if (again) { again.focus(); try { again.setSelectionRange(caret, caret); } catch (e) { /* not a text input */ } }
+    }
+  }
+
+  let firstData = true;
+  const pendingLoads = [];
+
+  /** Forgets every file read so far (picked files replace the bundle the page opened with). */
+  function resetStore() {
+    store.entries.clear();
+    store.sessions.clear();
+    store.keys.length = 0;
+    store.keyIdx.clear();
+    store.ignored = 0;
+    store.version++;
+    firstData = true;
+  }
+
+  /** origin: 'bundle' (diagnostics-data.js) or 'pick' (folder/file picker, drag-drop). A load asked for while one runs waits. */
+  async function load(list, origin) {
+    if (busy) { pendingLoads.push({ list, origin }); return; }
+    busy = true;
+    try {
+      if (origin === 'pick' && source.kind === 'bundle') { resetStore(); source.kind = 'pick'; renderSource(); }
+      else if (origin === 'pick') source.kind = 'pick';
+      progressText = 'Scanning files...';
+      renderStatus();
+      await addFiles(list);
+      if (firstData && store.sessions.size) {
+        // Rollups first, so the default range can fall back to the newest data.
+        await ensureLoaded(Infinity, -Infinity);
+        applyPreset();
+        firstData = false;
+      } else if (range.preset !== 'custom') applyPreset();
+      await ensureLoaded(range.from, range.to);
+      if (range.preset !== 'custom') applyPreset();   // the newest data may have moved
+    } catch (e) {
+      console.error(e);
+      progressText = 'Error: ' + (e && e.message || e);
+    } finally {
+      busy = false;
+      if (progressText.startsWith('Reading') || progressText.startsWith('Scanning')) progressText = '';
+      rerender();
+    }
+    const next = pendingLoads.shift();
+    if (next) await load(next.list, next.origin);
+  }
+
+  async function onRangeChanged() {
+    if (busy) return;
+    busy = true;
+    try { await ensureLoaded(range.from, range.to); } finally { busy = false; }
+    rerender();
+  }
+
+  // ---------------------------------------------------------------- inputs: pickers and drag-drop
+
+  $('pickFolder').addEventListener('click', () => $('folderInput').click());
+  $('pickFiles').addEventListener('click', () => $('filesInput').click());
+  for (const id of ['folderInput', 'filesInput']) {
+    $(id).addEventListener('change', e => {
+      const files = [...e.target.files].map(f => ({ file: f, path: f.webkitRelativePath || f.name }));
+      e.target.value = '';
+      load(files, 'pick');
+    });
+  }
+
+  async function entryFiles(entry, out) {
+    if (!entry) return;
+    if (entry.isFile) {
+      await new Promise(res => entry.file(f => { out.push({ file: f, path: entry.fullPath }); res(); }, () => res()));
+    } else if (entry.isDirectory) {
+      const reader = entry.createReader();
+      for (;;) {
+        const batch = await new Promise(res => reader.readEntries(res, () => res([])));
+        if (!batch.length) break;
+        for (const e of batch) await entryFiles(e, out);
+      }
+    }
+  }
+
+  let dragDepth = 0;
+  window.addEventListener('dragenter', e => { e.preventDefault(); dragDepth++; $('drop').classList.add('on'); });
+  window.addEventListener('dragleave', e => { e.preventDefault(); if (--dragDepth <= 0) { dragDepth = 0; $('drop').classList.remove('on'); } });
+  window.addEventListener('dragover', e => e.preventDefault());
+  window.addEventListener('drop', async e => {
+    e.preventDefault();
+    dragDepth = 0;
+    $('drop').classList.remove('on');
+    const out = [];
+    const items = e.dataTransfer && e.dataTransfer.items ? [...e.dataTransfer.items] : [];
+    const entries = items.map(i => i.webkitGetAsEntry ? i.webkitGetAsEntry() : null);
+    if (entries.some(x => x)) { for (const en of entries) await entryFiles(en, out); }
+    else for (const f of (e.dataTransfer ? e.dataTransfer.files : [])) out.push({ file: f, path: f.name });
+    if (out.length) load(out, 'pick');
+  });
+
+  $('preset').addEventListener('change', e => {
+    range.preset = e.target.value;
+    applyPreset();
+    onRangeChanged();
+  });
+  for (const id of ['from', 'to']) {
+    $(id).addEventListener('change', () => {
+      const f = fromLocalInput($('from').value), t = fromLocalInput($('to').value);
+      if (f == null || t == null || t <= f) return;
+      range.preset = 'custom'; range.note = '';
+      $('preset').value = 'custom';
+      range.from = f; range.to = t;
+      onRangeChanged();
+    });
+  }
+
+  let resizeT;
+  window.addEventListener('resize', () => { clearTimeout(resizeT); resizeT = setTimeout(() => { if (store.sessions.size) rerender(); }, 200); });
+  window.addEventListener('scroll', hideTip, { passive: true });
+
+  // ---------------------------------------------------------------- the bundle the mod writes next to this page
+
+  /**
+   * Where the data came from. 'bundle': diagnostics-data.js (window.BETTERMODS_DIAG, written by the mod
+   * because a file:// page cannot read its sibling files); 'pick': the picker or drag-drop.
+   */
+  const source = { kind: '', folder: '', generated: null, truncated: false, files: 0, bad: 0, error: '' };
+
+  /** This page's own folder, from its file:// address (the folder to pick), or '' when not opened from a file. */
+  function pageFolder() {
+    try {
+      if (location.protocol !== 'file:') return '';
+      let p = decodeURIComponent(location.pathname);
+      p = p.slice(0, p.lastIndexOf('/'));
+      if (location.host) return '\\\\' + location.host + p.replace(/\//g, '\\');           // UNC share
+      if (/^\/[A-Za-z]:/.test(p)) { p = p.slice(1).replace(/\//g, '\\'); return /^[A-Za-z]:$/.test(p) ? p + '\\' : p; }
+      return p || '/';
+    } catch (e) {
+      return '';
+    }
+  }
+
+  async function copyText(text, input) {
+    try { await navigator.clipboard.writeText(text); return true; } catch (e) { /* not allowed here: fall back */ }
+    try { input.focus(); input.select(); return document.execCommand('copy'); } catch (e) { return false; }
+  }
+
+  function renderSource() {
+    const box = $('source');
+    const parts = [];
+    if (source.kind === 'bundle') {
+      parts.push(el('span', { text: 'Loaded from ' + (source.folder || 'diagnostics-data.js') +
+        (source.generated != null ? ' (bundle generated ' + fmtTime(source.generated, true) + ')' : '') }));
+      if (source.truncated) parts.push(el('span', { class: 'warn', text: 'The bundle holds only the newest data (size limit): use Open Diagnostics folder... for older data.' }));
+      if (source.bad) parts.push(el('span', { class: 'warn', text: nf(source.bad) + ' bundled files could not be decoded' }));
+    } else if (source.error) {
+      parts.push(el('span', { class: 'warn', text: source.error }));
+    }
+    const folder = pageFolder() || source.folder;
+    if (folder) {
+      const input = el('input', { type: 'text', readonly: true, 'aria-label': 'Diagnostics folder path', size: Math.min(80, folder.length + 2) });
+      input.value = folder;
+      const btn = el('button', { type: 'button' }, 'Copy path');
+      btn.addEventListener('click', async () => {
+        const ok = await copyText(folder, input);
+        btn.textContent = ok ? 'Copied' : 'Copy failed: select the path';
+        setTimeout(() => { btn.textContent = 'Copy path'; }, 1800);
+      });
+      parts.push(el('span', { class: 'hint', text: source.kind === 'bundle' ? 'Folder:' : 'Folder to pick:' }), input, btn);
+    }
+    box.replaceChildren(...parts);
+  }
+
+  function base64Bytes(s) {
+    if (typeof Uint8Array.fromBase64 === 'function') return Uint8Array.fromBase64(s);
+    const bin = atob(s);
+    const out = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out;
+  }
+
+  /** Reads window.BETTERMODS_DIAG, if the mod's data script loaded: every file is gzip, base64. */
+  async function loadBundle() {
+    const b = window.BETTERMODS_DIAG;
+    if (!b || typeof b !== 'object') return;
+    try { delete window.BETTERMODS_DIAG; } catch (e) { window.BETTERMODS_DIAG = undefined; }   // the base64 is large: let it go once decoded
+    if (typeof b.format !== 'number' || Math.floor(b.format) > KNOWN_FORMAT) {
+      source.error = 'diagnostics-data.js is in a newer format than this page knows: use Open Diagnostics folder....';
+      renderSource();
+      return;
+    }
+    const generated = optNum(b.generated);
+    const list = [];
+    let bad = 0;
+    for (const f of (Array.isArray(b.files) ? b.files : [])) {
+      if (!f || typeof f.path !== 'string' || typeof f.b64 !== 'string') { bad++; continue; }
+      let name = f.path.split(/[\\/]/).pop();
+      try {
+        const bytes = base64Bytes(f.b64);
+        if (bytes.length > 1 && bytes[0] === 0x1f && bytes[1] === 0x8b && !/\.gz$/i.test(name)) name += '.gz';
+        list.push({ file: new File([bytes], name, { lastModified: generated != null ? generated : Date.now() }), path: f.path });
+      } catch (e) {
+        bad++;
+      }
+      await maybeYield();
+    }
+    Object.assign(source, { kind: 'bundle', folder: typeof b.folder === 'string' ? b.folder : '', generated,
+      truncated: b.truncated === true, files: list.length, bad, error: '' });
+    renderSource();
+    if (list.length) await load(list, 'bundle');
+  }
+
+  if (typeof DecompressionStream === 'undefined') {
+    $('status').replaceChildren(el('span', { class: 'bad', text: 'This browser cannot decompress .gz files (no DecompressionStream). Use a current Chrome, Edge or Firefox.' }));
+  }
+  applyPreset();
+  buildTabs();
+  renderSource();
+  rerender();
+  loadBundle().catch(e => { console.error(e); source.error = 'Could not read diagnostics-data.js: ' + (e && e.message || e); renderSource(); });
+
+  // For automated checks only: read-only access to the parsed state (no effect on the page).
+  window.__bmDiag = { store, range, ui, load, selected, modTotals, recordedMinutes, source };
+})();
+</script>
+</body>
+</html>

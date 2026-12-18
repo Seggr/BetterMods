@@ -118,6 +118,13 @@
     <Error Condition="!$(_VintagestoryLibVersion.StartsWith('1.22.'))" Text="VINTAGE_STORY='$(VINTAGE_STORY)' is Vintage Story $(_VintagestoryLibVersion); this branch only builds against 1.22.x. Point VINTAGE_STORY at a 1.22 install, or for another game version switch to the matching &lt;major&gt;.&lt;minor&gt;.x branch (e.g. 1.23.x)." />
   </Target>
 
+  <!-- The offline diagnostics viewer (FEAT-0031): one self-contained HTML page, embedded so "Open report"
+       (src\Diagnostics\DiagnosticsReport.cs) can write it next to the data. Never loaded as code. -->
+  <ItemGroup>
+    <None Remove="src/Diagnostics/Viewer/diagnostics-viewer.html" />
+    <EmbeddedResource Include="src/Diagnostics/Viewer/diagnostics-viewer.html" LogicalName="BetterMods.Diagnostics.diagnostics-viewer.html" WithCulture="false" Type="Non-Resx" />
+  </ItemGroup>
+
   <ItemGroup>
     <Content Include="modinfo.json">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>

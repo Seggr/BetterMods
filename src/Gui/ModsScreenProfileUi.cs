@@ -1359,6 +1359,30 @@ namespace BetterMods.Gui
                     rightOffset += buttonWidth + HeaderGap;
                 }
 
+                // Diagnostics, leftmost and last: only while it clears the heading AND leaves the update status
+                // (when there is one) its minimum width - it never pushes anything else off the row.
+                double diagnosticsWidth = CairoFont.SmallButtonText().GetTextExtents(Diagnostics.DiagnosticsEntryRules.ButtonLabel).Width / guiScale + 1.0 + 2.0 * 8.0;
+                double keepForStatus = string.IsNullOrEmpty(status) ? 0.0 : MinStatusWidth;
+                if (statusRight - diagnosticsWidth - HeaderGap >= headingRight + keepForStatus)
+                {
+                    ElementBounds DiagnosticsBounds() => ElementBounds.FixedSize(diagnosticsWidth - 2.0 * 8.0, 26.0)
+                        .WithFixedPadding(8.0, 2.0)
+                        .WithAlignment(EnumDialogArea.RightFixed)
+                        .WithFixedAlignmentOffset(-rightOffset, 0.0);
+
+                    ElementBounds diagnosticsBounds = DiagnosticsBounds();
+                    diagnosticsBounds.fixedY = 0.0;
+                    ElementBounds diagnosticsHover = DiagnosticsBounds();
+                    diagnosticsHover.fixedY = 0.0;
+
+                    AddDiagnosticsButton(screen, composer, diagnosticsBounds, diagnosticsHover);
+                    added.Add(diagnosticsBounds);
+                    added.Add(diagnosticsHover);
+
+                    statusRight -= diagnosticsWidth + HeaderGap;
+                    rightOffset += diagnosticsWidth + HeaderGap;
+                }
+
                 double statusWidth = statusRight - headingRight;
                 if (!string.IsNullOrEmpty(status) && statusWidth >= MinStatusWidth)
                 {

@@ -85,6 +85,11 @@ namespace BetterMods
             }
 
             RegisterProfileDialog(api);
+            RegisterPerformanceDialog(api);
+
+            // Opt-in diagnostics (a no-op unless recording this launch): client log watch, frame sampler,
+            // world-join completion. Never throws.
+            Diagnostics.DiagnosticsRecorder.OnWorldStarted(api);
 
             // Which code mods this process is now holding an assembly for. That is what decides
             // whether a version swap in a profile needs a game restart to take effect.
@@ -123,7 +128,7 @@ namespace BetterMods
                 // Compat workaround for Komet 3.2.0 (CompatWorkarounds.KometUnboundHotkey): 511 instead of
                 // vanilla's -1, only while Komet is loaded. Remove once Komet treats a negative code as unbound.
                 bool kometPresent = Compat.ModCompat.IsActive(Compat.CompatWorkarounds.KometUnboundHotkey);
-                MigrateSavedUnboundKey(kometPresent);
+                MigrateSavedUnboundKey(GuiDialogModProfiles.HotkeyCode, "Mod Profiles", kometPresent);
 
                 api.Input.RegisterHotKey(GuiDialogModProfiles.HotkeyCode, "Mod Profiles",
                     (GlKeys)HotkeyRules.UnboundKeyCode(kometPresent), HotkeyType.GUIOrOtherControls);
@@ -144,19 +149,52 @@ namespace BetterMods
         }
 
         /// <summary>
-        /// Rewrites the "Mod Profiles" hotkey's SAVED mapping when it holds the other environment's
+        /// Registers the in-game "Mod Performance" window and its hotkey, exactly like
+        /// <see cref="RegisterProfileDialog"/>: no default key (bound under Settings &gt; Controls), the
+        /// same Komet sentinel handling and saved-mapping migration.
+        /// </summary>
+        private void RegisterPerformanceDialog(ICoreClientAPI api)
+        {
+            try
+            {
+                GuiDialogModPerformance dialog = new GuiDialogModPerformance(api);
+
+                // Compat workaround for Komet 3.2.0 (CompatWorkarounds.KometUnboundHotkey), as for Mod Profiles.
+                bool kometPresent = Compat.ModCompat.IsActive(Compat.CompatWorkarounds.KometUnboundHotkey);
+                MigrateSavedUnboundKey(GuiDialogModPerformance.HotkeyCode, "Mod Performance", kometPresent);
+
+                api.Input.RegisterHotKey(GuiDialogModPerformance.HotkeyCode, "Mod Performance",
+                    (GlKeys)HotkeyRules.UnboundKeyCode(kometPresent), HotkeyType.GUIOrOtherControls);
+                if (kometPresent) Compat.ModCompat.Used(Compat.CompatWorkarounds.KometUnboundHotkey);
+                api.Input.SetHotKeyHandler(GuiDialogModPerformance.HotkeyCode, _ =>
+                {
+                    dialog.Toggle();
+                    return true;
+                });
+
+                api.Gui.RegisterDialog(dialog);
+            }
+            catch (Exception e)
+            {
+                Logger?.Error("[BetterMods] Could not register the in-game performance window.");
+                Logger?.Error(e);
+            }
+        }
+
+        /// <summary>
+        /// Rewrites a BetterMods hotkey's SAVED mapping when it holds the other environment's
         /// "no key" code (an older BetterMods saved -1 and Komet is now installed, or Komet's unbind
         /// saved 511 and Komet is gone), so the Controls screen in use shows it as unbound. Touches
         /// only this mod's own entry and only a sentinel value - a real binding is never changed.
         /// Must run before <c>RegisterHotKey</c>, which copies the saved mapping onto the hotkey.
         /// </summary>
-        private void MigrateSavedUnboundKey(bool kometPresent)
+        private void MigrateSavedUnboundKey(string hotkeyCode, string hotkeyName, bool kometPresent)
         {
             try
             {
                 var saved = Vintagestory.Client.NoObf.ClientSettings.KeyMapping;
                 if (saved == null
-                    || !saved.TryGetValue(GuiDialogModProfiles.HotkeyCode, out KeyCombination mapping)
+                    || !saved.TryGetValue(hotkeyCode, out KeyCombination mapping)
                     || mapping == null)
                 {
                     return;
@@ -169,14 +207,14 @@ namespace BetterMods
                 // some registered HotKey's CurrentMapping (RegisterHotKey assigns it by reference).
                 KeyCombination rewritten = mapping.Clone();
                 rewritten.KeyCode = migrated.Value;
-                Vintagestory.Client.NoObf.ClientSettings.Inst.SetKeyMapping(GuiDialogModProfiles.HotkeyCode, rewritten);
+                Vintagestory.Client.NoObf.ClientSettings.Inst.SetKeyMapping(hotkeyCode, rewritten);
 
-                Logger?.Notification("[BetterMods] Mod Profiles hotkey: saved unbound key code {0} rewritten to {1} ({2}).",
-                    mapping.KeyCode, migrated.Value, kometPresent ? "Komet" : "vanilla");
+                Logger?.Notification("[BetterMods] {0} hotkey: saved unbound key code {1} rewritten to {2} ({3}).",
+                    hotkeyName, mapping.KeyCode, migrated.Value, kometPresent ? "Komet" : "vanilla");
             }
             catch (Exception e)
             {
-                Logger?.Warning("[BetterMods] Could not migrate the saved Mod Profiles hotkey; leaving it as is: {0}", e.Message);
+                Logger?.Warning("[BetterMods] Could not migrate the saved {0} hotkey; leaving it as is: {1}", hotkeyName, e.Message);
             }
         }
 
@@ -200,6 +238,10 @@ namespace BetterMods
         public override void Dispose()
         {
             ClientApi = null;
+            // Tick timing belongs to the window of the world being left; the figures stay readable.
+            Profiling.ModProfiler.Stop();
+            // Diagnostics keep recording across worlds; this only marks the leave (a no-op when not recording).
+            Diagnostics.DiagnosticsRecorder.OnWorldLeave();
             // "Is mod X loaded?" is per world (Komet removes its hooks with the world it was loaded in).
             Compat.ModCompat.Forget();
             PatchBootstrap.ScheduleRearm();

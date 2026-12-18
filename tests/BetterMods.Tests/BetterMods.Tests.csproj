@@ -72,6 +72,28 @@
     <Compile Include="..\..\src\Config\SettingsTabsSession.cs" Link="Config\SettingsTabsSession.cs" />
     <Compile Include="..\..\src\Config\SettingsHeaderGate.cs" Link="Config\SettingsHeaderGate.cs" />
     <Compile Include="..\..\src\Gui\SettingsTabLayout.cs" Link="Gui\SettingsTabLayout.cs" />
+    <!-- Profiler: the pure rules, accumulators and report builders (not ModProfiler.cs, the game edge). -->
+    <Compile Include="..\..\src\Profiling\ProfilerGroupRules.cs" Link="Profiling\ProfilerGroupRules.cs" />
+    <Compile Include="..\..\src\Profiling\TickAccumulator.cs" Link="Profiling\TickAccumulator.cs" />
+    <Compile Include="..\..\src\Profiling\StartupTimings.cs" Link="Profiling\StartupTimings.cs" />
+    <Compile Include="..\..\src\Profiling\ProfilerReport.cs" Link="Profiling\ProfilerReport.cs" />
+    <!-- Diagnostics (FEAT-0031): the pure format, rules, aggregators, records, rollup and retention, plus the
+         BCL-only writer (tested against a temp folder). Not the recorder, probes, HTTP handler or report (game edge). -->
+    <Compile Include="..\..\src\Diagnostics\DiagnosticsFormat.cs" Link="Diagnostics\DiagnosticsFormat.cs" />
+    <Compile Include="..\..\src\Diagnostics\DiagnosticsSettings.cs" Link="Diagnostics\DiagnosticsSettings.cs" />
+    <Compile Include="..\..\src\Diagnostics\DiagnosticsRules.cs" Link="Diagnostics\DiagnosticsRules.cs" />
+    <Compile Include="..\..\src\Diagnostics\LatencyHistogram.cs" Link="Diagnostics\LatencyHistogram.cs" />
+    <Compile Include="..\..\src\Diagnostics\TickMinuteAggregator.cs" Link="Diagnostics\TickMinuteAggregator.cs" />
+    <Compile Include="..\..\src\Diagnostics\GroupRateLimiter.cs" Link="Diagnostics\GroupRateLimiter.cs" />
+    <Compile Include="..\..\src\Diagnostics\DiagnosticsRecords.cs" Link="Diagnostics\DiagnosticsRecords.cs" />
+    <Compile Include="..\..\src\Diagnostics\JoinTrace.cs" Link="Diagnostics\JoinTrace.cs" />
+    <Compile Include="..\..\src\Diagnostics\ModListDiff.cs" Link="Diagnostics\ModListDiff.cs" />
+    <Compile Include="..\..\src\Diagnostics\HourlyRollup.cs" Link="Diagnostics\HourlyRollup.cs" />
+    <Compile Include="..\..\src\Diagnostics\RetentionPlanner.cs" Link="Diagnostics\RetentionPlanner.cs" />
+    <Compile Include="..\..\src\Diagnostics\DiagnosticsWriter.cs" Link="Diagnostics\DiagnosticsWriter.cs" />
+    <Compile Include="..\..\src\Diagnostics\LogLimiter.cs" Link="Diagnostics\LogLimiter.cs" />
+    <Compile Include="..\..\src\Diagnostics\DiagnosticsBundle.cs" Link="Diagnostics\DiagnosticsBundle.cs" />
+    <Compile Include="..\..\src\Diagnostics\DiagnosticsEntryRules.cs" Link="Diagnostics\DiagnosticsEntryRules.cs" />
     <!-- Early load: the pure rules, plus the hook files they build on (PickNewest / IsDisabled in
          HookModLocator, which needs the rest of the hook's framework-only sources to compile).
          Nothing here calls the hook's IO paths. -->
