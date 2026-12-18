@@ -45,11 +45,11 @@ namespace BetterMods.Patches
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Error("[BetterMods] Looking up " + type.Name + "." + methodName + " failed: " + e.Message);
+                BetterModsModSystem.Logger?.Error("[BetterMods] Looking up {0}.{1} failed: {2}", type.Name, methodName, e.Message);
                 return false;
             }
 
-            BetterModsModSystem.Logger?.Error("[BetterMods] " + type.Name + "." + methodName + " not found on this game version; that patch is skipped.");
+            BetterModsModSystem.Logger?.Error("[BetterMods] {0}.{1} not found on this game version; that patch is skipped.", type.Name, methodName);
             return false;
         }
     }

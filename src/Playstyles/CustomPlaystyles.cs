@@ -157,7 +157,7 @@ namespace BetterMods.Playstyles
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not read the Playstyles folder: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not read the Playstyles folder: {0}", e.Message);
                 files = new List<PlaystyleFile>();
                 scanSignature = null;
             }
@@ -177,8 +177,7 @@ namespace BetterMods.Playstyles
             if (candidates.Count > PlaystyleFormat.MaxFiles)
             {
                 BetterModsModSystem.Logger?.Warning(
-                    "[BetterMods] The Playstyles folder holds " + candidates.Count + " playstyle files; only the first " +
-                    PlaystyleFormat.MaxFiles + " (by name) are listed.");
+                    "[BetterMods] The Playstyles folder holds {0} playstyle files; only the first {1} (by name) are listed.", candidates.Count, PlaystyleFormat.MaxFiles);
             }
 
             foreach (FileInfo info in candidates.Take(PlaystyleFormat.MaxFiles))
@@ -223,7 +222,7 @@ namespace BetterMods.Playstyles
                         for (int n = 2; codes.Contains(unique); n++) unique = code + "-" + n;
 
                         BetterModsModSystem.Logger?.Warning(
-                            "[BetterMods] Playstyle file " + info.Name + " collides with another file's name; listed as " + unique + ".");
+                            "[BetterMods] Playstyle file {0} collides with another file's name; listed as {1}.", info.Name, unique);
                         code = unique;
                     }
 
@@ -246,7 +245,7 @@ namespace BetterMods.Playstyles
 
         private static void Skip(FileInfo info, string reason)
         {
-            BetterModsModSystem.Logger?.Warning("[BetterMods] Skipping playstyle file " + info?.Name + ": " + reason);
+            BetterModsModSystem.Logger?.Warning("[BetterMods] Skipping playstyle file {0}: {1}", info?.Name, reason);
         }
 
         // ---------------------------------------------------------------- building the list
@@ -463,7 +462,7 @@ namespace BetterMods.Playstyles
                 string message = "[BetterMods] Playstyle file " + System.IO.Path.GetFileName(file.Path ?? file.Slug ?? "") +
                                  " loaded; skipped settings - " + string.Join("; ", parts) + ".";
 
-                if (loggedSkips.Add((file.Path ?? file.Slug) + "|" + message)) BetterModsModSystem.Logger?.Notification(message);
+                if (loggedSkips.Add((file.Path ?? file.Slug) + "|" + message)) BetterModsModSystem.Logger?.Notification("{0}", message);
             }
             catch (Exception)
             {
@@ -545,7 +544,7 @@ namespace BetterMods.Playstyles
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Error("[BetterMods] Resolving the base of custom playstyle " + from + " failed.");
+                BetterModsModSystem.Logger?.Error("[BetterMods] Resolving the base of custom playstyle {0} failed.", from);
                 BetterModsModSystem.Logger?.Error(e);
             }
 
@@ -557,8 +556,7 @@ namespace BetterMods.Playstyles
             serverargs.WorldType = target.WorldType;
 
             BetterModsModSystem.Logger?.Notification(
-                "[BetterMods] New world from custom playstyle " + from + ": created as playstyle '" + target.Code +
-                "' with the preset's world settings and height.");
+                "[BetterMods] New world from custom playstyle {0}: created as playstyle '{1}' with the preset's world settings and height.", from, target.Code);
         }
 
         /// <summary>The real playstyles the installed, enabled mods offer, in vanilla's order (<c>LoadPlayStyles</c>).</summary>
@@ -794,7 +792,7 @@ namespace BetterMods.Playstyles
                 File.Move(temp, target, overwrite: true);
                 temp = null;
 
-                BetterModsModSystem.Logger?.Notification("[BetterMods] Saved playstyle '" + file.Name + "' to " + target);
+                BetterModsModSystem.Logger?.Notification("[BetterMods] Saved playstyle '{0}' to {1}", file.Name, target);
 
                 Invalidate();
                 Refresh();
@@ -859,7 +857,7 @@ namespace BetterMods.Playstyles
                 if (onDisk.ReadOnly) return Tr.T("The file is marked read-only (supplied by a mod); it was left alone.");
 
                 File.Delete(target);
-                BetterModsModSystem.Logger?.Notification("[BetterMods] Deleted playstyle '" + onDisk.Name + "' (" + target + ").");
+                BetterModsModSystem.Logger?.Notification("[BetterMods] Deleted playstyle '{0}' ({1}).", onDisk.Name, target);
 
                 Invalidate();
                 Refresh();

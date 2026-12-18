@@ -87,7 +87,7 @@ namespace BetterMods.Updates
             catch (Exception e)
             {
                 Pending.Remove(modId ?? "");
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not look up a mod page: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not look up a mod page: {0}", e.Message);
             }
         }
 
@@ -98,20 +98,20 @@ namespace BetterMods.Updates
             if (task.IsFaulted || task.IsCanceled)
             {
                 string reason = task.Exception?.GetBaseException() is ModDbException known ? known.Message : "unexpected error";
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not look up the mod DB page of " + modId + ": " + reason);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not look up the mod DB page of {0}: {1}", modId, reason);
                 return;
             }
 
             if (!ModUpdateRules.ParseModPage(task.Result, out int assetId, out string urlAlias))
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] The mod DB has no page for " + modId + ".");
+                BetterModsModSystem.Logger?.Warning("[BetterMods] The mod DB has no page for {0}.", modId);
                 return;
             }
 
             string url = ModUpdateRules.BuildModPageUrl(modDbUrl, urlAlias, assetId);
             if (url == null)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] The mod DB page of " + modId + " has no usable address.");
+                BetterModsModSystem.Logger?.Warning("[BetterMods] The mod DB page of {0} has no usable address.", modId);
                 return;
             }
 
@@ -145,7 +145,7 @@ namespace BetterMods.Updates
             catch (Exception e)
             {
                 host = null;
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not check a mod page address: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not check a mod page address: {0}", e.Message);
                 return ModPageTrust.Untrustable;
             }
         }
@@ -181,11 +181,12 @@ namespace BetterMods.Updates
                 if (!string.Equals(current, host, StringComparison.Ordinal)) return false;
                 if (!ProfileStore.TrustLinkHost(current)) return false;
 
-                BetterModsModSystem.Logger?.Notification("[BetterMods] Mod pages on " + current + " now open without asking (remove it from TrustedLinkHosts in bettermods.json to undo).");
+                BetterModsModSystem.Logger?.Notification("[BetterMods] Mod pages on {0} now open without asking (remove it from TrustedLinkHosts in bettermods.json to undo).",
+                    current);
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not remember a trusted site: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not remember a trusted site: {0}", e.Message);
                 return false;
             }
 
@@ -216,7 +217,7 @@ namespace BetterMods.Updates
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not open a mod page in the browser: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not open a mod page in the browser: {0}", e.Message);
                 return false;
             }
         }

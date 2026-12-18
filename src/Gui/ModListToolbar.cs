@@ -246,7 +246,7 @@ namespace BetterMods.Gui
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not measure the mod list toolbar: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not measure the mod list toolbar: {0}", e.Message);
                 return false;
             }
         }
@@ -306,7 +306,7 @@ namespace BetterMods.Gui
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not restore the mod filter: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not restore the mod filter: {0}", e.Message);
             }
         }
 
@@ -344,7 +344,7 @@ namespace BetterMods.Gui
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not refresh the mod list toolbar: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not refresh the mod list toolbar: {0}", e.Message);
             }
         }
 

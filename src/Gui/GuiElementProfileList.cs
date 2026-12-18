@@ -157,7 +157,7 @@ namespace BetterMods.Gui
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not compose the profile list: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not compose the profile list: {0}", e.Message);
             }
         }
 
@@ -186,7 +186,7 @@ namespace BetterMods.Gui
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not compose the profile list hover: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not compose the profile list hover: {0}", e.Message);
             }
         }
 
@@ -241,7 +241,7 @@ namespace BetterMods.Gui
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not locate profile " + index + " in the list: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not locate profile {0} in the list: {1}", index, e.Message);
                 return false;
             }
         }

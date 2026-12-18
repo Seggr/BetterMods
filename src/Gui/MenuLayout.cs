@@ -144,7 +144,7 @@ namespace BetterMods.Gui
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not centre a menu dialog: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not centre a menu dialog: {0}", e.Message);
             }
         }
     }

@@ -40,7 +40,7 @@ namespace BetterMods.Gui
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not detach the " + what + " bounds: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not detach the {0} bounds: {1}", what, e.Message);
             }
         }
 
@@ -97,7 +97,7 @@ namespace BetterMods.Gui
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not read the " + what + " left limit: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not read the {0} left limit: {1}", what, e.Message);
                 return 0.0;
             }
         }
@@ -169,7 +169,7 @@ namespace BetterMods.Gui
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not compose the " + what + " frame: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not compose the {0} frame: {1}", what, e.Message);
             }
         }
 

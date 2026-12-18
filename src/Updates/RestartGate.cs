@@ -129,14 +129,14 @@ namespace BetterMods.Updates
 
                 if (state.Answer == WorldStartAnswer.StartedDifferent)
                 {
-                    BetterModsModSystem.Logger?.Warning("[BetterMods] Already when the game started: " + state + ".");
+                    BetterModsModSystem.Logger?.Warning("[BetterMods] Already when the game started: {0}.", state);
                 }
             }
 
             if (problem != null && problem != loggedProblem)
             {
                 BetterModsModSystem.Logger?.Warning(
-                    "[BetterMods] Could not tell whether BetterMods needs a restart, so worlds are not blocked for it: " + problem + ".");
+                    "[BetterMods] Could not tell whether BetterMods needs a restart, so worlds are not blocked for it: {0}.", problem);
             }
 
             loggedProblem = problem;
@@ -202,9 +202,8 @@ namespace BetterMods.Updates
                 return true;
             }
 
-            BetterModsModSystem.Logger?.Notification(state.Blocks
-                ? "[BetterMods] Not loading a world before the game is restarted: " + state + "."
-                : "[BetterMods] Not loading a world while BetterMods is working on a mod change.");
+            if (state.Blocks) BetterModsModSystem.Logger?.Notification("[BetterMods] Not loading a world before the game is restarted: {0}.", state);
+            else BetterModsModSystem.Logger?.Notification("[BetterMods] Not loading a world while BetterMods is working on a mod change.");
 
             try
             {
@@ -296,7 +295,7 @@ namespace BetterMods.Updates
                     game.doReconnect = false;
                 }
 
-                BetterModsModSystem.Logger?.Notification("[BetterMods] Not reloading this world before the game is restarted: " + state + ".");
+                BetterModsModSystem.Logger?.Notification("[BetterMods] Not reloading this world before the game is restarted: {0}.", state);
                 owed = true;
                 Tell(game, state);
                 return false;

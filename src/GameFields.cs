@@ -39,8 +39,8 @@ namespace BetterMods
             catch (Exception e)
             {
                 BetterModsModSystem.Logger?.Error(
-                    "[BetterMods] " + typeof(TObject).Name + "." + fieldName + " not found on this game version" +
-                    (string.IsNullOrEmpty(consequence) ? "" : "; " + consequence) + ": " + e.Message);
+                    "[BetterMods] {0}.{1} not found on this game version{2}: {3}",
+                    typeof(TObject).Name, fieldName, string.IsNullOrEmpty(consequence) ? "" : "; " + consequence, e.Message);
                 return null;
             }
         }

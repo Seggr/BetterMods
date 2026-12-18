@@ -179,7 +179,7 @@ namespace BetterMods.Gui
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not size a mod row: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not size a mod row: {0}", e.Message);
                 return VanillaMinRowHeight;
             }
         }
@@ -217,7 +217,7 @@ namespace BetterMods.Gui
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not draw a mod icon (fitted): " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not draw a mod icon (fitted): {0}", e.Message);
             }
         }
 
@@ -262,7 +262,7 @@ namespace BetterMods.Gui
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not measure a label: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not measure a label: {0}", e.Message);
                 return text;
             }
         }
@@ -315,7 +315,7 @@ namespace BetterMods.Gui
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not flag a row as a version picker: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not flag a row as a version picker: {0}", e.Message);
             }
         }
 
@@ -525,7 +525,7 @@ namespace BetterMods.Gui
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not locate a row's version area: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not locate a row's version area: {0}", e.Message);
                 return false;
             }
         }
@@ -583,7 +583,7 @@ namespace BetterMods.Gui
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not draw a mod card's title: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not draw a mod card's title: {0}", e.Message);
                 return 0.0;
             }
         }
@@ -614,7 +614,7 @@ namespace BetterMods.Gui
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not draw a mod card's version: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not draw a mod card's version: {0}", e.Message);
             }
 
             try
@@ -634,7 +634,7 @@ namespace BetterMods.Gui
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not draw a mod card's version note: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not draw a mod card's version note: {0}", e.Message);
             }
 
             try
@@ -647,7 +647,7 @@ namespace BetterMods.Gui
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not draw a mod card's update marker: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not draw a mod card's update marker: {0}", e.Message);
             }
 
             double buttonTop = ModCard.DrawButtons(element, ctx);
@@ -658,7 +658,7 @@ namespace BetterMods.Gui
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not draw a mod card's status line: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not draw a mod card's status line: {0}", e.Message);
             }
         }
 

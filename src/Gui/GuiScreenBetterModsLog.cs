@@ -224,7 +224,7 @@ namespace BetterMods.Gui
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not update the log window's status line: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not update the log window's status line: {0}", e.Message);
             }
         }
 
@@ -261,7 +261,7 @@ namespace BetterMods.Gui
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not scroll the log window: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not scroll the log window: {0}", e.Message);
             }
         }
 
@@ -282,7 +282,7 @@ namespace BetterMods.Gui
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Copy error failed: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Copy error failed: {0}", e.Message);
                 SetStatus(Tr.T("Could not copy to the clipboard"), true);
             }
 
@@ -320,7 +320,7 @@ namespace BetterMods.Gui
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not open the log file '" + target + "': " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not open the log file '{0}': {1}", target, e.Message);
                 SetStatus(target == null ? Tr.T("Could not open the log file: no path") : Tr.T("Could not open the log file: {0}", target), true);
             }
 

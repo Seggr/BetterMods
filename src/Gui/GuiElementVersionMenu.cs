@@ -596,7 +596,7 @@ namespace BetterMods.Gui
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not compose the version picker: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not compose the version picker: {0}", e.Message);
             }
         }
 
@@ -654,7 +654,7 @@ namespace BetterMods.Gui
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not compose the version picker hover bar: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not compose the version picker hover bar: {0}", e.Message);
             }
         }
 
@@ -906,7 +906,7 @@ namespace BetterMods.Gui
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not draw the version picker: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not draw the version picker: {0}", e.Message);
             }
         }
 
@@ -1153,7 +1153,8 @@ namespace BetterMods.Gui
             {
                 // Should not happen (focus loss clears the handler); without this line it would look
                 // like a click that did nothing.
-                BetterModsModSystem.Logger?.Warning("[BetterMods] A popup entry ('" + (index < Names.Length ? Names[index] : "?") + "') was picked but the popup had no action for it; closed it.");
+                BetterModsModSystem.Logger?.Warning("[BetterMods] A popup entry ('{0}') was picked but the popup had no action for it; closed it.",
+                    index < Names.Length ? Names[index] : "?");
                 CloseMenu();
                 return;
             }

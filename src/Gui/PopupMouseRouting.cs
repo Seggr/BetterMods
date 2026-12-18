@@ -42,7 +42,7 @@ namespace BetterMods.Gui
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not route a click to an open popup: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not route a click to an open popup: {0}", e.Message);
                 return false;
             }
         }

@@ -38,7 +38,7 @@ namespace BetterMods.Gui
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not read the mod list scroll position: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not read the mod list scroll position: {0}", e.Message);
                 return 0f;
             }
         }
@@ -73,7 +73,7 @@ namespace BetterMods.Gui
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not restore the mod list scroll position: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not restore the mod list scroll position: {0}", e.Message);
             }
         }
     }

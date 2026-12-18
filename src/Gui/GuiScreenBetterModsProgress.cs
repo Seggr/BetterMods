@@ -64,7 +64,7 @@ namespace BetterMods.Gui
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not update the progress window: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not update the progress window: {0}", e.Message);
             }
 
             base.RenderToDefaultFramebuffer(dt);

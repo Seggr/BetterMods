@@ -306,7 +306,7 @@ namespace BetterMods.Gui
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not size the profile prompt's scrollbar: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not size the profile prompt's scrollbar: {0}", e.Message);
             }
         }
 
@@ -322,7 +322,7 @@ namespace BetterMods.Gui
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not scroll the profile prompt: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not scroll the profile prompt: {0}", e.Message);
             }
         }
 
@@ -528,7 +528,7 @@ namespace BetterMods.Gui
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not disable the profile prompt buttons: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not disable the profile prompt buttons: {0}", e.Message);
             }
 
             try

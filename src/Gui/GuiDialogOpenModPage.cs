@@ -149,7 +149,7 @@ namespace BetterMods.Gui
 
             try
             {
-                if (!open()) BetterModsModSystem.Logger?.Warning("[BetterMods] The mod page was not opened: " + url);
+                if (!open()) BetterModsModSystem.Logger?.Warning("[BetterMods] The mod page was not opened: {0}", url);
             }
             catch (Exception e)
             {

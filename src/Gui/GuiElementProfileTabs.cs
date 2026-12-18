@@ -208,7 +208,7 @@ namespace BetterMods.Gui
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not compose the profile tab strip: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not compose the profile tab strip: {0}", e.Message);
             }
         }
 
@@ -262,7 +262,7 @@ namespace BetterMods.Gui
             catch (Exception e)
             {
                 composedIndex = -1;
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not compose a profile tab highlight: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not compose a profile tab highlight: {0}", e.Message);
             }
         }
 
@@ -375,7 +375,7 @@ namespace BetterMods.Gui
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not locate profile tab " + index + ": " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not locate profile tab {0}: {1}", index, e.Message);
                 return false;
             }
         }

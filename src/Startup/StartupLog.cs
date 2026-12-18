@@ -11,11 +11,11 @@ namespace BetterMods.Startup
     /// </summary>
     internal static class StartupLog
     {
-        public static void Notification(string message) => Write(logger => logger.Notification(message));
+        public static void Notification(string message) => Write(logger => logger.Notification("{0}", message));
 
-        public static void Warning(string message) => Write(logger => logger.Warning(message));
+        public static void Warning(string message) => Write(logger => logger.Warning("{0}", message));
 
-        public static void Error(string message) => Write(logger => logger.Error(message));
+        public static void Error(string message) => Write(logger => logger.Error("{0}", message));
 
         public static void Error(Exception e) => Write(logger => logger.Error(e));
 

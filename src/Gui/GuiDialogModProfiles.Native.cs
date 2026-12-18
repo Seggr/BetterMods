@@ -298,7 +298,7 @@ namespace BetterMods.Gui
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not refresh the profiles dialog status: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not refresh the profiles dialog status: {0}", e.Message);
             }
         }
 

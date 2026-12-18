@@ -117,7 +117,7 @@ namespace BetterMods.Gui
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not draw an install queue card: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not draw an install queue card: {0}", e.Message);
             }
         }
 
@@ -205,7 +205,7 @@ namespace BetterMods.Gui
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not render an install queue card: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not render an install queue card: {0}", e.Message);
             }
         }
 

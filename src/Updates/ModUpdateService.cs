@@ -300,7 +300,7 @@ namespace BetterMods.Updates
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Error("[BetterMods] Could not read the running game version; using the compile-time one: " + e.Message);
+                BetterModsModSystem.Logger?.Error("[BetterMods] Could not read the running game version; using the compile-time one: {0}", e.Message);
             }
             return GameVersion.ShortGameVersion;
         }
@@ -345,7 +345,7 @@ namespace BetterMods.Updates
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not cancel the mod update check: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not cancel the mod update check: {0}", e.Message);
             }
         }
 
@@ -539,7 +539,8 @@ namespace BetterMods.Updates
             }
             catch (ModDbException e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not read the mod DB's game version list; skipping releases for older game versions: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not read the mod DB's game version list; skipping releases for older game versions: {0}",
+                    e.Message);
                 return;
             }
 
@@ -634,7 +635,7 @@ namespace BetterMods.Updates
             {
                 State = UpdateCheckState.Failed;
                 CheckError = outcome.FirstError ?? "the mod DB could not be reached";
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Mod update check failed: " + CheckError);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Mod update check failed: {0}", CheckError);
                 RaiseChanged();
                 return;
             }
@@ -654,10 +655,8 @@ namespace BetterMods.Updates
             }
 
             BetterModsModSystem.Logger?.Notification(
-                "[BetterMods] Mod update check for game version " + GameVersionChecked + ": " + outcome.Records.Count +
-                " mod(s) known to the mod DB, " + outcome.Requests + " request(s)" +
-                (outcome.OlderGameVersion != null ? ", " + tier2 + " release(s) found for " + outcome.OlderGameVersion : "") +
-                (CheckIncomplete ? ", " + outcome.FailedRequests + " failed (" + CheckError + ")" : "") + ".");
+                "[BetterMods] Mod update check for game version {0}: {1} mod(s) known to the mod DB, {2} request(s){3}{4}.",
+                GameVersionChecked, outcome.Records.Count, outcome.Requests, outcome.OlderGameVersion != null ? ", " + tier2 + " release(s) found for " + outcome.OlderGameVersion : "", CheckIncomplete ? ", " + outcome.FailedRequests + " failed (" + CheckError + ")" : "");
 
             RaiseChanged();
         }
@@ -712,7 +711,7 @@ namespace BetterMods.Updates
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not work out the update state of a mod: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not work out the update state of a mod: {0}", e.Message);
                 return null;
             }
         }
@@ -875,8 +874,8 @@ namespace BetterMods.Updates
 
                 StartJobs(jobs, viewedProfileId, Tr.T("Updating mods"), onFinished: null);
 
-                BetterModsModSystem.Logger?.Notification("[BetterMods] Installing " + jobs.Count + " mod update(s): " +
-                    string.Join(", ", jobs.Select(j => j.ModId + "@" + j.TargetVersion)));
+                BetterModsModSystem.Logger?.Notification("[BetterMods] Installing {0} mod update(s): {1}",
+                    jobs.Count, string.Join(", ", jobs.Select(j => j.ModId + "@" + j.TargetVersion)));
 
                 return jobs.Count;
             }
@@ -943,8 +942,8 @@ namespace BetterMods.Updates
                     onFinished?.Invoke(results);
                 });
 
-                BetterModsModSystem.Logger?.Notification("[BetterMods] Installing " + jobs.Count + " dependenc" + (jobs.Count == 1 ? "y" : "ies") + ": " +
-                    string.Join(", ", jobs.Select(j => j.ModId + "@" + j.TargetVersion)));
+                BetterModsModSystem.Logger?.Notification("[BetterMods] Installing {0} dependenc{1}: {2}",
+                    jobs.Count, jobs.Count == 1 ? "y" : "ies", string.Join(", ", jobs.Select(j => j.ModId + "@" + j.TargetVersion)));
 
                 return true;
             }
@@ -1026,7 +1025,7 @@ namespace BetterMods.Updates
                     }
                 });
 
-                BetterModsModSystem.Logger?.Notification("[BetterMods] Installing " + key + " from the version picker.");
+                BetterModsModSystem.Logger?.Notification("[BetterMods] Installing {0} from the version picker.", key);
                 return true;
             }
             catch (Exception e)
@@ -1170,7 +1169,7 @@ namespace BetterMods.Updates
                     catch (Exception e)
                     {
                         job.Error ??= Tr.Both(() => Tr.T("unexpected error ({0})", ModUpdateRules.DisplayLine(e.Message, 80)));
-                        BetterModsModSystem.Logger?.Error("[BetterMods] Installing " + job.ModId + "@" + job.TargetVersion + " failed.");
+                        BetterModsModSystem.Logger?.Error("[BetterMods] Installing {0}@{1} failed.", job.ModId, job.TargetVersion);
                         BetterModsModSystem.Logger?.Error(e);
                     }
                     finally
@@ -1557,7 +1556,7 @@ namespace BetterMods.Updates
 
                 job.Error ??= UnexpectedError;
                 failed.Add(job);
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not install " + job.ModId + "@" + job.TargetVersion + ": " + job.Error.English);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not install {0}@{1}: {2}", job.ModId, job.TargetVersion, job.Error.English);
 
                 // The card's "last update attempt failed" line belongs to update runs; a dependency
                 // run reports through its own summary.
@@ -1660,7 +1659,7 @@ namespace BetterMods.Updates
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not clear old update downloads: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not clear old update downloads: {0}", e.Message);
             }
         }
 
@@ -1672,7 +1671,7 @@ namespace BetterMods.Updates
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not delete '" + path + "': " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not delete '{0}': {1}", path, e.Message);
             }
         }
 

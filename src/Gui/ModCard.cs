@@ -209,7 +209,7 @@ namespace BetterMods.Gui
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not mark a mod card's update state: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not mark a mod card's update state: {0}", e.Message);
             }
         }
 
@@ -232,7 +232,7 @@ namespace BetterMods.Gui
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not set a mod card's version note: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not set a mod card's version note: {0}", e.Message);
             }
         }
 
@@ -258,7 +258,7 @@ namespace BetterMods.Gui
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not set a mod card's update badge: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not set a mod card's update badge: {0}", e.Message);
             }
         }
 
@@ -276,7 +276,7 @@ namespace BetterMods.Gui
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not set a mod card's version warning: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not set a mod card's version warning: {0}", e.Message);
             }
         }
 
@@ -329,7 +329,7 @@ namespace BetterMods.Gui
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not list a mod card's menu: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not list a mod card's menu: {0}", e.Message);
                 return Array.Empty<ModCardButton>();
             }
         }
@@ -345,7 +345,7 @@ namespace BetterMods.Gui
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not add a button to a mod card: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not add a button to a mod card: {0}", e.Message);
             }
         }
 
@@ -490,7 +490,7 @@ namespace BetterMods.Gui
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not draw a mod card's buttons: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not draw a mod card's buttons: {0}", e.Message);
             }
 
             return rowTop;
@@ -592,7 +592,7 @@ namespace BetterMods.Gui
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not hit-test a mod card's buttons: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not hit-test a mod card's buttons: {0}", e.Message);
                 return false;
             }
 
@@ -604,7 +604,7 @@ namespace BetterMods.Gui
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Error("[BetterMods] A mod card button failed (" + hit.Kind + ").");
+                BetterModsModSystem.Logger?.Error("[BetterMods] A mod card button failed ({0}).", hit.Kind);
                 BetterModsModSystem.Logger?.Error(e);
             }
 
@@ -641,7 +641,7 @@ namespace BetterMods.Gui
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not hit-test a mod card: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not hit-test a mod card: {0}", e.Message);
                 return false;
             }
         }
@@ -659,7 +659,7 @@ namespace BetterMods.Gui
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not hit-test a mod card's buttons: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not hit-test a mod card's buttons: {0}", e.Message);
                 return null;
             }
         }
@@ -810,7 +810,7 @@ namespace BetterMods.Gui
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not draw a compact row's icon buttons: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not draw a compact row's icon buttons: {0}", e.Message);
             }
         }
     }

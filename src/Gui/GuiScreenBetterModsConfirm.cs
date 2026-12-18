@@ -197,7 +197,7 @@ namespace BetterMods.Gui
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not size the confirmation's scrollbar: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not size the confirmation's scrollbar: {0}", e.Message);
             }
         }
 
@@ -237,7 +237,7 @@ namespace BetterMods.Gui
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not scroll the confirmation: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not scroll the confirmation: {0}", e.Message);
             }
         }
 
@@ -292,7 +292,7 @@ namespace BetterMods.Gui
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not disable the confirmation buttons: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not disable the confirmation buttons: {0}", e.Message);
             }
 
             try

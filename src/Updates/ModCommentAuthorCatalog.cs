@@ -92,7 +92,7 @@ namespace BetterMods.Updates
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not ask the mod DB for the comment authors of asset " + assetId + ": " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not ask the mod DB for the comment authors of asset {0}: {1}", assetId, e.Message);
             }
         }
 
@@ -114,7 +114,7 @@ namespace BetterMods.Updates
             if (task.IsFaulted || task.IsCanceled)
             {
                 string reason = task.Exception?.GetBaseException() is ModDbException known ? known.Message : "unexpected error";
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not read the comment authors of asset " + assetId + ": " + reason);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not read the comment authors of asset {0}: {1}", assetId, reason);
                 entry.Failed = true;
                 entry.FailedAtUtc = DateTime.UtcNow;
                 return;
