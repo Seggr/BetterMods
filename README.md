@@ -76,6 +76,7 @@ straight from the mod DB - and browse, install and update mods from the mod DB -
     - [For mod authors: describing your config](#for-mod-authors-describing-your-config)
   - [Worlds remember their profile and mods](#worlds-remember-their-profile-and-mods)
     - [Missing mods when you start a world](#missing-mods-when-you-start-a-world)
+  - [Diagnostics](#diagnostics)
   - [Saved playstyles (Accepted feature creep)](#saved-playstyles-accepted-feature-creep)
     - [For mod authors: the `.vsplaystyle` format](#for-mod-authors-the-vsplaystyle-format)
   - [Multiplayer](#multiplayer)
@@ -1045,6 +1046,48 @@ unless this session already loaded another version of it; then BetterMods says s
 The profile check above runs after this, on the mods as they are then; a mod you chose to play
 without is not asked about again.
 
+## Diagnostics
+
+Is a mod slowing the game down or throwing errors? BetterMods can record every launch and show it
+as a report in your browser. **Off by default**, and **nothing leaves your computer**: nothing is
+uploaded, and the report page has no network access.
+
+![The Mods screen's status bar: Diagnostics beside Open Mods Folder](docs/moddb/screenshots/18-diagnostics-button.png)
+
+- **Turn it on:** click **Diagnostics** on the main-menu Mods screen (the status bar; the header row
+  in the classic layout) and choose **Turn on**. Recording starts with the next game launch. Once it
+  is on, or once there is recorded data, the same button opens the report. Its tooltip says which
+  of these applies, and shows the data folder and the size cap.
+- **What it records, per launch:** the time each mod's tick listeners and delayed callbacks take,
+  client and singleplayer server, per minute; calls of 50 ms or more and exceptions that escape a
+  mod's tick listener, callback or loader phase; each world join, mod system phase by phase; frame
+  rate and frame times; CPU, memory and garbage collection; the game log (never chat, audit, debug or
+  worldgen lines); BetterMods' own mod DB requests; mods and profiles that changed since the previous
+  join; and the OS, CPU, RAM and GPU. Worlds are recorded only as a hashed id, never by name or path.
+- **Where:** `ModConfig\BetterMods\Diagnostics\`, gzipped, at most 50 MB, oldest first out. Detailed
+  files are kept 7 days, hourly summaries 365 days.
+- **Open the report:** the **Diagnostics** button, or **Open report** in the in-game Mod Performance
+  window (below). It refreshes the data, the last seconds included, and opens
+  `diagnostics-viewer.html` in your default browser. Its tabs: **Overview**, **Performance** (tick
+  time per mod over time), **Startup** (world joins as a timeline, two compared), **Failures**,
+  **Slow calls**, **Logs**, **Dependencies** (BetterMods' mod DB requests), **Counters** (CPU, memory,
+  GC, threads, FPS, frame time, chunks, entities) and **Sessions** (one row per launch, two compared).
+- **Settings**, object `Diagnostics` in `ModConfig\bettermods.json`, read once per launch: `Enabled`
+  (`false` turns recording off again), `MaxDiskMB` (5-10240), `SlowCallMs` (1-60000) and
+  `RecordHardware`.
+
+![The report's Overview: totals for the range, and the mods with the most tick time](docs/moddb/screenshots/13-diagnostics-overview.png)
+
+**The Mod Performance window** (in game) shows the same costs live, with or without recording: bind
+a key to **Mod Performance** under **Settings > Controls** (none by default). **Ticks** lists each
+mod's tick listeners and delayed callbacks, client and server: ms per second over the last 10 s,
+total, calls and longest call. **Startup** and **Systems** show the last world join per mod and per
+mod system. It times ticks only while it is open, and delayed callbacks only when they were
+registered while it was open. Time spent inside another mod's Harmony patch is
+counted under the method it patches.
+
+The file format, for anyone writing their own reader, is [docs/DIAGNOSTICS-FORMAT.md](docs/DIAGNOSTICS-FORMAT.md).
+
 ## Saved playstyles (Accepted feature creep)
 
 > **Accepted feature creep.** This has nothing to do with mod profiles. It lives in BetterMods
@@ -1193,6 +1236,7 @@ All under `%APPDATA%\VintagestoryData\` on Windows (or your `--dataPath` folder)
 | `ModConfig\BetterMods\Profiles\*.json` | One file per profile; a deleted one is kept as `*.json.deleted` |
 | `ModConfig\bettermods.v6.bak` | A copy of `bettermods.json` from before its profiles moved into their own files (made once) |
 | `ModConfig\BetterMods\BetterModsHook.dll` | The startup hook (written by BetterMods itself) |
+| `ModConfig\BetterMods\Diagnostics\` | [Diagnostics](#diagnostics) recordings and the report page - only once you turn recording on |
 | `Mods\` | Updates and dependencies BetterMods downloads, next to your other mods |
 | `Logs\bettermods-hook.log` | The startup hook's own log |
 | Each singleplayer save (`Saves\*.vcdbs`) | A small record of its bound profile and mod list |

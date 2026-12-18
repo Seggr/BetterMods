@@ -28,9 +28,9 @@ Recommendation: **4** (the mod list toolbar shipped in 1.2.2 and 1.3.2) - it is 
 | Mod id | `bettermods` (must match `modinfo.json`) |
 | Side | Client |
 | Tags | see below |
-| Homepage / Wiki / Issues / Source / Donate | Fill in whichever exist - each one that is filled appears as a tab on the page. **Issues** and **Source** are the most useful (the description points bug reports at "the Issues tab, where linked"). Leave the rest empty rather than pointing them at placeholders. |
+| Homepage / Wiki / Issues / Source / Donate | Fill in whichever exist - each one that is filled appears as a tab on the page. **Issues** and **Source** are the most useful (the page has no Bug reports section any more; the README's "Troubleshooting and bug reports" says what to include). Leave the rest empty rather than pointing them at placeholders. |
 | Logo | `screenshots/logo-480x320.png`, uploaded as a screenshot and selected as the logo - see below |
-| License | 0BSD. The mod DB has no licence field; the description ends with a License section, and every release zip carries `LICENSE` and `THIRD-PARTY-NOTICES.md`. If **Source** is linked, those files are visible there too. |
+| License | 0BSD. The mod DB has no licence field and the description no longer has a License section (the README does); every release zip carries `LICENSE` and `THIRD-PARTY-NOTICES.md`. If **Source** is linked, those files are visible there too. |
 
 Suggested **tags** (use whichever of these the DB's tag list offers): `Utility`, `QoL`, `Client-side`,
 `GUI`, `Mod management`. Avoid tags that imply gameplay or server content.
@@ -54,15 +54,17 @@ fill the gallery at the top of the page, and the logo has to be one of the uploa
 **Keep these files at these paths on `main`** - renaming or deleting one breaks its image on the
 mod page.
 
-11 of the 13 shots are figures in `description.html`; the "Where" column names the section each sits
+17 of the 19 shots are figures in `description.html`; the "Where" column names the section each sits
 in. `02` and `11-mod-list-toolbar.png` are retired: they show the profile tabs, which the mod manager
 layout replaced with the Profiles sidebar (the tabs remain only in the classic layout on small
 windows), so they are no longer on the page or in the gallery. The files stay, unused.
+The diagnostics shots `13`-`18` are page
+figures only, not in the gallery (see the upload order below).
 
 | File | Where in `description.html` | Caption / what it shows |
 |---|---|---|
 | `logo-480x320.png` | - (select as **logo**) | The top left of the mod manager layout: Installed mods, the Profiles sidebar (Profile 1 applied, withVer, + New profile), the filter box, the All / Enabled / Disabled chips and four compact rows, BetterMods' with its green Update 1.2.7 badge. Cropped (716x477 from the full-resolution capture of the hero shot) and downscaled to exactly 480x320. |
-| `01-mods-screen.png` | top, under the badges (hero) | Main-menu Mods screen: Profiles sidebar, filter chips, compact mod rows with update badges and version drop-downs. (Also shows the update status with Update all and Find New Mods; Profiles sidebar with Profile 1 applied, + New profile, Apply / Export / Import profile; Filter mods, Sort: Name and "5 of 11 on"; the All / Enabled / Disabled / Updates / Code / Content chips; the ... menus; Open Mods Folder and Reload Mods.) |
+| `01-mods-screen.png` | the section grid's default pane ("Pick a section on the left"), shown until a section is opened (hero) | Main-menu Mods screen: Profiles sidebar, filter chips, compact mod rows with update badges and version drop-downs. (Also shows the update status with Update all and Find New Mods; Profiles sidebar with Profile 1 applied, + New profile, Apply / Export / Import profile; Filter mods, Sort: Name and "5 of 11 on"; the All / Enabled / Disabled / Updates / Code / Content chips; the ... menus; Open Mods Folder and Reload Mods.) |
 | `02-rename-panel.png` | - (retired, not on the page) | Right-clicking a tab opens the rename panel under it: name field, Delete, Enter saves, Esc cancels. Shows the old tab strip. |
 | `03-version-dropdown.png` | Mod rows, versions and the restart notice | Two installed versions of one mod: the version drop-down open under the version label, the one in use ticked. (Classic card look.) |
 | `04-update-and-retracted.png` | Update checking and installing, first | Classic cards: update markers and Update to buttons; (1.22) marks a release for an older game version, (Retracted) a retracted one. Two crops of one screenshot stacked (the two cards between them left out). |
@@ -75,11 +77,19 @@ windows), so they are no longer on the page or in the gallery. The files stay, u
 | `11-mod-list-toolbar.png` | - (retired, not on the page) | The toolbar between the tabs and the list: Filter mods box, Sort: Name, the "16 of 21 on" count and the master checkbox, part-ticked because some mods are off. (Taken on a 1.23 build: the status line reads "No newer releases for 1.23.0-pre.1".) |
 | `11-moddb-browser-list.png` | Browse mods online, under the intro | Browse mods online: search box, sort and the side, type, tags, show and game version filters, then each mod's logo, name, author, summary and downloads, a page at a time. |
 | `12-moddb-browser-detail.png` | Browse mods online, before "Click a mod" | A mod's page in the browser: author, downloads, follows and Engage In Mod Drama, the Contents list beside the description and its pictures, the version drop-down with Install, and Open mod page. |
+| `13-diagnostics-overview.png` | Diagnostics, after the bullets | Overview: totals for the range, and the mods with the most tick time. (The report's header with Open Diagnostics folder, Open files, the range and the tab row; the Sessions, World joins, In-world time, Tick time, Failures, Slow calls, Average FPS and Crashes cards; the Top mods by tick time table.) |
+| `14-diagnostics-startup.png` | Diagnostics, after `13` | Startup: two world joins compared, each mod's phases on a timeline. |
+| `15-diagnostics-logs.png` | Diagnostics, after `14` | Logs: the recorded game log, filtered by level (level checkboxes with counts, source, text and time filters). |
+| `16-diagnostics-counters.png` | Diagnostics, after `17` | Counters: CPU, memory, garbage collection, threads and frame rate over time. (Also frame time, loaded chunks and entities.) |
+| `17-diagnostics-sessions.png` | Diagnostics, after the tab list | Sessions: one row per launch, and two launches compared. (Versions, profile, hardware and the mods that changed.) |
+| `18-diagnostics-button.png` | Diagnostics, first | The Mods screen's status bar: Diagnostics beside Open Mods Folder. |
 
 **Upload order** - 12 files for 12 slots: `logo-480x320.png` first (then select it as the logo),
 then `01`, `03`, `04`, `05`, `06`, `07`, `08`, `09`, `10`, `11-moddb-browser-list.png` and
 `12-moddb-browser-detail.png`, so the gallery opens on the hero shot. Do not upload the retired `02`
-and `11-mod-list-toolbar.png`; if they are already in the gallery, delete them there.
+and `11-mod-list-toolbar.png`; if they are already in the gallery, delete them there. The
+diagnostics shots `13`-`18` are not in this list: the gallery is full, and whether any of them should
+replace a current upload is not decided yet. The page shows them regardless.
 
 **Logo.** The DB wants **480x480** or **480x320**; `logo-480x320.png` is the 480x320 one (it matches
 the listing cards). It is uploaded as a screenshot and counts toward the 12.
@@ -99,9 +109,9 @@ in the new look.
 
 ### Optional - add later
 
-Not captured yet. When one exists, commit it as `13-...png` to `docs/moddb/screenshots/`,
+Not captured yet. When one exists, commit it as `19-...png` to `docs/moddb/screenshots/`,
 push it, and add a figure for it in the section named (copy an existing figure; one costs about
-550 bytes, see the size note below). The gallery is full, so a new shot only goes there in place of
+450 bytes, see the size note below). The gallery is full, so a new shot only goes there in place of
 another:
 
 | Shot | What to capture | Section in `description.html` |
@@ -132,16 +142,28 @@ around it (no upscaling).
    back to the normal view to check that the images load. The spoilers save collapsed, which is
    intended. Never paste an image as a `data:` URI - it counts against the 65,535-byte limit.
 5. Fill in the **Summary** (one of the options above) and the link fields, then **Save**.
-6. Open the public page and check: the callout box at the top, every image showing, each spoiler
-   opening, and the code blocks readable.
+6. Open the public page and check: the callout box at the top, the 13 section tabs on the left of
+   the grid (Installing first, Saved playstyles last) with the hero beside it, each section opening in the right-hand pane (and closing again with
+   its toggle), the spoilers nested inside a section opening, every image showing, and the code blocks
+   readable.
 
 Notes for later edits:
 
 - The editor strips `<script>`, `<style>` blocks, `<link>`, forms, `on*` attributes and most embeds.
   Keep styling inline, as the file does.
 - **Do not add HTML comments** - the site turns them into visible text.
-- The file is **64,815 bytes with LF** and **65,230 bytes with CRLF** line endings (most of it inline
-  styling). The hard limit is 65,535 bytes, so **720** (LF) / **305** (CRLF) bytes are left. Check BOTH
+- **Layout** (taken from BetterUIX's mod page, same author, so the two pages look alike): the badges, a
+  heading with the tagline, the intro and the hack callout, then one grid holding every section. Each
+  section is a mod DB spoiler with `display: contents`: its toggle falls into the left column as a tab,
+  its text is placed over the right-hand pane (`grid-area: 2 / 2 / 16`). An open section covers the
+  default pane and any section above it in the list, which the orange note at the top of the grid
+  explains. The grid has 15 rows (`repeat(14, auto) 1fr`; the note takes the first, the last soaks up
+  the pane's extra height), exactly enough for its 13 sections; to add one, raise the row count and
+  every `grid-area` end (the default pane's included) together. Spoilers inside a
+  section use the lighter nested style (plain border, bold toggle). Text inside the grid inherits
+  `line-height: 1.6` from its section, so its paragraphs and lists leave it out.
+- The file is **60,826 bytes with LF** and **61,242 bytes with CRLF** line endings (most of it inline
+  styling). The hard limit is 65,535 bytes, so **4,709** (LF) / **4,293** (CRLF) bytes are left. Check BOTH
   counts after every edit, and keep at least 300 bytes free with CRLF. Image alt texts are short
   because the captions hold the full description; keep them short. Anything new needs an equal trim elsewhere -
   measure the byte count (not characters) after every edit.
@@ -229,11 +251,12 @@ world checks that ignore BetterMods. It has one line on multiplayer after a roll
 Profiles per game version and per-profile files get one Features phrase, two Profiles bullets
 (hidden profiles and migration through Import; the `Profiles` folder, copying by hand, `.deleted`, the
 `bettermods.v6.bak` backup and older versions not seeing moved profiles), one clause for **Copy for
-1.22** in the worlds spoiler, and the data and uninstall lines. The README has the rest: file
+1.22** in the worlds spoiler (the data and uninstall lines went with that section, see below). The README has the rest: file
 naming, id and version repair, merging back what an older version wrote, which releases the
 migration offers and the unmet-dependency count. To fit them, the Toolbar bullet no longer lists the
 sort modes or "K shown", a few file names (`.bak`, `bettermods.json.corrupt`) are plain text instead
-of code, and the "Not saving - config unreadable" sentence moved from Profiles into Safety.
+of code, and the "Not saving - config unreadable" sentence moved from Profiles into Safety (now
+README-only, see below).
 It leaves out error-message details, such as a failed
 profile switch at world start: one chat message, and no changes to the world's profile or recorded
 mods. Mixed results from switching all shown mods are fixes, so they go in the changelog, not the
@@ -241,8 +264,9 @@ description. The new tests do not affect the page.
 
 **Browse mods online** (1.2.4) has one Features line and its own spoiler (list, detail, install, the
 in-game queue), with a figure each for the list and a mod's page; the README has the details (every sort and filter, the profile picker, the queue
-button). Network use now names every request, browser lists, logos and pictures included, and says
-pictures also load from GitHub (`github.com` attachments, `*.githubusercontent.com`). To make room,
+button). Network use named every request, browser lists, logos and pictures included, and said
+pictures also load from GitHub (`github.com` attachments, `*.githubusercontent.com`) - that section is
+now only in the README (see below). To make room,
 the in-game dialog's menu-vs-game table became two bullets and repeated "BetterMods shares one
 version" lines were cut. The browser's in-game comment code is not wired to any screen in 1.2.5, so
 the page does not mention it; it also leaves out the browser's "Not installed" filter choice, which
@@ -253,8 +277,8 @@ has no Features line or spoiler of its own: one clause on the **Browse mods onli
 ("website 1-click buttons queue instead of leaving your world"), the browser spoiler's **In game**
 bullet rewritten to cover both sources, the queue panel (untick, Clear, **Install selected** into the viewed
 profile with dependencies, failures staying queued) and "Quitting clears it";
-"browser and 1-click installs" in the in-game dialog's main-menu-only bullet; and **Install selected** plus
-"lookups for the queue" in Network use. The README's "The install queue and 1-click installs" section
+"browser and 1-click installs" in the in-game dialog's main-menu-only bullet (Network use's
+**Install selected** and "lookups for the queue" are now README-only). The README's "The install queue and 1-click installs" section
 has the rest (routing on the main menu, one entry per mod, skipping installed versions, the retry).
 To fit it, the browser spoiler's intro no longer says the old button opened the website or names the
 Installed mods line, its List bullet no longer lists the card's contents or the six sort orders by name
@@ -263,8 +287,8 @@ says the other profiles keep what they have.
 
 **Purge unused versions** (the last entry of a compact row's `...` menu, main menu only) has no
 Features line or spoiler: it is named in the "Compact rows" bullet's list of `...` actions, the
-Installing bullet says old versions stay "until you purge them", and Safety says BetterMods deletes old
-versions only when you purge (Recycle Bin on Windows). The README's "Purge unused versions" section has
+Installing bullet says old versions stay "until you purge them" (Safety, which said BetterMods deletes
+old versions only when you purge, is now README-only, see below). The README's "Purge unused versions" section has
 the rest (only mods in the `Mods` folder count - other copies are ignored, what counts as used,
 duplicate copies, a mod switched off everywhere being uninstalled, in-use files, permanent delete off
 Windows, the exclusions, the corner notifications and the log window a problem opens). It needed no
@@ -305,6 +329,25 @@ configs, the controls, how saving works, comments, read-only server settings, an
 `docs/CONFIG-EDITOR.md` (the full author reference, next to the JSON Schema
 `docs/bettermods-config.schema.json`). To fit the line, the hero, `04` and `07` captions and the
 "Compact rows" and "Classic cards" bullets were shortened.
+
+**The BetterUIX layout and the dropped sections** (1.2.14): the page took the layout of BetterUIX's
+mod page (see "Layout" in the notes above) - the badges first, the tagline as the first heading, and
+every section, Installing and Features included, as a tab in one grid. **Network use**, **Known
+limitations and FAQ**, **Where BetterMods keeps its data, and uninstalling**, **Credits**, **Safety**,
+**Multiplayer**, **Bug reports** and **License** were dropped from the page; the README keeps all of
+them ("Network use", "Known limitations", "Where BetterMods keeps its data", "Uninstalling", "Safety and
+fallbacks", "Multiplayer", "Troubleshooting and bug reports", "License"; the credit line was page-only).
+The Update bullet that pointed at Safety now reads "Every download is checked before it is installed."
+The grid's leaner markup (no gradient toggles, no per-paragraph line-height) paid for the new section;
+dropping the last four (about 4,300 bytes) put `15` back in Diagnostics.
+
+**Diagnostics** (1.2.14) has one Features line and its own section: the Diagnostics button (`18`),
+off by default and local only, turning it on, what a launch records, the folder, the 50 MB cap and
+retention in one line, opening the report (the button, or **Open report** in the Mod Performance
+window), the settings keys in one line, a one-line description of each report tab with figures `13`,
+`14`, `15`, `17` and `16`, and the in-game Mod Performance window (Ticks, Startup, Systems). The README's
+"Diagnostics" section has a little more (the button's tooltip states, the Mod Performance note on
+Harmony patches); `docs/DIAGNOSTICS-FORMAT.md` is the full file format.
 
 The release notes are only a change summary, built by `.github/scripts/release-notes.sh` from the
 commit subjects since the previous tag: `feat:` commits under **New**, `fix:` under **Fixed**, other
