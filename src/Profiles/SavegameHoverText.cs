@@ -128,7 +128,7 @@ namespace BetterMods.Profiles
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not describe a world's mod list: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not describe a world's mod list: {0}", e.Message);
                 return null;
             }
         }

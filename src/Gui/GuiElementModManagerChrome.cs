@@ -58,7 +58,7 @@ namespace BetterMods.Gui
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not draw the mod manager's rules: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not draw the mod manager's rules: {0}", e.Message);
             }
         }
     }

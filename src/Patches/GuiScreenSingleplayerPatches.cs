@@ -51,7 +51,7 @@ namespace BetterMods.Patches
             catch (Exception e)
             {
                 BetterModsModSystem.Logger?.Warning(
-                    "[BetterMods] Could not annotate a savegame tooltip; leaving it as vanilla built it: " + e.Message);
+                    "[BetterMods] Could not annotate a savegame tooltip; leaving it as vanilla built it: {0}", e.Message);
             }
         }
     }

@@ -319,7 +319,7 @@ namespace BetterMods.Gui
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not add an install queue card for " + entry?.ModId + ": " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not add an install queue card for {0}: {1}", entry?.ModId, e.Message);
             }
         }
 
@@ -446,7 +446,7 @@ namespace BetterMods.Gui
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not scroll the install queue: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not scroll the install queue: {0}", e.Message);
             }
         }
 

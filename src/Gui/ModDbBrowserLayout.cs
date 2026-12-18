@@ -166,7 +166,7 @@ namespace BetterMods.Gui
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not compose the mod DB detail header: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not compose the mod DB detail header: {0}", e.Message);
             }
         }
 
@@ -277,7 +277,7 @@ namespace BetterMods.Gui
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not compose the mod DB detail TOC: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not compose the mod DB detail TOC: {0}", e.Message);
             }
         }
 
@@ -330,7 +330,7 @@ namespace BetterMods.Gui
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not measure the mod DB description headers: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not measure the mod DB description headers: {0}", e.Message);
             }
 
             return map;
@@ -494,7 +494,7 @@ namespace BetterMods.Gui
                 }
                 catch (Exception e)
                 {
-                    BetterModsModSystem.Logger?.Warning("[BetterMods] Could not size a mod DB browser scroll panel: " + e.Message);
+                    BetterModsModSystem.Logger?.Warning("[BetterMods] Could not size a mod DB browser scroll panel: {0}", e.Message);
                 }
             }
         }
@@ -662,7 +662,7 @@ namespace BetterMods.Gui
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not compose the mod DB browser top bar: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not compose the mod DB browser top bar: {0}", e.Message);
                 return listTop;
             }
         }
@@ -752,7 +752,7 @@ namespace BetterMods.Gui
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not restore the mod DB browser tag selection: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not restore the mod DB browser tag selection: {0}", e.Message);
             }
         }
 

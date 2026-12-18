@@ -197,7 +197,7 @@ namespace BetterMods.Gui
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not plan the mod manager layout; using the classic one: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not plan the mod manager layout; using the classic one: {0}", e.Message);
                 return false;
             }
 
@@ -428,7 +428,7 @@ namespace BetterMods.Gui
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not leave the mod manager layout cleanly: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not leave the mod manager layout cleanly: {0}", e.Message);
             }
         }
 
@@ -550,7 +550,7 @@ namespace BetterMods.Gui
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not refresh the mod manager status: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not refresh the mod manager status: {0}", e.Message);
             }
         }
 
@@ -593,7 +593,7 @@ namespace BetterMods.Gui
 
                 if (button.Kind == ModCardActionKind.PurgeVersions)
                 {
-                    BetterModsModSystem.Logger?.Notification("[BetterMods] Purge: picked from the row menu (entry " + (index + 1) + " of " + buttons.Count + ").");
+                    BetterModsModSystem.Logger?.Notification("[BetterMods] Purge: picked from the row menu (entry {0} of {1}).", index + 1, buttons.Count);
                 }
 
                 try
@@ -602,7 +602,7 @@ namespace BetterMods.Gui
                 }
                 catch (Exception e)
                 {
-                    BetterModsModSystem.Logger?.Error("[BetterMods] A mod card action failed (" + button.Label + ").");
+                    BetterModsModSystem.Logger?.Error("[BetterMods] A mod card action failed ({0}).", button.Label);
                     BetterModsModSystem.Logger?.Error(e);
                 }
 
@@ -651,7 +651,7 @@ namespace BetterMods.Gui
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not find vanilla's \"" + label + "\" button: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not find vanilla's \"{0}\" button: {1}", label, e.Message);
             }
 
             return null;

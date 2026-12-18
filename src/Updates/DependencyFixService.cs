@@ -159,7 +159,7 @@ namespace BetterMods.Updates
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not work out mod dependencies: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not work out mod dependencies: {0}", e.Message);
                 return new DependencyView(null);
             }
         }
@@ -242,7 +242,7 @@ namespace BetterMods.Updates
                 }
 
                 running = new FixRun { RootModId = rootModId, ProfileId = profileId, Surface = surface };
-                BetterModsModSystem.Logger?.Notification("[BetterMods] Fixing the dependencies of " + rootModId + " in profile " + profileId + ".");
+                BetterModsModSystem.Logger?.Notification("[BetterMods] Fixing the dependencies of {0} in profile {1}.", rootModId, profileId);
 
                 Round(running);
                 return true;
@@ -382,7 +382,7 @@ namespace BetterMods.Updates
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not mirror a dependency fix into the client settings: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not mirror a dependency fix into the client settings: {0}", e.Message);
             }
 
             // Switched on, but not everything could be saved or mirrored.
@@ -426,7 +426,7 @@ namespace BetterMods.Updates
                 }
                 catch (ModDbException e)
                 {
-                    BetterModsModSystem.Logger?.Warning("[BetterMods] Could not read the mod DB's game version list: " + e.Message);
+                    BetterModsModSystem.Logger?.Warning("[BetterMods] Could not read the mod DB's game version list: {0}", e.Message);
                 }
             }
 
@@ -726,11 +726,10 @@ namespace BetterMods.Updates
                           + (done.Count > 0 ? "; " + doneText : "");
             }
 
-            BetterModsModSystem.Logger?.Notification("[BetterMods] Dependency fix for " + run.RootModId + ": " +
-                (done.Count > 0 ? doneText : "nothing changed") + ".");
+            BetterModsModSystem.Logger?.Notification("[BetterMods] Dependency fix for {0}: {1}.", run.RootModId, done.Count > 0 ? doneText : "nothing changed");
             foreach (string problem in problems)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods]   not fixed - " + problem);
+                BetterModsModSystem.Logger?.Warning("[BetterMods]   not fixed - {0}", problem);
             }
 
             SafeReport(run.Surface, summary, isError);
@@ -752,7 +751,7 @@ namespace BetterMods.Updates
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not report a dependency fix: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not report a dependency fix: {0}", e.Message);
             }
         }
 

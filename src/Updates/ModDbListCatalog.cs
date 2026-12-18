@@ -77,7 +77,7 @@ namespace BetterMods.Updates
             {
                 state = ModListState.Failed;
                 error = "could not ask the mod DB";
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not ask the mod DB for its mod list: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not ask the mod DB for its mod list: {0}", e.Message);
             }
         }
 
@@ -101,7 +101,7 @@ namespace BetterMods.Updates
             if (task.IsFaulted || task.IsCanceled)
             {
                 string reason = task.Exception?.GetBaseException() is ModDbException known ? known.Message : "unexpected error";
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not read the mod DB mod list: " + reason);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not read the mod DB mod list: {0}", reason);
                 state = ModListState.Failed;
                 error = reason;
                 return;
@@ -118,7 +118,7 @@ namespace BetterMods.Updates
 
             items = parsed;
             state = ModListState.Loaded;
-            BetterModsModSystem.Logger?.Notification("[BetterMods] Loaded " + parsed.Count + " mods from the mod DB.");
+            BetterModsModSystem.Logger?.Notification("[BetterMods] Loaded {0} mods from the mod DB.", parsed.Count);
         }
 
         /// <summary>

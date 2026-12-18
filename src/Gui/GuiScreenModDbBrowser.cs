@@ -200,7 +200,7 @@ namespace BetterMods.Gui
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not refresh the mod DB browser: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not refresh the mod DB browser: {0}", e.Message);
             }
 
             base.RenderToDefaultFramebuffer(dt);
@@ -695,7 +695,7 @@ namespace BetterMods.Gui
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not finish composing the mod DB browser: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not finish composing the mod DB browser: {0}", e.Message);
             }
             finally
             {
@@ -721,7 +721,7 @@ namespace BetterMods.Gui
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not scroll a mod DB browser panel: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not scroll a mod DB browser panel: {0}", e.Message);
             }
         }
 
@@ -750,7 +750,7 @@ namespace BetterMods.Gui
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not jump the description to a header: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not jump the description to a header: {0}", e.Message);
             }
         }
 
@@ -880,7 +880,7 @@ namespace BetterMods.Gui
                 switch (ModPageLinks.Classify(url, out string host))
                 {
                     case ModPageTrust.Trusted:
-                        if (!ModPageLinks.OpenTrusted(url)) BetterModsModSystem.Logger?.Warning("[BetterMods] The mod page was not opened: " + url);
+                        if (!ModPageLinks.OpenTrusted(url)) BetterModsModSystem.Logger?.Warning("[BetterMods] The mod page was not opened: {0}", url);
                         return;
 
                     case ModPageTrust.Untrusted:
@@ -958,7 +958,7 @@ namespace BetterMods.Gui
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not open a description link: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not open a description link: {0}", e.Message);
             }
         }
 
@@ -972,7 +972,7 @@ namespace BetterMods.Gui
                 }
                 catch (Exception e)
                 {
-                    BetterModsModSystem.Logger?.Warning("[BetterMods] Could not hand a link to the game: " + e.Message);
+                    BetterModsModSystem.Logger?.Warning("[BetterMods] Could not hand a link to the game: {0}", e.Message);
                 }
             });
         }
@@ -1002,7 +1002,7 @@ namespace BetterMods.Gui
                     _ => true
                 };
 
-                if (!opened) BetterModsModSystem.Logger?.Warning("[BetterMods] The mod page was not opened: " + url);
+                if (!opened) BetterModsModSystem.Logger?.Warning("[BetterMods] The mod page was not opened: {0}", url);
             }, manager, this));
         }
 
@@ -1221,7 +1221,7 @@ namespace BetterMods.Gui
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not list installed mods for the browser: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not list installed mods for the browser: {0}", e.Message);
             }
 
             return installedIds;
@@ -1241,7 +1241,7 @@ namespace BetterMods.Gui
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not work out which mods have updates for the browser: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not work out which mods have updates for the browser: {0}", e.Message);
             }
 
             return hasUpdateIds;

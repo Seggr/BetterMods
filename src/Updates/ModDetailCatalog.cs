@@ -105,7 +105,7 @@ namespace BetterMods.Updates
                 }
                 catch (Exception e)
                 {
-                    BetterModsModSystem.Logger?.Warning("[BetterMods] Could not render the description of " + modId + ": " + e.Message);
+                    BetterModsModSystem.Logger?.Warning("[BetterMods] Could not render the description of {0}: {1}", modId, e.Message);
                     entry.DescriptionVtml = "";
                 }
             }
@@ -141,7 +141,7 @@ namespace BetterMods.Updates
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not ask the mod DB for the detail of " + modId + ": " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not ask the mod DB for the detail of {0}: {1}", modId, e.Message);
             }
         }
 
@@ -162,7 +162,7 @@ namespace BetterMods.Updates
             if (task.IsFaulted || task.IsCanceled)
             {
                 string reason = task.Exception?.GetBaseException() is ModDbException known ? known.Message : "unexpected error";
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not read the mod DB detail of " + modId + ": " + reason);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not read the mod DB detail of {0}: {1}", modId, reason);
                 entry.State = ModDetailState.Failed;
                 entry.FailedAtUtc = DateTime.UtcNow;
                 return;
@@ -178,7 +178,7 @@ namespace BetterMods.Updates
 
             if (detail == null)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] The mod DB's detail for " + modId + " could not be read.");
+                BetterModsModSystem.Logger?.Warning("[BetterMods] The mod DB's detail for {0} could not be read.", modId);
                 entry.State = ModDetailState.Failed;
                 entry.FailedAtUtc = DateTime.UtcNow;
                 return;

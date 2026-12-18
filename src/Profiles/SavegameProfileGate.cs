@@ -574,7 +574,7 @@ namespace BetterMods.Profiles
         /// <summary>Says why no copy was made, then goes back to the world list. Never throws.</summary>
         private static void ShowMigrateFailure(ScreenManager screenManager, string problem)
         {
-            BetterModsModSystem.Logger?.Error("[BetterMods] Could not copy the world's profile for this game version: " + problem);
+            BetterModsModSystem.Logger?.Error("[BetterMods] Could not copy the world's profile for this game version: {0}", problem);
 
             try
             {
@@ -617,8 +617,8 @@ namespace BetterMods.Profiles
                     "Could not switch mod profiles for this world, so it loaded with the mods that were already set. " + problem + ".";
 
                 BetterModsModSystem.Logger?.Error(
-                    "[BetterMods] Could not switch profile for this world (" + problem +
-                    "); it starts with the current mods, and its profile binding and recorded mods are left alone.");
+                    "[BetterMods] Could not switch profile for this world ({0}" +
+                    "); it starts with the current mods, and its profile binding and recorded mods are left alone.", problem);
             }
 
             SyncServerArgs(serverargs);
@@ -685,9 +685,8 @@ namespace BetterMods.Profiles
             if (repairMode || info.NeedsUpgrade)
             {
                 BetterModsModSystem.Logger?.Notification(
-                    "[BetterMods] Not mirroring the profile into '" + saveFilePath + "': this start is " +
-                    (repairMode ? "a corrupt-save repair." : "a database upgrade.") +
-                    " The mirror is refreshed on the next normal start.");
+                    "[BetterMods] Not mirroring the profile into '{0}': this start is {1} The mirror is refreshed on the next normal start.",
+                    saveFilePath, repairMode ? "a corrupt-save repair." : "a database upgrade.");
                 return;
             }
 
@@ -857,8 +856,8 @@ namespace BetterMods.Profiles
                 if (appliedOther != null)
                 {
                     BetterModsModSystem.Logger?.Notification(
-                        "[BetterMods] World '" + savegameId + "' loaded with the mods of profile '" + appliedOther.Name + "', which is for " +
-                        ProfileGameVersionRules.Label(appliedOther.GameVersion) + ".");
+                        "[BetterMods] World '{0}' loaded with the mods of profile '{1}', which is for {2}.",
+                        savegameId, appliedOther.Name, ProfileGameVersionRules.Label(appliedOther.GameVersion));
 
                     lines.Add("This world loaded with the mods of \"" + loadedWith + ".");
                 }
@@ -878,7 +877,7 @@ namespace BetterMods.Profiles
                     }
 
                     BetterModsModSystem.Logger?.Notification(
-                        "[BetterMods] World '" + savegameId + "' is bound to profile '" + boundId + "' but loaded with '" + (appliedOther ?? active).Name + "'.");
+                        "[BetterMods] World '{0}' is bound to profile '{1}' but loaded with '{2}'.", savegameId, boundId, (appliedOther ?? active).Name);
 
                     lines.Add("This world is bound to the mod profile \"" + boundName + ", but it loaded with \"" + loadedWith + ".");
                 }
@@ -925,7 +924,7 @@ namespace BetterMods.Profiles
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not queue the profile notice: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not queue the profile notice: {0}", e.Message);
             }
         }
 
@@ -937,7 +936,7 @@ namespace BetterMods.Profiles
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not show the profile mismatch notice: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not show the profile mismatch notice: {0}", e.Message);
             }
         }
 

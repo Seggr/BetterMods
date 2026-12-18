@@ -113,7 +113,7 @@ namespace BetterMods.Gui
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not add Export / Import profile: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not add Export / Import profile: {0}", e.Message);
             }
 
             return added;
@@ -141,7 +141,7 @@ namespace BetterMods.Gui
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not add Export / Import profile: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not add Export / Import profile: {0}", e.Message);
             }
 
             return added;
@@ -216,7 +216,7 @@ namespace BetterMods.Gui
                 // Never hand out a file the import would refuse (over MaxChars or MaxMods).
                 if (ProfileShareFormat.Parse(json, out string unusable) == null)
                 {
-                    BetterModsModSystem.Logger?.Warning("[BetterMods] Not exporting profile '" + profile.Name + "': " + unusable + ".");
+                    BetterModsModSystem.Logger?.Warning("[BetterMods] Not exporting profile '{0}': {1}.", profile.Name, unusable);
                     return "Could not export " + name + ": it could not be imported again - " + unusable;
                 }
 
@@ -236,7 +236,7 @@ namespace BetterMods.Gui
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Error("[BetterMods] Exporting profile '" + profileId + "' failed.");
+                BetterModsModSystem.Logger?.Error("[BetterMods] Exporting profile '{0}' failed.", profileId);
                 BetterModsModSystem.Logger?.Error(e);
                 return "Could not export the profile (see the log)";
             }
@@ -586,10 +586,8 @@ namespace BetterMods.Gui
                 ModsScreenProfileUi.SetViewedProfile(created.Id);
                 ImportSession session = new ImportSession { ProfileId = created.Id, Name = created.Name, Plan = plan, Migrating = IsMigration(shared) };
 
-                BetterModsModSystem.Logger?.Notification("[BetterMods] Imported profile '" + created.Name + "'" +
-                    (session.Migrating ? " (migrated from " + ProfileGameVersionRules.Label(shared.GameVersion) + ")" : "") + ": " +
-                    plan.Installed.Count + " installed, " + plan.Downloads.Count + " to download, " + plan.Unavailable.Count + " unavailable, " +
-                    plan.TurnedOff.Count + " switched off.");
+                BetterModsModSystem.Logger?.Notification("[BetterMods] Imported profile '{0}'{1}: {2} installed, {3} to download, {4} unavailable, {5} switched off.",
+                    created.Name, session.Migrating ? " (migrated from " + ProfileGameVersionRules.Label(shared.GameVersion) + ")" : "", plan.Installed.Count, plan.Downloads.Count, plan.Unavailable.Count, plan.TurnedOff.Count);
 
                 if (plan.Downloads.Count == 0)
                 {
@@ -608,7 +606,7 @@ namespace BetterMods.Gui
                 {
                     // The profile exists, so still summarise: every download as not installed, plus
                     // the unavailable ones, with the newest releases and the Install latest offer.
-                    BetterModsModSystem.Logger?.Warning("[BetterMods] The downloads for imported profile '" + created.Name + "' could not start.");
+                    BetterModsModSystem.Logger?.Warning("[BetterMods] The downloads for imported profile '{0}' could not start.", created.Name);
                     List<DependencyInstallResult> notStarted = plan.Downloads
                         .Select(d => new DependencyInstallResult { ModId = d.ModId, Version = d.Version, Error = "the download could not start" })
                         .ToList();
@@ -786,7 +784,7 @@ namespace BetterMods.Gui
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not check the dependencies of a migrated profile: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not check the dependencies of a migrated profile: {0}", e.Message);
                 return null;
             }
         }
@@ -812,7 +810,7 @@ namespace BetterMods.Gui
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not update the Import profile button: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not update the Import profile button: {0}", e.Message);
             }
         }
 
@@ -921,7 +919,7 @@ namespace BetterMods.Gui
                     : failure.LookupError != null ? "lookup failed: " + failure.LookupError
                     : "no installable release";
 
-                BetterModsModSystem.Logger?.Notification("[BetterMods]   " + failure.Mod.ModId + " " + failure.Mod.Version + " (" + failure.Reason + "; " + newest + ")");
+                BetterModsModSystem.Logger?.Notification("[BetterMods]   {0} {1} ({2}; {3})", failure.Mod.ModId, failure.Mod.Version, failure.Reason, newest);
             }
         }
 

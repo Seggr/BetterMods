@@ -77,7 +77,7 @@ namespace BetterMods.Profiles
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not work out which installed mods are server-only: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not work out which installed mods are server-only: {0}", e.Message);
                 return worldList;
             }
 
@@ -109,7 +109,7 @@ namespace BetterMods.Profiles
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not filter server-only mods out of a world's mod list: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not filter server-only mods out of a world's mod list: {0}", e.Message);
                 return worldList;
             }
         }
@@ -188,7 +188,7 @@ namespace BetterMods.Profiles
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Error("[BetterMods] Could not work out which mods profile '" + profileId + "' would enable.");
+                BetterModsModSystem.Logger?.Error("[BetterMods] Could not work out which mods profile '{0}' would enable.", profileId);
                 BetterModsModSystem.Logger?.Error(e);
                 return null;
             }

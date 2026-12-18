@@ -55,7 +55,7 @@ namespace BetterMods.Updates
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not work out whether BetterMods needs a restart: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not work out whether BetterMods needs a restart: {0}", e.Message);
                 return null;
             }
         }

@@ -51,7 +51,7 @@ namespace BetterMods.Profiles
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Error("[BetterMods] Could not list the profile folder " + SafeFolder() + ": " + e.Message);
+                BetterModsModSystem.Logger?.Error("[BetterMods] Could not list the profile folder {0}: {1}", SafeFolder(), e.Message);
                 return false;
             }
 
@@ -79,7 +79,7 @@ namespace BetterMods.Profiles
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Error("[BetterMods] Could not list the profile folder " + SafeFolder() + ": " + e.Message);
+                BetterModsModSystem.Logger?.Error("[BetterMods] Could not list the profile folder {0}: {1}", SafeFolder(), e.Message);
                 return null;
             }
         }
@@ -94,14 +94,14 @@ namespace BetterMods.Profiles
                 FileInfo info = new FileInfo(path);
                 if (info.Length > ProfileShareFormat.MaxFileBytes)
                 {
-                    BetterModsModSystem.Logger?.Error("[BetterMods] Skipping profile file " + fileName + ": it is too large to be a profile.");
+                    BetterModsModSystem.Logger?.Error("[BetterMods] Skipping profile file {0}: it is too large to be a profile.", fileName);
                     return null;
                 }
 
                 string json = File.ReadAllText(path);
                 if (string.IsNullOrWhiteSpace(json))
                 {
-                    BetterModsModSystem.Logger?.Error("[BetterMods] Skipping profile file " + fileName + ": it is empty. It is left as it is.");
+                    BetterModsModSystem.Logger?.Error("[BetterMods] Skipping profile file {0}: it is empty. It is left as it is.", fileName);
                     return null;
                 }
 
@@ -109,14 +109,14 @@ namespace BetterMods.Profiles
                 JToken token = JToken.Parse(json);
                 if (!(token is JObject obj))
                 {
-                    BetterModsModSystem.Logger?.Error("[BetterMods] Skipping profile file " + fileName + ": it does not hold a JSON object. It is left as it is.");
+                    BetterModsModSystem.Logger?.Error("[BetterMods] Skipping profile file {0}: it does not hold a JSON object. It is left as it is.", fileName);
                     return null;
                 }
 
                 ModProfile profile = obj.ToObject<ModProfile>();
                 if (profile == null)
                 {
-                    BetterModsModSystem.Logger?.Error("[BetterMods] Skipping profile file " + fileName + ": it is not a profile. It is left as it is.");
+                    BetterModsModSystem.Logger?.Error("[BetterMods] Skipping profile file {0}: it is not a profile. It is left as it is.", fileName);
                     return null;
                 }
 
@@ -124,7 +124,7 @@ namespace BetterMods.Profiles
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Error("[BetterMods] Skipping profile file " + fileName + " (left as it is): " + e.Message);
+                BetterModsModSystem.Logger?.Error("[BetterMods] Skipping profile file {0} (left as it is): {1}", fileName, e.Message);
                 return null;
             }
         }
@@ -138,7 +138,7 @@ namespace BetterMods.Profiles
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Error("[BetterMods] Could not serialise profile '" + profile?.Name + "': " + e.Message);
+                BetterModsModSystem.Logger?.Error("[BetterMods] Could not serialise profile '{0}': {1}", profile?.Name, e.Message);
                 return null;
             }
         }
@@ -182,7 +182,7 @@ namespace BetterMods.Profiles
                 }
                 catch (Exception e)
                 {
-                    BetterModsModSystem.Logger?.Warning("[BetterMods] Atomic replace of " + fileName + " failed (" + e.Message + "); moving over it instead.");
+                    BetterModsModSystem.Logger?.Warning("[BetterMods] Atomic replace of {0} failed ({1}); moving over it instead.", fileName, e.Message);
                     File.Move(tmp, path, overwrite: true);
                 }
 
@@ -190,7 +190,7 @@ namespace BetterMods.Profiles
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Error("[BetterMods] Could not write profile file " + (fileName ?? "?") + ": " + e.Message);
+                BetterModsModSystem.Logger?.Error("[BetterMods] Could not write profile file {0}: {1}", fileName ?? "?", e.Message);
 
                 try
                 {
@@ -219,7 +219,7 @@ namespace BetterMods.Profiles
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not rename profile file " + from + " to " + to + ": " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not rename profile file {0} to {1}: {2}", from, to, e.Message);
                 return false;
             }
         }
@@ -237,7 +237,7 @@ namespace BetterMods.Profiles
             string target = ProfileFileRules.DeletedFileName(fileName, taken);
             if (!Move(fileName, target)) return false;
 
-            BetterModsModSystem.Logger?.Notification("[BetterMods] Deleted profile file kept as " + target + " in " + SafeFolder() + ".");
+            BetterModsModSystem.Logger?.Notification("[BetterMods] Deleted profile file kept as {0} in {1}.", target, SafeFolder());
             return true;
         }
 

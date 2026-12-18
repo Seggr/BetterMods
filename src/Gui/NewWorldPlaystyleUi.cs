@@ -277,7 +277,7 @@ namespace BetterMods.Gui
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not update the playstyle buttons: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not update the playstyle buttons: {0}", e.Message);
             }
         }
 
@@ -328,7 +328,7 @@ namespace BetterMods.Gui
                 }
                 catch (Exception e)
                 {
-                    BetterModsModSystem.Logger?.Warning("[BetterMods] Could not label a custom playstyle row: " + e.Message);
+                    BetterModsModSystem.Logger?.Warning("[BetterMods] Could not label a custom playstyle row: {0}", e.Message);
                 }
             }
         }
@@ -358,7 +358,7 @@ namespace BetterMods.Gui
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not label the custom playstyles in the dropdown: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not label the custom playstyles in the dropdown: {0}", e.Message);
             }
         }
 
@@ -383,7 +383,7 @@ namespace BetterMods.Gui
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not add the playstyle notes to its tooltip: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not add the playstyle notes to its tooltip: {0}", e.Message);
             }
         }
 
@@ -434,7 +434,7 @@ namespace BetterMods.Gui
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Playstyle click handling failed; vanilla handles it: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Playstyle click handling failed; vanilla handles it: {0}", e.Message);
             }
 
             return true;
@@ -461,7 +461,7 @@ namespace BetterMods.Gui
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not apply the preset's world height: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not apply the preset's world height: {0}", e.Message);
             }
         }
 

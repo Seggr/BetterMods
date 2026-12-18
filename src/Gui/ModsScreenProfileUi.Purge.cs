@@ -40,7 +40,7 @@ namespace BetterMods.Gui
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not decide whether a mod's versions can be purged: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not decide whether a mod's versions can be purged: {0}", e.Message);
                 return "error";
             }
         }
@@ -173,7 +173,7 @@ namespace BetterMods.Gui
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Purge: could not tell the player '" + line + "': " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Purge: could not tell the player '{0}': {1}", line, e.Message);
             }
         }
 
@@ -201,7 +201,7 @@ namespace BetterMods.Gui
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Purge: could not show the problem '" + line + "': " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Purge: could not show the problem '{0}': {1}", line, e.Message);
             }
         }
 
@@ -372,7 +372,7 @@ namespace BetterMods.Gui
             {
                 self.NextKnown = false;
                 nextProblem ??= e.Message;
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Purge: could not tell BetterMods' own copies apart: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Purge: could not tell BetterMods' own copies apart: {0}", e.Message);
             }
 
             return self;

@@ -67,21 +67,21 @@ namespace BetterMods
         /// <summary>A notification in the game log.</summary>
         public void Info(string text)
         {
-            Safe(() => BetterModsModSystem.Logger?.Notification(text));
+            Safe(() => BetterModsModSystem.Logger?.Notification("{0}", text));
             Buffer(OperationLogLevel.Info, OperationLogRules.SplitMessage(text));
         }
 
         /// <summary>A warning in the game log, highlighted in the window.</summary>
         public void Warning(string text)
         {
-            Safe(() => BetterModsModSystem.Logger?.Warning(text));
+            Safe(() => BetterModsModSystem.Logger?.Warning("{0}", text));
             Buffer(OperationLogLevel.Warning, OperationLogRules.SplitMessage(text));
         }
 
         /// <summary>An error in the game log, highlighted in the window.</summary>
         public void Error(string text)
         {
-            Safe(() => BetterModsModSystem.Logger?.Error(text));
+            Safe(() => BetterModsModSystem.Logger?.Error("{0}", text));
             Buffer(OperationLogLevel.Error, OperationLogRules.SplitMessage(text));
         }
 
@@ -91,7 +91,7 @@ namespace BetterMods
         /// </summary>
         public void Error(string text, Exception e)
         {
-            Safe(() => BetterModsModSystem.Logger?.Error(text));
+            Safe(() => BetterModsModSystem.Logger?.Error("{0}", text));
             if (e != null) Safe(() => BetterModsModSystem.Logger?.Error(e));
 
             List<string> body = OperationLogRules.SplitMessage(text);

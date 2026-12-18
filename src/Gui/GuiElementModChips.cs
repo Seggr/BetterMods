@@ -114,7 +114,7 @@ namespace BetterMods.Gui
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not compose the filter chips: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not compose the filter chips: {0}", e.Message);
             }
         }
 
@@ -178,7 +178,7 @@ namespace BetterMods.Gui
             catch (Exception e)
             {
                 hoverComposedFor = -1;
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not compose a filter chip hover: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not compose a filter chip hover: {0}", e.Message);
             }
         }
 

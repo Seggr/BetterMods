@@ -55,7 +55,7 @@ namespace BetterMods.Gui
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not mark a mod row's layout: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not mark a mod row's layout: {0}", e.Message);
             }
         }
 
@@ -120,7 +120,7 @@ namespace BetterMods.Gui
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not draw a compact row's icon: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not draw a compact row's icon: {0}", e.Message);
             }
         }
 
@@ -226,7 +226,7 @@ namespace BetterMods.Gui
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not locate a row's menu button: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not locate a row's menu button: {0}", e.Message);
                 return false;
             }
         }
@@ -296,7 +296,7 @@ namespace BetterMods.Gui
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not draw a compact row's title: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not draw a compact row's title: {0}", e.Message);
             }
 
             return titleFont.GetFontExtents().Height;
@@ -312,7 +312,7 @@ namespace BetterMods.Gui
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not lay out a compact row: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not lay out a compact row: {0}", e.Message);
                 return;
             }
 
@@ -329,7 +329,7 @@ namespace BetterMods.Gui
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not draw a compact row's icon well: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not draw a compact row's icon well: {0}", e.Message);
             }
 
             try
@@ -357,7 +357,7 @@ namespace BetterMods.Gui
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not draw a compact row's second line: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not draw a compact row's second line: {0}", e.Message);
             }
 
             try
@@ -366,7 +366,7 @@ namespace BetterMods.Gui
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not draw a compact row's menu button: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not draw a compact row's menu button: {0}", e.Message);
             }
 
             // Icon buttons (BetterMods' own diagnostics toggle) stay on the row, left of the "..." button. Never throws.
@@ -381,7 +381,7 @@ namespace BetterMods.Gui
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not draw a compact row's version: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not draw a compact row's version: {0}", e.Message);
             }
         }
 
