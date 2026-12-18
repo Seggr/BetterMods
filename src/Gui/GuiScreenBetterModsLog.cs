@@ -282,8 +282,7 @@ namespace BetterMods.Gui
         /// <summary>
         /// Opens the game's own log, <c>GamePaths.Logs\client-main.log</c> (where <c>ClientLogger</c> writes
         /// notifications, warnings and errors), in the system's default app; the Logs folder when the file is
-        /// not there. Windows: the shell's default app (<c>UseShellExecute</c>, which takes a path with spaces);
-        /// elsewhere the game's own <c>NetUtil.OpenUrlInBrowser</c> (xdg-open / open, quoted).
+        /// not there, through <see cref="ShellOpen"/> (Windows shell, xdg-open / open elsewhere).
         /// </summary>
         private bool OnOpenFile()
         {
@@ -295,16 +294,7 @@ namespace BetterMods.Gui
                 string file = System.IO.Path.Combine(folder, "client-main.log");
                 target = File.Exists(file) ? file : folder;
 
-                if (OperatingSystem.IsWindows())
-                {
-                    using (Process.Start(new ProcessStartInfo(target) { UseShellExecute = true }))
-                    {
-                    }
-                }
-                else
-                {
-                    NetUtil.OpenUrlInBrowser(target);
-                }
+                ShellOpen.Open(target);
 
                 SetStatus(ReferenceEquals(target, folder) ? "Opened the Logs folder (no client-main.log in it)" : "Opened client-main.log", false);
             }
