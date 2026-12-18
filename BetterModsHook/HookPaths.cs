@@ -241,13 +241,19 @@ namespace BetterMods.Hook
 
         /// <summary>
         /// <c>RuntimeEnv.IsDevEnvironment</c>: no assets folder beside the binaries (RuntimeEnv.cs:76).
+        /// 1.23.0-pre.4 changed the game's rule to "<c>&lt;binaries&gt;/../../assets</c> exists" and puts a
+        /// macOS install's assets in <c>&lt;binaries&gt;/../Resources/assets</c> (GamePaths), so an app
+        /// bundle's assets also count as "an install" here - otherwise a macOS install would read as a dev
+        /// environment and the data path would be the game folder. Normal installs and dev checkouts get
+        /// the same answer under either rule.
         /// A probe failure is answered with "not a dev environment", which is the normal install.
         /// </summary>
         private static bool IsDevEnvironment()
         {
             try
             {
-                return !Directory.Exists(Path.Combine(GameDirectory, "assets"));
+                return !Directory.Exists(Path.Combine(GameDirectory, "assets")) &&
+                       !Directory.Exists(Path.Combine(GameDirectory, "..", "Resources", "assets"));
             }
             catch (Exception)
             {
