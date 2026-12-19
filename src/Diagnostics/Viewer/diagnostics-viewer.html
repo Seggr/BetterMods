@@ -249,6 +249,10 @@ code { font-family: var(--mono); font-size: 12.5px; background: var(--surface-2)
     if (v == null || !isFinite(v)) return '–';
     return v.toLocaleString(undefined, { minimumFractionDigits: d || 0, maximumFractionDigits: d || 0 });
   }
+  // A whole-number count with its noun: "1 handler", "3 handlers".
+  function nfCount(n, one, many) {
+    return nf(n) + ' ' + (n === 1 ? one : many);
+  }
   function fmtMs(ms) {
     if (ms == null || !isFinite(ms)) return '–';
     const a = Math.abs(ms);
@@ -1479,12 +1483,39 @@ code { font-family: var(--mono); font-size: 12.5px; background: var(--surface-2)
     const search = el('input', { type: 'search', placeholder: 'Handler contains', 'aria-label': 'Filter by handler', value: ui.slowText });
     let t;
     search.addEventListener('input', () => { clearTimeout(t); t = setTimeout(() => { ui.slowText = search.value; rerender(search); }, 250); });
-    p.appendChild(card('Slow calls',
+    // One row per (mod, side, kind, handler), from the lines the filters above let through.
+    const groups = new Map();
+    for (const r of data) {
+      const key = str(r.mod) + '\u0000' + str(r.side) + '\u0000' + str(r.kind) + '\u0000' + str(r.handler);
+      let g = groups.get(key);
+      if (!g) groups.set(key, g = { mod: str(r.mod), side: str(r.side), kind: str(r.kind), handler: str(r.handler), lines: 0, calls: 0, worst: 0, first: r.t, last: r.t });
+      g.lines++;
+      g.calls += num(r.count);
+      g.worst = Math.max(g.worst, num(r.ms));
+      if (r.t < g.first) g.first = r.t;
+      if (r.t > g.last) g.last = r.t;
+    }
+    const summary = [...groups.values()];
+    const threshold = settingsMs ? settingsMs + ' ms' : 'the SlowCallMs setting';
+    p.appendChild(card('Slow calls by handler',
       el('div', { class: 'controls' },
         el('label', null, 'Mod', select([{ value: '', label: 'All mods' }].concat(mods.map(m => ({ value: m, label: modLabel(m) }))), ui.slowMod, v => { ui.slowMod = v; rerender(); })),
         search,
-        el('span', { text: nf(count) + ' slow calls in ' + nf(data.length) + ' lines' })),
-      el('p', { class: 'hint', text: 'Calls at or above ' + (settingsMs ? settingsMs + ' ms' : 'the SlowCallMs setting') + '. One line can stand for several calls of the same handler within 10 s: Count is how many, ms the largest.' }),
+        el('span', { text: nfCount(count, 'slow call', 'slow calls') + ' in ' + nfCount(data.length, 'line', 'lines') + ', ' + nfCount(summary.length, 'handler', 'handlers') })),
+      el('p', { class: 'hint', text: 'Only calls at or above ' + threshold + ' are counted. Each line\'s ms is the longest call it stands for, so there is no total time: Worst ms is the longest single slow call. Click a row to filter by its handler.' }),
+      dataTable([
+        { label: 'Mod', get: r => r.mod, fmt: v => modLabel(v), cls: 'mono' },
+        { label: 'Side', get: r => r.side },
+        { label: 'Kind', get: r => r.kind },
+        { label: 'Handler', get: r => r.handler, cls: 'mono' },
+        { label: 'Lines', num: true, get: r => r.lines, fmt: v => nf(v) },
+        { label: 'Calls', num: true, get: r => r.calls, fmt: v => nf(v) },
+        { label: 'Worst ms', num: true, get: r => r.worst, fmt: v => fmtMs(v) },
+        { label: 'First seen', get: r => r.first, fmt: v => fmtTime(v, true) },
+        { label: 'Last seen', get: r => r.last, fmt: v => fmtTime(v, true) },
+      ], summary, { sort: 6, desc: true, pageSize: 100, onRow: r => { ui.slowText = r.handler; rerender(); }, empty: 'No slow calls in this range.' })));
+    p.appendChild(card('Slow call lines',
+      el('p', { class: 'hint', text: 'Calls at or above ' + threshold + '. One line can stand for several calls of the same handler within 10 s: Count is how many, ms the largest.' }),
       dataTable([
         { label: 'Time', get: r => r.t, fmt: v => fmtTime(v, true) },
         { label: 'Mod', get: r => str(r.mod), fmt: v => modLabel(v), cls: 'mono' },
