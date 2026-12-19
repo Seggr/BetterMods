@@ -34,8 +34,8 @@ namespace BetterMods.Gui
         {
             if (!ModInstallQueue.AddRequest(raw, out QueueEntry entry))
             {
-                BetterModsModSystem.Logger?.Notification("[BetterMods] Mod install request '" + ModUpdateRules.AsciiLine(raw, 120) +
-                    "' is not one BetterMods can queue; leaving it to the game.");
+                BetterModsModSystem.Logger?.Notification("[BetterMods] Mod install request '{0}' is not one BetterMods can queue; leaving it to the game.",
+                    ModUpdateRules.AsciiLine(raw, 120));
                 return false;
             }
 

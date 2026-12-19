@@ -104,7 +104,7 @@ namespace BetterMods.Updates
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not look up a mod logo: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not look up a mod logo: {0}", e.Message);
                 return null;
             }
         }
@@ -121,7 +121,7 @@ namespace BetterMods.Updates
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not clear the mod logo cache: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not clear the mod logo cache: {0}", e.Message);
             }
         }
 
@@ -170,7 +170,7 @@ namespace BetterMods.Updates
                 if (task.IsFaulted)
                 {
                     string reason = task.Exception?.GetBaseException() is ModDbException known ? known.Message : "unexpected error";
-                    BetterModsModSystem.Logger?.Warning("[BetterMods] Could not load the logo for " + modId + ": " + reason);
+                    BetterModsModSystem.Logger?.Warning("[BetterMods] Could not load the logo for {0}: {1}", modId, reason);
                 }
 
                 entry.State = LogoState.None;
@@ -188,7 +188,7 @@ namespace BetterMods.Updates
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not upload the logo for " + modId + ": " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not upload the logo for {0}: {1}", modId, e.Message);
                 entry.State = LogoState.None;
             }
             finally

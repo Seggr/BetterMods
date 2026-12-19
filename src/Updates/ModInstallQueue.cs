@@ -104,7 +104,7 @@ namespace BetterMods.Updates
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not queue an install request: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not queue an install request: {0}", e.Message);
                 added = null;
                 return false;
             }
@@ -140,13 +140,13 @@ namespace BetterMods.Updates
                 finished = ModInstallQueueRules.Remove(finished, id);
                 Stamp++;
 
-                BetterModsModSystem.Logger?.Notification("[BetterMods] Queued " + id + (ver != null ? "@" + ver : "") +
-                    " for install (" + (source ?? "unknown source") + "); " + entries.Count + " in the queue.");
+                BetterModsModSystem.Logger?.Notification("[BetterMods] Queued {0}{1} for install ({2}); {3} in the queue.",
+                    id, ver != null ? "@" + ver : "", source ?? "unknown source", entries.Count);
                 return true;
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not queue an install: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not queue an install: {0}", e.Message);
                 added = null;
                 return false;
             }
@@ -168,7 +168,7 @@ namespace BetterMods.Updates
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not remove a queued install: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not remove a queued install: {0}", e.Message);
                 return false;
             }
         }
@@ -270,8 +270,8 @@ namespace BetterMods.Updates
                 string gameVersion = ModUpdateService.GameVersionChecked;
                 List<string> specs = ModInstallQueueRules.ResolveSpecs(targets);
 
-                BetterModsModSystem.Logger?.Notification("[BetterMods] Installing the queue into profile " + profileId + ": " + string.Join(", ", specs) + "." +
-                    (dropped > 0 ? " " + dropped + " unticked " + (dropped == 1 ? "entry" : "entries") + " left the queue." : ""));
+                BetterModsModSystem.Logger?.Notification("[BetterMods] Installing the queue into profile {0}: {1}.{2}",
+                    profileId, string.Join(", ", specs), dropped > 0 ? " " + dropped + " unticked " + (dropped == 1 ? "entry" : "entries") + " left the queue." : "");
                 Report(run, "Installing queued mods: looking up " + targets.Count + " on the mod DB...", false);
 
                 Task.Run(() => LookUpAsync(specs, modDbUrl, gameVersion))
@@ -493,10 +493,10 @@ namespace BetterMods.Updates
             int failed = run.Entries.Count(e => e.State == QueueEntryState.Failed && entries.Contains(e));
             string summary = ModInstallQueueRules.RunSummary(run.Installed, run.Skipped, failed, run.DependencyProblems, out bool isError);
 
-            BetterModsModSystem.Logger?.Notification("[BetterMods] Install queue: " + summary);
+            BetterModsModSystem.Logger?.Notification("[BetterMods] Install queue: {0}", summary);
             foreach (QueueEntry entry in run.Entries.Where(e => e.State == QueueEntryState.Failed))
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods]   not installed - " + entry.ModId + ": " + entry.Error);
+                BetterModsModSystem.Logger?.Warning("[BetterMods]   not installed - {0}: {1}", entry.ModId, entry.Error);
             }
 
             // Before the report: the panel reads these on its next frame. The summary also goes to the mods
@@ -551,7 +551,7 @@ namespace BetterMods.Updates
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not report on the install queue: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not report on the install queue: {0}", e.Message);
             }
         }
 

@@ -135,7 +135,7 @@ namespace BetterMods.Gui
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not render an inline image: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not render an inline image: {0}", e.Message);
             }
         }
 
@@ -162,7 +162,7 @@ namespace BetterMods.Gui
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not open an inline image: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not open an inline image: {0}", e.Message);
             }
         }
 
@@ -202,12 +202,12 @@ namespace BetterMods.Gui
                 VtmlUtil.TagConverters[ModBrowseRules.BmImgTag] = Convert;
                 registered = true;
                 BetterModsModSystem.Logger?.Notification(
-                    "[BetterMods] Registered the '" + ModBrowseRules.BmImgTag + "' inline-image VTML tag converter.");
+                    "[BetterMods] Registered the '{0}' inline-image VTML tag converter.", ModBrowseRules.BmImgTag);
             }
             catch (Exception e)
             {
                 BetterModsModSystem.Logger?.Warning(
-                    "[BetterMods] Could not register the inline-image VTML tag; descriptions will show images as links only: " + e.Message);
+                    "[BetterMods] Could not register the inline-image VTML tag; descriptions will show images as links only: {0}", e.Message);
             }
         }
 
@@ -228,7 +228,7 @@ namespace BetterMods.Gui
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not build an inline image component: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not build an inline image component: {0}", e.Message);
                 return Benign(capi, fontStack);
             }
         }

@@ -162,7 +162,7 @@ namespace BetterMods.Gui
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not clean up the in-game mod DB browser: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not clean up the in-game mod DB browser: {0}", e.Message);
             }
 
             base.OnGuiClosed();
@@ -222,7 +222,7 @@ namespace BetterMods.Gui
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not refresh the in-game mod DB browser: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not refresh the in-game mod DB browser: {0}", e.Message);
             }
 
             base.OnRenderGUI(deltaTime);
@@ -658,7 +658,7 @@ namespace BetterMods.Gui
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not finish composing the in-game mod DB browser: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not finish composing the in-game mod DB browser: {0}", e.Message);
             }
             finally
             {
@@ -684,7 +684,7 @@ namespace BetterMods.Gui
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not scroll an in-game mod DB browser panel: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not scroll an in-game mod DB browser panel: {0}", e.Message);
             }
         }
 
@@ -709,7 +709,7 @@ namespace BetterMods.Gui
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not jump the description to a header: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not jump the description to a header: {0}", e.Message);
             }
         }
 
@@ -898,7 +898,7 @@ namespace BetterMods.Gui
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not open a browser link: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not open a browser link: {0}", e.Message);
             }
         }
 
@@ -913,7 +913,7 @@ namespace BetterMods.Gui
             switch (ModPageLinks.Classify(url, out string host))
             {
                 case ModPageTrust.Trusted:
-                    if (!ModPageLinks.OpenTrusted(url)) BetterModsModSystem.Logger?.Warning("[BetterMods] The link was not opened: " + url);
+                    if (!ModPageLinks.OpenTrusted(url)) BetterModsModSystem.Logger?.Warning("[BetterMods] The link was not opened: {0}", url);
                     return;
 
                 case ModPageTrust.Untrusted:
@@ -1021,7 +1021,7 @@ namespace BetterMods.Gui
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not list installed mods for the in-game browser: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not list installed mods for the in-game browser: {0}", e.Message);
             }
 
             return installedIds;
@@ -1043,7 +1043,7 @@ namespace BetterMods.Gui
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not work out which mods have updates for the in-game browser: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not work out which mods have updates for the in-game browser: {0}", e.Message);
             }
 
             return hasUpdateIds;

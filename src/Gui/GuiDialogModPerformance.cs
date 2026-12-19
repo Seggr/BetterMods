@@ -103,7 +103,7 @@ namespace BetterMods.Gui
             catch (Exception e)
             {
                 refreshListenerId = 0;
-                BetterModsModSystem.Logger?.Warning("[BetterMods] The performance window cannot refresh itself: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] The performance window cannot refresh itself: {0}", e.Message);
             }
 
             base.OnGuiOpened();

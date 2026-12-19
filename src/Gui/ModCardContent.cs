@@ -260,7 +260,7 @@ namespace BetterMods.Gui
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not dress a mod card: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not dress a mod card: {0}", e.Message);
             }
         }
 
@@ -279,7 +279,7 @@ namespace BetterMods.Gui
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not read the diagnostics setting for the mod card: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not read the diagnostics setting for the mod card: {0}", e.Message);
             }
 
             ModCardIcon icon = DiagnosticsToggleRules.IconFor(enabled) == DiagnosticsToggleIcon.Plain ? ModCardIcon.Diagnostics : ModCardIcon.DiagnosticsOff;
@@ -312,7 +312,7 @@ namespace BetterMods.Gui
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not extend a mod card's tooltip: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not extend a mod card's tooltip: {0}", e.Message);
             }
         }
 

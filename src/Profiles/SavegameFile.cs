@@ -101,7 +101,7 @@ namespace BetterMods.Profiles
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not stat '" + saveFilePath + "': " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not stat '{0}': {1}", saveFilePath, e.Message);
                 return info;
             }
 
@@ -144,7 +144,7 @@ namespace BetterMods.Profiles
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not read savegame '" + saveFilePath + "': " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not read savegame '{0}': {1}", saveFilePath, e.Message);
             }
             finally
             {
@@ -204,8 +204,8 @@ namespace BetterMods.Profiles
                 if (foundVersion > 0 && foundVersion < GameVersion.DatabaseVersion)
                 {
                     BetterModsModSystem.Logger?.Notification(
-                        "[BetterMods] Not mirroring the profile into '" + saveFilePath + "': it is still on database version " +
-                        foundVersion + " and the game is about to upgrade it.");
+                        "[BetterMods] Not mirroring the profile into '{0}': it is still on database version {1} and the game is about to upgrade it.",
+                        saveFilePath, foundVersion);
                     return false;
                 }
 
@@ -223,7 +223,7 @@ namespace BetterMods.Profiles
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not mirror the profile binding into '" + saveFilePath + "': " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not mirror the profile binding into '{0}': {1}", saveFilePath, e.Message);
                 return false;
             }
             finally
@@ -275,7 +275,7 @@ namespace BetterMods.Profiles
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Ignoring an unreadable profile mark in a savegame: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Ignoring an unreadable profile mark in a savegame: {0}", e.Message);
                 return null;
             }
         }
@@ -288,7 +288,7 @@ namespace BetterMods.Profiles
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not close a savegame connection: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not close a savegame connection: {0}", e.Message);
             }
         }
     }

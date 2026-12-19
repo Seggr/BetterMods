@@ -276,7 +276,7 @@ namespace BetterMods.Gui
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not release the rename field's focus: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not release the rename field's focus: {0}", e.Message);
             }
         }
 
@@ -412,7 +412,7 @@ namespace BetterMods.Gui
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not compose the rename panel: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not compose the rename panel: {0}", e.Message);
             }
         }
 
@@ -502,7 +502,7 @@ namespace BetterMods.Gui
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not compose the rename panel's Delete button: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not compose the rename panel's Delete button: {0}", e.Message);
             }
         }
 
@@ -587,7 +587,7 @@ namespace BetterMods.Gui
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not draw the rename panel: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not draw the rename panel: {0}", e.Message);
             }
         }
 
@@ -604,7 +604,7 @@ namespace BetterMods.Gui
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not focus the rename field: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not focus the rename field: {0}", e.Message);
             }
         }
 
@@ -767,7 +767,7 @@ namespace BetterMods.Gui
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Error("[BetterMods] Renaming profile '" + id + "' failed.");
+                BetterModsModSystem.Logger?.Error("[BetterMods] Renaming profile '{0}' failed.", id);
                 BetterModsModSystem.Logger?.Error(e);
             }
 
@@ -809,7 +809,7 @@ namespace BetterMods.Gui
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Error("[BetterMods] Deleting profile '" + id + "' failed.");
+                BetterModsModSystem.Logger?.Error("[BetterMods] Deleting profile '{0}' failed.", id);
                 BetterModsModSystem.Logger?.Error(e);
             }
 
@@ -911,7 +911,7 @@ namespace BetterMods.Gui
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not compose the rename field: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not compose the rename field: {0}", e.Message);
             }
         }
 
@@ -925,7 +925,7 @@ namespace BetterMods.Gui
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not draw the rename field: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not draw the rename field: {0}", e.Message);
             }
         }
     }

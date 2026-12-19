@@ -48,7 +48,7 @@ namespace BetterMods.Gui
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not draw a mod card icon: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not draw a mod card icon: {0}", e.Message);
             }
         }
 

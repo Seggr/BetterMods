@@ -157,7 +157,7 @@ namespace BetterMods.Gui
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not show a notification: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not show a notification: {0}", e.Message);
             }
         }
 
@@ -196,7 +196,7 @@ namespace BetterMods.Gui
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not draw the notifications; dropping them: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not draw the notifications; dropping them: {0}", e.Message);
                 Clear();
             }
         }
@@ -357,7 +357,7 @@ namespace BetterMods.Gui
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not draw a notification: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not draw a notification: {0}", e.Message);
             }
         }
 
@@ -379,7 +379,7 @@ namespace BetterMods.Gui
                 }
                 catch (Exception e)
                 {
-                    BetterModsModSystem.Logger?.Warning("[BetterMods] Could not free a notification: " + e.Message);
+                    BetterModsModSystem.Logger?.Warning("[BetterMods] Could not free a notification: {0}", e.Message);
                 }
             }
         }
@@ -432,7 +432,7 @@ namespace BetterMods.Gui
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] A click on a notification failed: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] A click on a notification failed: {0}", e.Message);
                 return false;
             }
         }
@@ -486,7 +486,7 @@ namespace BetterMods.Gui
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] A click on a notification failed: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] A click on a notification failed: {0}", e.Message);
             }
 
             return true;

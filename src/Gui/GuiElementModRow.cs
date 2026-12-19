@@ -193,7 +193,7 @@ namespace BetterMods.Gui
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not draw a mod DB browser row: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not draw a mod DB browser row: {0}", e.Message);
             }
         }
 
@@ -280,7 +280,7 @@ namespace BetterMods.Gui
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not render a mod DB browser row: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not render a mod DB browser row: {0}", e.Message);
             }
         }
 

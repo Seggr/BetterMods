@@ -82,7 +82,7 @@ namespace BetterMods.Updates
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not ask the mod DB for the comments of asset " + assetId + ": " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not ask the mod DB for the comments of asset {0}: {1}", assetId, e.Message);
             }
         }
 
@@ -103,7 +103,7 @@ namespace BetterMods.Updates
             if (task.IsFaulted || task.IsCanceled)
             {
                 string reason = task.Exception?.GetBaseException() is ModDbException known ? known.Message : "unexpected error";
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not read the mod DB comments of asset " + assetId + ": " + reason);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not read the mod DB comments of asset {0}: {1}", assetId, reason);
                 entry.State = ModCommentsState.Failed;
                 entry.FailedAtUtc = DateTime.UtcNow;
                 return;
@@ -121,7 +121,7 @@ namespace BetterMods.Updates
             List<ModComment> parsed = ModBrowseRules.ParseComments(task.Result);
             if (parsed == null)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] The mod DB's comments for asset " + assetId + " could not be read.");
+                BetterModsModSystem.Logger?.Warning("[BetterMods] The mod DB's comments for asset {0} could not be read.", assetId);
                 entry.State = ModCommentsState.Failed;
                 entry.FailedAtUtc = DateTime.UtcNow;
                 return;

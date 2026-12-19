@@ -75,7 +75,7 @@ namespace BetterMods.Updates
                 state = ModListState.Failed;
                 unavailable = true;
                 error = "could not ask the mod DB";
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not ask the mod DB for the compatible mod list: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not ask the mod DB for the compatible mod list: {0}", e.Message);
             }
         }
 
@@ -118,7 +118,7 @@ namespace BetterMods.Updates
             if (task.IsFaulted || task.IsCanceled)
             {
                 string reason = task.Exception?.GetBaseException() is ModDbException known ? known.Message : "unexpected error";
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not build the compatible mod list: " + reason);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not build the compatible mod list: {0}", reason);
                 state = ModListState.Failed;
                 error = reason;
                 unavailable = true;
@@ -138,7 +138,7 @@ namespace BetterMods.Updates
             items = parsed;
             state = ModListState.Loaded;
             unavailable = false;
-            BetterModsModSystem.Logger?.Notification("[BetterMods] Loaded " + parsed.Count + " compatible mods from the mod DB.");
+            BetterModsModSystem.Logger?.Notification("[BetterMods] Loaded {0} compatible mods from the mod DB.", parsed.Count);
         }
 
         private static void Post(Action action)

@@ -160,7 +160,7 @@ namespace BetterMods.Gui
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not prefill the prompt: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not prefill the prompt: {0}", e.Message);
             }
         }
 
@@ -209,7 +209,7 @@ namespace BetterMods.Gui
             catch (Exception e)
             {
                 message = "Could not check that name.";
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Validating a prompt answer failed: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Validating a prompt answer failed: {0}", e.Message);
             }
 
             if (!string.IsNullOrEmpty(message))
@@ -241,7 +241,7 @@ namespace BetterMods.Gui
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not read the prompt: " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not read the prompt: {0}", e.Message);
             }
 
             try
