@@ -47,9 +47,7 @@ namespace BetterMods.Tests
             string text = DiagnosticsEntryRules.Tooltip(DiagnosticsEntryState.Recording, @"C:\Users\x\ModConfig\BetterMods\Diagnostics", 1234);
 
             Assert.Contains("\n\nData folder: C:\\Users\\x\\ModConfig\\BetterMods\\Diagnostics\n", text);
-            Assert.Contains("Up to 1234 MB on disk", text);
-            Assert.Contains("Diagnostics.MaxDiskMB", text);
-            Assert.Contains(DiagnosticsSettings.MinMaxDiskMB + " to " + DiagnosticsSettings.MaxMaxDiskMB + ").", text);
+            Assert.EndsWith("\nUp to 1234 MB on disk, oldest first out.", text);
             Assert.Contains("Nothing leaves this computer.", text);
             foreach (char c in text) Assert.True(c < 128, "non-ASCII char U+" + ((int)c).ToString("X4"));
         }

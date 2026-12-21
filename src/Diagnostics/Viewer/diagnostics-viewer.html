@@ -1881,7 +1881,7 @@ code { font-family: var(--mono); font-size: 12.5px; background: var(--surface-2)
     return el('section', { id: 'welcome', class: 'card' },
       el('h3', { text: 'Open your diagnostics' }),
       el('ol', null,
-        el('li', null, 'Switch recording on with ', el('code', { text: 'Diagnostics.Enabled' }), ' in ', el('code', { text: 'ModConfig\\bettermods.json' }), ' and play a while.'),
+        el('li', null, 'Switch on ', el('strong', { text: 'Record diagnostics' }), ' under ', el('strong', { text: 'Settings' }), ' on the BetterMods card in the mod manager, start the game again and play a while.'),
         el('li', null, 'Click ', el('strong', { text: 'Open Diagnostics folder...' }), ' and pick ', el('code', { text: 'ModConfig\\BetterMods\\Diagnostics' }), ' (this page sits in it; the path is shown above, with a Copy button), or drag the folder or single ', el('code', { text: '.jsonl' }), ' / ', el('code', { text: '.jsonl.gz' }), ' files onto this page.')),
       el('p', { class: 'hint', text: 'Everything stays on this computer: the page has no network access and only reads the files you give it.' }));
   }

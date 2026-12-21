@@ -85,11 +85,8 @@ namespace BetterMods.Diagnostics
 
             if (!string.IsNullOrEmpty(folder)) text += "\n\n" + Tr.T("Data folder: {0}", folder);
 
-            // tr: "oldest first out": the oldest recordings are deleted first. Diagnostics.MaxDiskMB is a setting's name; {1} to {2} is its range.
-            text += "\n" + Tr.T("Up to {0} MB on disk, oldest first out (Diagnostics.MaxDiskMB in ModConfig\\bettermods.json, {1} to {2}).",
-                maxDiskMB.ToString(CultureInfo.InvariantCulture),
-                DiagnosticsSettings.MinMaxDiskMB.ToString(CultureInfo.InvariantCulture),
-                DiagnosticsSettings.MaxMaxDiskMB.ToString(CultureInfo.InvariantCulture));
+            // tr: "oldest first out": the oldest recordings are deleted first.
+            text += "\n" + Tr.T("Up to {0} MB on disk, oldest first out.", maxDiskMB.ToString(CultureInfo.InvariantCulture));
 
             return text;
         }

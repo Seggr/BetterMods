@@ -71,7 +71,7 @@
 <li style="margin: 6px 0;"><strong>Nothing to copy by hand:</strong> BetterMods writes the hook to <code style="background: #efe8da; padding: 1px 5px; border-radius: 4px; overflow-wrap: anywhere;">ModConfig\BetterMods\BetterModsHook.dll</code> and keeps it matching the installed version, even after updates.</li>
 <li style="margin: 6px 0;">The entry greys out once the shortcut exists - hover the row to see which shortcut it found. If creating it fails, the Mods screen says "Add Shortcut failed" and the row's tooltip gives the reason.</li>
 <li style="margin: 6px 0;"><strong>Off means off:</strong> switch BetterMods off in the mod manager and the hook does nothing either, from the next launch.</li>
-<li style="margin: 6px 0;"><strong>Other mods can opt in</strong> to start with BetterMods, so their menu changes show on the first screen too. To stop that, set AllowEarlyLoad to false in bettermods.json. <strong>Mod authors:</strong> how to opt in is in <a href="https://github.com/Seggr/BetterMods/blob/main/docs/EARLY-LOAD.md">EARLY-LOAD.md</a>.</li>
+<li style="margin: 6px 0;"><strong>Other mods can opt in</strong> to start with BetterMods, so their menu changes show on the first screen too. To stop that, switch off "Allow other mods to load early" in <strong>Settings</strong> on the BetterMods card. <strong>Mod authors:</strong> how to opt in is in <a href="https://github.com/Seggr/BetterMods/blob/main/docs/EARLY-LOAD.md">EARLY-LOAD.md</a>.</li>
 </ul>
 <div style="background: #fff4ec; border: 1px solid #efc9b4; border-left: 5px solid #c2562f; border-radius: 8px; padding: 12px 16px; margin: 14px 0;">
 <p style="line-height: 1.6; margin: 0 0 8px;"><strong>Never set <code style="background: #efe8da; padding: 1px 5px; border-radius: 4px;">DOTNET_STARTUP_HOOKS</code> globally.</strong> If it points at a file that is missing or not a valid startup hook, <strong>the game does not start at all</strong> - no error dialog, no log. Already set it? Remove it and use the shortcut.</p>
@@ -299,7 +299,7 @@ fi</pre>
 <ul>
 <li style="margin: 6px 0;"><strong>Open mod page</strong> is in the <strong>...</strong> menu of every mod the update check found on the DB. It looks the page up once per mod per session and opens it in your browser.</li>
 <li style="margin: 6px 0;">The first time, you choose <strong>Cancel</strong>, <strong>Always trust mods.vintagestory.at</strong>, or <strong>Open</strong>. Trust applies only to the mod page links BetterMods builds itself; every other link keeps the game's normal confirmation.</li>
-<li style="margin: 6px 0;">To undo "Always trust": with the game closed, remove the site from <code style="background: #efe8da; padding: 1px 5px; border-radius: 4px;">"TrustedLinkHosts"</code> in <code style="background: #efe8da; padding: 1px 5px; border-radius: 4px; overflow-wrap: anywhere;">ModConfig\bettermods.json</code>. There is no in-game switch.</li>
+<li style="margin: 6px 0;">To undo "Always trust": open <strong>Settings</strong> on the BetterMods card and remove the site from "Sites opened without asking".</li>
 </ul>
 </div>
 </div>

@@ -1024,5 +1024,57 @@ namespace BetterMods.Tests
             // the same list in a JSON field is JSON
             Assert.Equal("[\"a\",\"b\"]", ConfigSettingEdit.TextOf(new JArray("a", "b"), ConfigControl.Json));
         }
+
+        // ---------------------------------------------------------------- the setting's own check
+
+        private static ConfigDisplaySetting Checked(ConfigControl control, ConfigValueCheck check, double? max = null)
+        {
+            return new ConfigDisplaySetting { Title = "Setting", Control = control, Max = max, Check = check };
+        }
+
+        [Fact]
+        public void Check_GetsTheTypedValue_AndGivesTheOneToWrite()
+        {
+            JToken seen = null;
+            ConfigDisplaySetting setting = Checked(ConfigControl.Number, (JToken value, out JToken accepted, out string error) =>
+            {
+                seen = value;
+                accepted = new JValue((long)value + 1);
+                error = null;
+                return true;
+            });
+            ConfigSettingEdit edit = Edit(setting, new JValue(5L));
+            edit.Text = " 7 ";
+
+            Assert.Equal(8L, (long)Got(edit, new JValue(5L)));
+            Assert.Equal(JTokenType.Integer, seen.Type);
+            Assert.Equal(7L, (long)seen);
+        }
+
+        [Fact]
+        public void Check_Refuses_WithItsOwnError()
+        {
+            ConfigDisplaySetting setting = Checked(ConfigControl.Switch, (JToken value, out JToken accepted, out string error) =>
+            {
+                accepted = null;
+                error = "not today";
+                return false;
+            });
+
+            Assert.Equal("not today", Refused(Edit(setting, new JValue(true)), new JValue(true)));
+        }
+
+        [Fact]
+        public void Check_IsNotAskedAboutAValueTheControlRefuses()
+        {
+            ConfigDisplaySetting setting = Checked(ConfigControl.Number,
+                (JToken value, out JToken accepted, out string error) => throw new System.InvalidOperationException("asked"), max: 10);
+            ConfigSettingEdit edit = Edit(setting, new JValue(5L));
+
+            edit.Text = "11";
+            Assert.Equal("must be at most 10", Refused(edit, new JValue(5L)));
+            edit.Text = "x";
+            Assert.Contains("not a number", Refused(edit, new JValue(5L)));
+        }
     }
 }

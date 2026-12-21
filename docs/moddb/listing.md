@@ -241,7 +241,10 @@ version it is for. **None of this has been confirmed in the game yet:**
   `ModError.ChangedVersion`), a chain of two that depend on each other, the skip reasons in
   `client-main.log` and `bettermods-hook.log`, switching one off with and without `earlyUnload` (and
   the "Restart needed - mod turned off" notice), picking another version of one, and
-  `"AllowEarlyLoad": false`.
+  "Allow other mods to load early" switched off;
+- BetterMods' own **Settings** (its card, main menu and in game): change and save each option, a number
+  out of range, a bad site name, the diagnostics icon on the card after saving, "Always trust" and then
+  the site removed again.
 
 The description covers sharing profiles (Export / Import profile, in one Features line and one
 Profiles bullet; the details - file format, folder, what is left out, the size cap - are in the README),
@@ -304,7 +307,7 @@ you start a world" section has the rest (what is not offered, the three buttons,
 mods are switched on in, failures, the restart case, the order with the profile prompt).
 
 **Early load for other mods** (`docs/EARLY-LOAD.md`) has one bullet in "Load at startup": mods can
-opt in to start with BetterMods, `AllowEarlyLoad` (plain text, not code, to save bytes) turns it
+opt in to start with BetterMods, a switch in **Settings** on the BetterMods card turns it
 off, and a "Mod authors:" sentence links `docs/EARLY-LOAD.md` on GitHub
 (`https://github.com/Seggr/BetterMods/blob/main/docs/EARLY-LOAD.md`). It does not name the
 `modinfo.json` block or the rules; the README's "For mod authors: loading before a world" section

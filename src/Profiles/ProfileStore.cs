@@ -3,9 +3,11 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
+using BetterMods.Config;
 using BetterMods.Localization;
 using BetterMods.Updates;
 using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
 using Vintagestory.API.Config;
 using Vintagestory.Client;
 using Vintagestory.Client.NoObf;
@@ -805,6 +807,99 @@ namespace BetterMods.Profiles
             {
                 BetterModsModSystem.Logger?.Error("[BetterMods] Could not switch diagnostics recording {0}", enabled ? "on." : "off.");
                 BetterModsModSystem.Logger?.Error(e);
+                return false;
+            }
+        }
+
+        // ---------------------------------------------------------------- "Settings" on BetterMods' own card
+
+        /// <summary>
+        /// The options "Settings" on BetterMods' own card shows (<see cref="OwnSettings"/>), as a copy. Null when
+        /// they could not be read (logged). Never throws.
+        /// </summary>
+        public static JObject ReadOwnSettings()
+        {
+            try
+            {
+                lock (Lock)
+                {
+                    EnsureLoaded();
+                    return OwnSettings.Read(config);
+                }
+            }
+            catch (Exception e)
+            {
+                BetterModsModSystem.Logger?.Error("[BetterMods] Could not read BetterMods' own settings.");
+                BetterModsModSystem.Logger?.Error(e);
+                return null;
+            }
+        }
+
+        /// <summary>
+        /// Stores the options the player changed there, and only those, with one <see cref="Save"/>. True once
+        /// <c>bettermods.json</c> holds them, even if a profile file could not be written (logged). False with a
+        /// reason when they were not stored or persistence is suspended. Unlike other changes they then do NOT
+        /// last for the session: the editor says they were not saved, so the old values come back. Never throws.
+        /// </summary>
+        public static bool SaveOwnSettings(IReadOnlyList<KeyValuePair<ConfigSettingEdit, JToken>> writes, out string error)
+        {
+            error = null;
+            try
+            {
+                lock (Lock)
+                {
+                    EnsureLoaded();
+                    if (PersistenceSuspended)
+                    {
+                        error = Tr.T("the profile config is unreadable");
+                        return false;
+                    }
+
+                    bool allowEarlyLoad = config.AllowEarlyLoad;
+                    List<string> hosts = config.TrustedLinkHosts;
+                    Diagnostics.DiagnosticsSettings diagnostics = config.Diagnostics;
+
+                    bool stored = false;
+                    try
+                    {
+                        OwnSettings.Apply(config, writes);
+                        bool allSaved = Save();
+                        string json = allSaved ? null : Serialize();
+                        stored = allSaved || (json != null && string.Equals(json, lastWrittenJson, StringComparison.Ordinal));
+
+                        if (!stored)
+                        {
+                            error = Tr.T("the file could not be written ({0})", ConfigFileName);
+                            return false;
+                        }
+
+                        if (!allSaved)
+                        {
+                            BetterModsModSystem.Logger?.Warning("[BetterMods] Own settings are stored in {0}, but a profile file could not be written. The next save tries it again.",
+                                ConfigFileName);
+                        }
+
+                        BetterModsModSystem.Logger?.Notification("[BetterMods] Own settings changed: {0}.",
+                            string.Join(", ", writes.Select(write => write.Key.Setting.Path)));
+                        return true;
+                    }
+                    finally
+                    {
+                        // The file was not written, or something threw before it was.
+                        if (!stored)
+                        {
+                            config.AllowEarlyLoad = allowEarlyLoad;
+                            config.TrustedLinkHosts = hosts;
+                            config.Diagnostics = diagnostics;
+                        }
+                    }
+                }
+            }
+            catch (Exception e)
+            {
+                BetterModsModSystem.Logger?.Error("[BetterMods] Could not save BetterMods' own settings.");
+                BetterModsModSystem.Logger?.Error(e);
+                error = e.Message;
                 return false;
             }
         }

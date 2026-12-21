@@ -66,6 +66,10 @@ namespace BetterMods.Gui
     /// Save writes only the file on show. Nothing here recomposes inline - every handler runs inside
     /// the composer's element walk (NOTES, GUI) - it asks the host, which defers.
     /// </para>
+    /// <para>
+    /// A group with a <see cref="ConfigFileGroup.Store"/> (BetterMods' own settings, <see cref="OwnSettings"/>)
+    /// has no file: same rows and Save, no file line.
+    /// </para>
     /// <para>Names and values are shown through <c>ModUpdateRules.DisplayLine</c>. Never throws out.</para>
     /// </summary>
     internal sealed class ConfigEditor
@@ -173,7 +177,7 @@ namespace BetterMods.Gui
 
                 double scale = GuiScale();
 
-                // Which file. A dropdown when the mod has more than one.
+                // Which file. A dropdown when the mod has more than one, nothing when there is no file.
                 if (group.Files.Count > 1)
                 {
                     string[] values = new string[group.Files.Count];
@@ -190,7 +194,7 @@ namespace BetterMods.Gui
                         ElementBounds.Fixed(48.0, y, Math.Max(120.0, Math.Min(width - 48.0, 360.0)), 28.0), FileDropDownKey);
                     y += 28.0 + LineGap;
                 }
-                else
+                else if (group.Store == null)
                 {
                     CairoFont font = DimFont(CairoFont.WhiteDetailText());
                     composer.AddStaticText(Elide(state?.Entry?.FileName, font, width, scale), font, ElementBounds.Fixed(0.0, y, width, 20.0));
@@ -433,7 +437,7 @@ namespace BetterMods.Gui
 
             // Hover text over the name itself (its ink, not the whole column), shown by the editor's
             // one tooltip element. No zone at all when there is nothing to say.
-            string hover = HoverText(edit, cut ? title : null);
+            string hover = HoverText(edit, cut ? title : null, showEmptyDefault: group.Store == null);
             if (hover != null && listBounds != null)
             {
                 ElementBounds zone = ElementBounds.Fixed(0.0, y + 2.0, Math.Min(labelWidth, Math.Max(16.0, inkWidth + 6.0)),
@@ -707,7 +711,7 @@ namespace BetterMods.Gui
                 state = Current;
                 if (state?.Document == null || IsReadOnly(state)) return true;
 
-                ConfigSavePlan plan = state.PlanSave(ConfigCatalog.TryOpen, askAboutComments: host.Confirm != null);
+                ConfigSavePlan plan = state.PlanSave(OpenFile, askAboutComments: host.Confirm != null);
                 if (plan.Step == ConfigSaveStep.NeedsConfirm)
                 {
                     object question = new object();
@@ -722,7 +726,7 @@ namespace BetterMods.Gui
                         try
                         {
                             if (!confirmed) target.SetStatus(Tr.T("Not saved."), ConfigStatusKind.Neutral);
-                            else if (!target.Commit(plan, ConfigCatalog.Save, ConfigCatalog.TryOpen, Log)) ShowFirstError(target);
+                            else if (!target.Commit(plan, SaveFile(plan), OpenFile, Log)) ShowFirstError(target);
                         }
                         catch (Exception e)
                         {
@@ -740,7 +744,7 @@ namespace BetterMods.Gui
                 if (plan.Step == ConfigSaveStep.Ready)
                 {
                     pendingQuestion = null;
-                    if (!state.Commit(plan, ConfigCatalog.Save, ConfigCatalog.TryOpen, Log)) ShowFirstError(state);
+                    if (!state.Commit(plan, SaveFile(plan), OpenFile, Log)) ShowFirstError(state);
                 }
 
                 host.Recompose?.Invoke();
@@ -767,11 +771,22 @@ namespace BetterMods.Gui
                 fileIndex = Math.Clamp(fileIndex, 0, group.Files.Count - 1);
                 if (files.TryGetValue(fileIndex, out ConfigFileSession state)) return state;
 
-                state = new ConfigFileSession(group.Files[fileIndex]);
-                state.Reopen(ConfigCatalog.TryOpen, Log);
+                state = new ConfigFileSession(group.Files[fileIndex]) { SavedLine = group.Store?.SavedText };
+                state.Reopen(OpenFile, Log);
                 files[fileIndex] = state;
                 return state;
             }
+        }
+
+        private ConfigOpenFile OpenFile => group.Store?.Open ?? ConfigCatalog.TryOpen;
+
+        /// <summary>A file is written as a whole; a store gets only the values <paramref name="plan"/> changes.</summary>
+        private ConfigSaveFile SaveFile(ConfigSavePlan plan)
+        {
+            ConfigValueStore store = group.Store;
+            if (store == null) return ConfigCatalog.Save;
+
+            return (ConfigFileEntry entry, ConfigDocument document, out string error) => store.Save(plan.Writes, out error);
         }
 
         /// <summary>Server-side files are read-only in game on a multiplayer server (<see cref="ConfigFileSession.IsReadOnly"/>).</summary>
@@ -869,9 +884,10 @@ namespace BetterMods.Gui
         /// (<paramref name="fullTitle"/>, else null), its description, its default, and for a value
         /// the mod does not describe, where it sits in the file - only when that says more than the
         /// name does (a nested path, a key that needs quoting, different casing). Null when there is
-        /// nothing to say.
+        /// nothing to say. Without <paramref name="showEmptyDefault"/> a default that shows as nothing
+        /// (an empty list) gets no "Default:" line.
         /// </summary>
-        private static string HoverText(ConfigSettingEdit edit, string fullTitle)
+        private static string HoverText(ConfigSettingEdit edit, string fullTitle, bool showEmptyDefault)
         {
             ConfigDisplaySetting setting = edit.Setting;
             StringBuilder text = new StringBuilder();
@@ -885,14 +901,13 @@ namespace BetterMods.Gui
                 text.Append(description);
             }
 
-            if (setting.Default != null)
+            ConfigControl shownAs = edit.Control == ConfigControl.Text || edit.Control == ConfigControl.List ? edit.Control : ConfigControl.Json;
+            string fallback = setting.Default == null ? null : ModUpdateRules.DisplayLine(ConfigSettingEdit.TextOf(setting.Default, shownAs), 120);
+            if (fallback != null && (fallback.Length > 0 || showEmptyDefault))
             {
                 if (text.Length > 0) text.Append("\n\n");
-                ConfigControl shownAs = edit.Control == ConfigControl.Text || edit.Control == ConfigControl.List ? edit.Control : ConfigControl.Json;
                 // tr: {0} is the setting's default value
-                text.Append("<font opacity=\"0.7\">")
-                    .Append(Tr.T("Default: {0}", Vtml(ModUpdateRules.DisplayLine(ConfigSettingEdit.TextOf(setting.Default, shownAs), 120))))
-                    .Append("</font>");
+                text.Append("<font opacity=\"0.7\">").Append(Tr.T("Default: {0}", Vtml(fallback))).Append("</font>");
             }
 
             // For a value the mod does not describe, its path - but only when it says more than the

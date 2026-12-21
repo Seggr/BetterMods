@@ -42,8 +42,8 @@ namespace BetterMods.Gui
 
         /// <summary>
         /// Opens the config editor for a mod's files. The card shows "Settings" only when the session's
-        /// config list (<see cref="Config.ConfigCatalogCache"/>) has at least one file for the mod.
-        /// Null for no button.
+        /// config list (<see cref="Config.ConfigCatalogCache"/>) has at least one file for the mod -
+        /// BetterMods' own card always (<see cref="Config.OwnSettings"/>). Null for no button.
         /// </summary>
         public Action<ConfigFileGroup> OpenConfig;
 
@@ -188,18 +188,22 @@ namespace BetterMods.Gui
                 // keeps the corner.
                 // Normal priority: it outlasts the mod page link, goes before the update action.
                 // Disabled once our shortcut is on the desktop, and always off Windows, where the
-                // tooltip carries the launch command instead.
+                // tooltip carries the launch command instead. Then only optional: on a narrow card a
+                // button that does nothing must not push out Settings.
                 if (ownCard)
                 {
                     Action addShortcut = actions.AddShortcut;
                     ModCard.AddButton(cell, StartupOffer.CanAdd
                         ? new ModCardButton(StartupOffer.ButtonLabel, ModCardButtonPriority.Normal, ModCardButtonStyle.Button, addShortcut, ModCardActionKind.AddShortcut)
-                        : new ModCardButton(StartupOffer.ButtonLabel, ModCardButtonPriority.Normal, ModCardButtonStyle.DisabledButton, null, ModCardActionKind.AddShortcut));
+                        : new ModCardButton(StartupOffer.ButtonLabel, ModCardButtonPriority.Optional, ModCardButtonStyle.DisabledButton, null, ModCardActionKind.AddShortcut));
                 }
 
                 // The mod's config files. Normal priority: it outlasts the mod page link and sits left of
                 // Fix dependencies, so the update action keeps the corner.
-                ConfigFileGroup configs = actions.OpenConfig != null ? ConfigCatalogCache.GroupFor(modId) : null;
+                // BetterMods' own card opens BetterMods' options instead of files.
+                ConfigFileGroup configs = actions.OpenConfig == null ? null
+                    : StartupOffer.IsOwnMod(mod) ? OwnSettingsGroup()
+                    : ConfigCatalogCache.GroupFor(modId);
                 if (configs != null)
                 {
                     Action<ConfigFileGroup> openConfig = actions.OpenConfig;
@@ -270,6 +274,20 @@ namespace BetterMods.Gui
             catch (Exception e)
             {
                 BetterModsModSystem.Logger?.Warning("[BetterMods] Could not dress a mod card: {0}", e.Message);
+            }
+        }
+
+        /// <summary>BetterMods' own options for the config editor, read when it opens; null (no "Settings" entry) if that fails.</summary>
+        private static ConfigFileGroup OwnSettingsGroup()
+        {
+            try
+            {
+                return OwnSettings.Group(ProfileStore.ReadOwnSettings, ProfileStore.SaveOwnSettings);
+            }
+            catch (Exception e)
+            {
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not offer BetterMods' own settings on its card: {0}", e.Message);
+                return null;
             }
         }
 

@@ -181,7 +181,7 @@ namespace BetterMods.Updates
                 if (!string.Equals(current, host, StringComparison.Ordinal)) return false;
                 if (!ProfileStore.TrustLinkHost(current)) return false;
 
-                BetterModsModSystem.Logger?.Notification("[BetterMods] Mod pages on {0} now open without asking (remove it from TrustedLinkHosts in bettermods.json to undo).",
+                BetterModsModSystem.Logger?.Notification("[BetterMods] Mod pages on {0} now open without asking (to undo it, open Settings on the BetterMods card).",
                     current);
             }
             catch (Exception e)

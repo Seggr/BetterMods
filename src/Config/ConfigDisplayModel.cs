@@ -4,6 +4,12 @@ using Newtonsoft.Json.Linq;
 namespace BetterMods.Config
 {
     /// <summary>
+    /// A setting's own check, after the value has the right type: gives the value to write (it may be tidied up),
+    /// or false with a short error.
+    /// </summary>
+    public delegate bool ConfigValueCheck(JToken value, out JToken accepted, out string error);
+
+    /// <summary>
     /// What the editor shows for one config file: headings and settings in display order, built by
     /// <see cref="ConfigDisplayBuilder"/>. Holds no values - the UI reads each current value from the
     /// <see cref="ConfigDocument"/> through <see cref="ConfigDisplaySetting.Path"/>, so the model
@@ -65,6 +71,9 @@ namespace BetterMods.Config
         /// text or the index, by the file's type), or null when the control is not a dropdown.
         /// </summary>
         public IReadOnlyList<ConfigDisplayOption> Options { get; init; }
+
+        /// <summary>One more check before a changed value is written, or null (always null for a mod's file).</summary>
+        public ConfigValueCheck Check { get; init; }
 
         /// <summary>The value's JSON type when the model was built.</summary>
         public JTokenType ValueType { get; init; }

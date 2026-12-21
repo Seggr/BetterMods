@@ -203,10 +203,17 @@ namespace BetterMods.Config
         /// The value to write under <paramref name="existing"/> (the value in the file now), in that
         /// value's JSON type. Numbers are parsed with the invariant culture and must be inside the
         /// declared range; list text must parse item by item (<see cref="ConfigListText.TryParse"/>);
-        /// raw JSON must parse and keep a list a list and an object an object.
+        /// raw JSON must parse and keep a list a list and an object an object. The setting's own
+        /// <see cref="ConfigDisplaySetting.Check"/>, when it has one, comes last.
         /// False with a short error otherwise.
         /// </summary>
         public bool TryGetValue(JToken existing, out JToken value, out string error)
+        {
+            if (!TryReadControl(existing, out value, out error)) return false;
+            return Setting?.Check == null || Setting.Check(value, out value, out error);
+        }
+
+        private bool TryReadControl(JToken existing, out JToken value, out string error)
         {
             value = null;
             error = null;

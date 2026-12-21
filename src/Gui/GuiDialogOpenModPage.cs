@@ -49,8 +49,8 @@ namespace BetterMods.Gui
         private void Compose()
         {
             string text = Tr.T("Open this mod page in your browser?") + "\n\n" + url + "\n\n" +
-                          // tr: {0} is a web site; "Always trust {0}" is the button below the text
-                          Tr.T("Always trust {0} opens mod pages on {0} without asking from now on. Remove it from TrustedLinkHosts in bettermods.json to undo.", host);
+                          // tr: {0} is a web site; "Always trust {0}" is the button below the text, "Settings" an entry in a mod's menu
+                          Tr.T("Always trust {0} opens mod pages on {0} without asking from now on. To undo it, open Settings on the BetterMods card.", host);
 
             CairoFont font = CairoFont.WhiteSmallText();
             double scale = RuntimeEnv.GUIScale;

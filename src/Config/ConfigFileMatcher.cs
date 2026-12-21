@@ -88,6 +88,12 @@ namespace BetterMods.Config
         public bool IsOther => ModId == null;
 
         public IReadOnlyList<ConfigFileEntry> Files { get; init; } = new List<ConfigFileEntry>();
+
+        /// <summary>
+        /// Set only for BetterMods' own settings (<see cref="OwnSettings"/>): the one entry of <see cref="Files"/> is
+        /// then no file, and the editor reads and saves through this. Null = files in <c>ModConfig</c>.
+        /// </summary>
+        public ConfigValueStore Store { get; init; }
     }
 
     /// <summary>

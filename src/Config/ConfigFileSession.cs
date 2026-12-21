@@ -20,6 +20,20 @@ namespace BetterMods.Config
     /// <summary>Writes an edited document over its file, atomically (<c>ConfigCatalog.Save</c> in the game). Must not throw.</summary>
     public delegate bool ConfigSaveFile(ConfigFileEntry entry, ConfigDocument document, out string error);
 
+    /// <summary>Stores only the checked values that changed, in one go. False with an error when they were not saved. Must not throw.</summary>
+    public delegate bool ConfigSaveValues(IReadOnlyList<KeyValuePair<ConfigSettingEdit, JToken>> writes, out string error);
+
+    /// <summary>Settings that live somewhere else than in a <c>ModConfig</c> file of their own (<see cref="ConfigFileGroup.Store"/>).</summary>
+    public sealed class ConfigValueStore
+    {
+        public ConfigOpenFile Open { get; init; }
+
+        public ConfigSaveValues Save { get; init; }
+
+        /// <summary>The status line after a save, by what it wrote.</summary>
+        public Func<ConfigSavePlan, string> SavedText { get; init; }
+    }
+
     /// <summary>Where a Save got to before it wrote anything (<see cref="ConfigFileSession.PlanSave"/>).</summary>
     public enum ConfigSaveStep
     {
@@ -72,6 +86,9 @@ namespace BetterMods.Config
         }
 
         public ConfigFileEntry Entry { get; }
+
+        /// <summary>Gives the status line after a save; null is <see cref="SavedText"/> (every mod's file).</summary>
+        public Func<ConfigSavePlan, string> SavedLine { get; init; }
 
         /// <summary>The document as last read; null when it could not be opened.</summary>
         public ConfigDocument Document { get; private set; }
@@ -304,7 +321,7 @@ namespace BetterMods.Config
 
                 ConfigApplies applies = Model?.Applies ?? ConfigApplies.NextWorldLoad;
                 Reopen(open, log);
-                SetStatus(SavedText(applies), ConfigStatusKind.Success);
+                SetStatus(SavedLine?.Invoke(plan) ?? SavedText(applies), ConfigStatusKind.Success);
                 return true;
             }
             catch (Exception e)

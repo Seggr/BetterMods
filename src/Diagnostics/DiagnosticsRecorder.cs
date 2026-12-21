@@ -191,7 +191,7 @@ namespace BetterMods.Diagnostics
                 SubscribeClientLogger();
 
                 Notify("[BetterMods] Diagnostics recording is ON for this launch (session " + sessionId + "), writing to " + root +
-                       ". Switch it off with Diagnostics.Enabled in ModConfig\\bettermods.json.");
+                       ". Switch it off under Settings on the BetterMods card.");
             }
             catch (Exception e)
             {

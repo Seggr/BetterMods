@@ -211,9 +211,10 @@ BetterMods itself is never early-loaded by this mechanism; the hook loads it dir
   click **Add Shortcut** in the `...` menu on BetterMods' row in the Mods screen (a button on its card
   in the classic layout) and start the game from the `Vintage Story (BetterMods)` shortcut. For Linux
   and macOS, see the README.
-- **The switch.** "Allow other mods to load early" is on by default. To turn it off, close the game
-  and set `"AllowEarlyLoad": false` in `ModConfig\bettermods.json`. BetterMods then early-loads no
-  other mod, and they load at world load as usual. The setting is read once per launch.
+- **The switch.** "Allow other mods to load early" is on by default. To turn it off, open **Settings**
+  on the BetterMods card (its `...` menu in the Mods screen); in `ModConfig\bettermods.json` it is
+  `AllowEarlyLoad`. BetterMods then early-loads no other mod, and they load at world load as usual.
+  The setting is read once per launch.
 - **After updating BetterMods**, the first hooked launch still runs the old hook, which BetterMods
   replaces during that launch. If that old hook predates early load, other mods load early from the
   next launch on.

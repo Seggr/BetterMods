@@ -411,6 +411,33 @@ namespace BetterMods.Tests
         }
 
         [Fact]
+        public void Commit_SavedLine_GetsThePlan_AndNullIsTheUsualLine()
+        {
+            const string Usual = "Saved. Changes take effect the next time a world loads.";
+            (ConfigSessionFakes io, ConfigFileSession mod) = Opened(Plain);
+            Assert.Null(mod.SavedLine);
+            Assert.All(mod.Edits, e => Assert.Null(e.Setting.Check));
+
+            ConfigFileSession own = new ConfigFileSession(mod.Entry) { SavedLine = plan => plan.Writes.Count + " saved" };
+            ConfigFileSession silent = new ConfigFileSession(mod.Entry) { SavedLine = _ => null };
+
+            foreach ((ConfigFileSession file, string count, string expected) in new[] { (mod, "6", Usual), (own, "7", "1 saved"), (silent, "8", Usual) })
+            {
+                file.Reopen(io.Open);
+                file.FindEdit("count").Text = count;
+                Assert.True(file.Commit(file.PlanSave(io.Open, askAboutComments: true), io.Save, io.Open));
+                Assert.Equal(expected, file.Status);
+                Assert.Equal(ConfigStatusKind.Success, file.StatusKind);
+            }
+
+            // Not used when nothing was saved.
+            io.FailSave = "disk full";
+            own.FindEdit("count").Text = "9";
+            Assert.False(own.Commit(own.PlanSave(io.Open, askAboutComments: true), io.Save, io.Open));
+            Assert.Equal("Could not save: disk full", own.Status);
+        }
+
+        [Fact]
         public void SavedText_BothLines()
         {
             Assert.Equal("Saved. Changes take effect the next time a world loads.", ConfigFileSession.SavedText(ConfigApplies.NextWorldLoad));

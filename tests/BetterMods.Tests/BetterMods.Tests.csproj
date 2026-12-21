@@ -79,6 +79,7 @@
     <Compile Include="..\..\src\Config\ConfigLibSchema.cs" Link="Config\ConfigLibSchema.cs" />
     <Compile Include="..\..\src\Config\ModSettingsTabRules.cs" Link="Config\ModSettingsTabRules.cs" />
     <Compile Include="..\..\src\Config\ConfigFileSession.cs" Link="Config\ConfigFileSession.cs" />
+    <Compile Include="..\..\src\Config\OwnSettings.cs" Link="Config\OwnSettings.cs" />
     <Compile Include="..\..\src\Config\SettingsTabsApiRules.cs" Link="Config\SettingsTabsApiRules.cs" />
     <Compile Include="..\..\src\Config\SettingsTabsSession.cs" Link="Config\SettingsTabsSession.cs" />
     <Compile Include="..\..\src\Config\SettingsHeaderGate.cs" Link="Config\SettingsHeaderGate.cs" />

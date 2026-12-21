@@ -1811,8 +1811,8 @@ namespace BetterMods.Gui
             ScreenManager manager = screen.ScreenManager;
             string body = Tr.T("Open this mod page in your browser?") + "\n\n" + Vtml(url) +
                           "\n\n<font opacity=\"0.6\">" +
-                          // tr: {0} is a web site; "Always trust {0}" is the button below the text
-                          Tr.T("Always trust {0} opens mod pages on {0} without asking from now on. Remove it from TrustedLinkHosts in bettermods.json to undo.", Vtml(host)) +
+                          // tr: {0} is a web site; "Always trust {0}" is the button below the text, "Settings" an entry in a mod's menu
+                          Tr.T("Always trust {0} opens mod pages on {0} without asking from now on. To undo it, open Settings on the BetterMods card.", Vtml(host)) +
                           "</font>";
 
             string trustLabel = Tr.T("Always trust {0}", host); // tr: button; {0} is a web site

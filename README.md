@@ -155,8 +155,9 @@ in its `modinfo.json`, so you don't need to do anything. BetterMods checks each 
 if anything about it could differ from what the game will load later, it is skipped, and it loads at
 world load like any other mod. `client-main.log` gives the reason.
 
-- **On by default.** To turn it off, close the game and set `"AllowEarlyLoad": false` in
-  `ModConfig\bettermods.json`. BetterMods then early-loads no other mod. Read once per launch.
+- **On by default.** To turn it off, switch off **Allow other mods to load early** in
+  [BetterMods' own settings](#bettermods-own-settings). BetterMods then early-loads no other mod.
+  Read once per launch.
 - **Switching such a mod off** during the session may show "Restart needed - mod turned off": its
   startup code is still active. Mods that can undo it themselves need no restart. Picking another
   version of one always needs a restart.
@@ -789,9 +790,8 @@ found on the mod DB. It looks up the page (once per mod per session) and opens i
 **Cancel**, **Always trust mods.vintagestory.at**, or **Open**. Trust applies only to the mod page
 links BetterMods builds itself; every other link keeps the game's normal confirmation.
 
-To undo "Always trust", close the game and remove the site from the `"TrustedLinkHosts"` list in
-`%APPDATA%\VintagestoryData\ModConfig\bettermods.json` (or remove the whole entry). There is no
-in-game switch for this.
+To undo "Always trust", remove the site from **Sites opened without asking** in
+[BetterMods' own settings](#bettermods-own-settings). It works at once.
 
 ### Fix dependencies
 
@@ -888,7 +888,8 @@ lets you edit those files from the game, on the main menu and in game alike.
 
 - **Settings** in a mod's **`...`** menu (a button on a [classic card](#mod-rows)) opens that mod's
   files. It is there only when the mod has a config file - most mods write theirs the first time a
-  world loads them.
+  world loads them. On BetterMods' own card it opens
+  [BetterMods' own settings](#bettermods-own-settings).
 - **Other configs**, on the "Installed mods" line, opens the files no installed mod claims. It is
   there only when there are any.
 - Which files are a mod's: the ones the mod names itself (see
@@ -936,6 +937,24 @@ too); **Cancel** closes without saving.
   offers no Save.
 - **In game on a multiplayer server,** settings the mod marks as server-side are shown but not
   editable ("Server setting: edit it on the server") - the server reads its own copy.
+
+### BetterMods' own settings
+
+**Settings** in the **`...`** menu of BetterMods' own card (a button on a classic card), on the main
+menu and in game. Same editor, but it shows these options instead of a file:
+
+| Option | Default | What it does |
+|---|---|---|
+| **Allow other mods to load early** | on | [Other mods can load early too](#other-mods-can-load-early-too) |
+| **Sites opened without asking** | none | The sites you chose ["Always trust"](#open-mod-page-and-trusted-links) for, comma-separated. Add or remove them here, for example `mods.vintagestory.at` |
+| **Record diagnostics** | off | [Diagnostics](#diagnostics) recording; the same setting as the icon on the card |
+| **Disk space limit (MB)** | 50 | The most the recordings may use, 5 to 10240; the oldest go first |
+| **Slow call limit (ms)** | 50 | From how long a call into a mod is recorded as slow, 1 to 60000 |
+| **Record hardware details** | on | Adds the OS, CPU, memory and graphics card to a recording |
+
+The site list works at once, everything else from the next game start; a recording that is running is
+not touched. The options are stored in `ModConfig\bettermods.json` with the rest of BetterMods' data,
+which the editor neither shows nor changes. There is no tab for them in the Settings window.
 
 ### Mod tabs in the Settings window
 
@@ -1067,12 +1086,12 @@ uploaded, and the report page has no network access.
   is on, or once there is recorded data, the same button opens the report. Its tooltip says which
   of these applies, and shows the data folder and the size cap.
 - **What it records, per launch:** the time each mod's tick listeners and delayed callbacks take,
-  client and singleplayer server, per minute; calls of 50 ms or more and exceptions that escape a
+  client and singleplayer server, per minute; calls of 50 ms or more (you can change that) and exceptions that escape a
   mod's tick listener, callback or loader phase; each world join, mod system phase by phase; frame
   rate and frame times; CPU, memory and garbage collection; the game log (never chat, audit, debug or
   worldgen lines); BetterMods' own mod DB requests; mods and profiles that changed since the previous
   join; and the OS, CPU, RAM and GPU. Worlds are recorded only as a hashed id, never by name or path.
-- **Where:** `ModConfig\BetterMods\Diagnostics\`, gzipped, at most 50 MB, oldest first out. Detailed
+- **Where:** `ModConfig\BetterMods\Diagnostics\`, gzipped, at most 50 MB unless you change it, oldest first out. Detailed
   files are kept 7 days, hourly summaries 365 days.
 - **Open the report:** the **Diagnostics** button, or **Open report** in the in-game Mod Performance
   window (below). It refreshes the data, the last seconds included, and opens
@@ -1080,9 +1099,10 @@ uploaded, and the report page has no network access.
   time per mod over time), **Startup** (world joins as a timeline, two compared), **Failures**,
   **Slow calls**, **Logs**, **Dependencies** (BetterMods' mod DB requests), **Counters** (CPU, memory,
   GC, threads, FPS, frame time, chunks, entities) and **Sessions** (one row per launch, two compared).
-- **Settings**, object `Diagnostics` in `ModConfig\bettermods.json`, read once per launch: `Enabled`
-  (`false` turns recording off again), `MaxDiskMB` (5-10240), `SlowCallMs` (1-60000) and
-  `RecordHardware`.
+- **Settings:** on or off, the size cap, the slow call limit and whether to record hardware details are
+  in [BetterMods' own settings](#bettermods-own-settings); read once per launch. In
+  `ModConfig\bettermods.json` they are the object `Diagnostics`: `Enabled`, `MaxDiskMB` (5-10240),
+  `SlowCallMs` (1-60000) and `RecordHardware`.
 
 ![The report's Overview: totals for the range, and the mods with the most tick time](docs/moddb/screenshots/13-diagnostics-overview.png)
 
@@ -1240,7 +1260,7 @@ All under `%APPDATA%\VintagestoryData\` on Windows (or your `--dataPath` folder)
 
 | Path | What |
 |---|---|
-| `ModConfig\bettermods.json` (+ `.bak`) | The active profile, world bindings and recorded mod lists, trusted link sites, the "Allow other mods to load early" switch (`AllowEarlyLoad`) |
+| `ModConfig\bettermods.json` (+ `.bak`) | The active profile, world bindings and recorded mod lists, and [BetterMods' own settings](#bettermods-own-settings) (`AllowEarlyLoad`, `TrustedLinkHosts`, `Diagnostics`) |
 | `ModConfig\BetterMods\Profiles\*.json` | One file per profile; a deleted one is kept as `*.json.deleted` |
 | `ModConfig\bettermods.v6.bak` | A copy of `bettermods.json` from before its profiles moved into their own files (made once) |
 | `ModConfig\BetterMods\BetterModsHook.dll` | The startup hook (written by BetterMods itself) |

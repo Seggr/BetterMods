@@ -114,6 +114,15 @@ namespace BetterMods.Tests
                 + ". Run tools\\Localization\\Strings.ps1 -Language " + language + ", translate the file it writes and put it in with -Merge.");
         }
 
+        /// <summary>The player changes the site list under "Settings" on the BetterMods card; no text sends anyone to the key in bettermods.json.</summary>
+        [Fact]
+        public void No_text_names_the_TrustedLinkHosts_key()
+        {
+            const string Key = nameof(Profiles.BetterModsConfig.TrustedLinkHosts);
+            Assert.DoesNotContain(Source.Value.Keys, k => k.Key.Contains(Key) || k.One?.Contains(Key) == true);
+            Assert.DoesNotContain(FileNames(), f => File.ReadAllText(Path.Combine(LangFolder, f)).Contains(Key));
+        }
+
         [Fact]
         public void Game_words_are_plain_texts()
         {

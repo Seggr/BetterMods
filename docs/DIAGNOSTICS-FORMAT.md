@@ -7,6 +7,7 @@ two in step, and bump the format version for any change a version-1 reader would
 
 ## Switching it on
 
+**Settings** on the BetterMods card in the Mods screen, or by hand (with the game closed) in
 `ModConfig\bettermods.json`, object `Diagnostics` (absent = all defaults):
 
 | Key | Type | Default | Meaning |

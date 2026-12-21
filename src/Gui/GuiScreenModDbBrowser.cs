@@ -994,7 +994,7 @@ namespace BetterMods.Gui
         private void AskToOpenModPage(string url, string host)
         {
             string body = Tr.T("Open this mod page in your browser?") + "\n\n" + VtmlText(url) + "\n\n<font opacity=\"0.6\">" +
-                          Tr.T("Always trust {0} opens mod pages on {0} without asking from now on. Remove it from TrustedLinkHosts in bettermods.json to undo.", VtmlText(host)) +
+                          Tr.T("Always trust {0} opens mod pages on {0} without asking from now on. To undo it, open Settings on the BetterMods card.", VtmlText(host)) +
                           "</font>";
 
             manager.LoadScreen(new GuiScreenBetterModsConfirm(Tr.T("Open mod page"), body, Tr.T("Open"), Tr.T("Always trust {0}", host), choice =>
