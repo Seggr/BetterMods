@@ -204,6 +204,9 @@ namespace BetterMods.Tests
 
     public class PluralRulesTests
     {
+        /// <summary>The languages whose "one" is exactly 1; everything else is "other".</summary>
+        private const string OnlyOne = "one:1 other:0,2,3,10,11,12,19,20,21,22,100,101,102,103,111,112";
+
         [Theory]
         [InlineData("ru", "one:1,21,101 few:2,4,22,104 many:0,5,11,12,14,20,111,112")]
         [InlineData("uk", "one:1,21,101 few:2,4,22,104 many:0,5,11,12,14,20,111,112")]
@@ -225,6 +228,21 @@ namespace BetterMods.Tests
         [InlineData("vi", "other:0,1,2")]
         [InlineData("zh-cn", "other:0,1,2")]
         [InlineData("zh-tw", "other:0,1,2")]
+        [InlineData("th", "other:0,1,2,3,10,11,12,19,20,21,22,100,101,102,103,111,112")]
+        [InlineData("bg", OnlyOne)]
+        [InlineData("da", OnlyOne)]
+        [InlineData("eo", OnlyOne)]
+        [InlineData("fi", OnlyOne)]
+        [InlineData("nl", OnlyOne)]
+        [InlineData("no", OnlyOne)]
+        [InlineData("pt-pt", OnlyOne)]
+        [InlineData("sv-se", OnlyOne)]
+        // zero 0, one 1, two 2, few n%100 = 3..10, many n%100 = 11..99, other the rest (n%100 = 0..2 from 100 up)
+        [InlineData("ar", "zero:0 one:1 two:2 few:3,10,103,110 many:11,12,19,20,21,22,99,111,112 other:100,101,102,200")]
+        // one n%10 = 1 except n%100 = 11..19, few n%10 = 2..9 except n%100 = 11..19, other the rest
+        [InlineData("lt", "one:1,21,101 few:2,3,5,9,22,102,103 other:0,10,11,12,19,20,100,111,112")]
+        // one n%10 = 1 except n%100 = 11, few n%10 = 2..4 except n%100 = 12..14, other the rest
+        [InlineData("sr", "one:1,21,101 few:2,3,22,102,103 other:0,5,9,10,11,12,19,20,100,111,112")]
         public void Follows_cldr(string language, string expected)
         {
             foreach (string[] form in expected.Split(' ').Select(f => f.Split(':')))
@@ -250,7 +268,24 @@ namespace BetterMods.Tests
         [Fact]
         public void One_can_only_be_spelled_out_where_it_is_exactly_one()
         {
-            Assert.Equal(new[] { "cs", "de", "es-419", "es-es", "hu", "it", "pl", "sk", "tr" }, TrKeys.Languages.Where(PluralRules.OneMeansExactlyOne));
+            Assert.Equal(new[] { "ar", "bg", "cs", "da", "de", "eo", "es-419", "es-es", "fi", "hu", "it", "nl", "no", "pl", "pt-pt", "sk", "sv-se", "tr" },
+                TrKeys.Languages.Where(PluralRules.OneMeansExactlyOne));
+        }
+
+        [Theory]
+        [InlineData("ar", "zero one two")]
+        [InlineData("de", "one")]
+        [InlineData("pt-pt", "one")]
+        [InlineData("pl", "one")]
+        [InlineData("lt", "")]    // one: 1, 21, 31...
+        [InlineData("sr", "")]
+        [InlineData("ru", "")]
+        [InlineData("fr", "")]    // one: 0 and 1
+        [InlineData("pt-br", "")]
+        [InlineData("th", "")]
+        public void Forms_for_a_single_number(string language, string expected)
+        {
+            Assert.Equal(expected, string.Join(" ", PluralRules.Forms(language).Where(f => PluralRules.MeansOneNumber(language, f))));
         }
     }
 }

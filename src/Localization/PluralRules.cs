@@ -8,7 +8,9 @@ namespace BetterMods.Localization
     /// </summary>
     public static class PluralRules
     {
+        public const string Zero = "zero";
         public const string One = "one";
+        public const string Two = "two";
         public const string Few = "few";
         public const string Many = "many";
         public const string Other = "other";
@@ -17,6 +19,7 @@ namespace BetterMods.Localization
         private static readonly string[] OneOther = { One, Other };
         private static readonly string[] OneFewOther = { One, Few, Other };
         private static readonly string[] OneFewMany = { One, Few, Many };
+        private static readonly string[] AllForms = { Zero, One, Two, Few, Many, Other };
 
         /// <summary>
         /// The forms a language file gives for each counted text. CLDR's extra forms that whole numbers
@@ -28,13 +31,16 @@ namespace BetterMods.Localization
             {
                 case "ja":
                 case "ko":
+                case "th":
                 case "vi":
                 case "zh-cn":
                 case "zh-tw":
                     return OtherOnly;
 
                 case "cs":
+                case "lt":
                 case "sk":
+                case "sr":
                     return OneFewOther;
 
                 case "be":
@@ -42,6 +48,9 @@ namespace BetterMods.Localization
                 case "ru":
                 case "uk":
                     return OneFewMany;
+
+                case "ar":
+                    return AllForms;
 
                 default:
                     return OneOther;
@@ -61,6 +70,7 @@ namespace BetterMods.Localization
             {
                 case "ja":
                 case "ko":
+                case "th":
                 case "vi":
                 case "zh-cn":
                 case "zh-tw":
@@ -77,6 +87,17 @@ namespace BetterMods.Localization
                 case "ru":
                 case "uk":
                     return ten == 1 && hundred != 11 ? One : few ? Few : Many;
+
+                case "sr":
+                    return ten == 1 && hundred != 11 ? One : few ? Few : Other;
+
+                case "lt":
+                    if (ten == 0 || (hundred >= 11 && hundred <= 19)) return Other;
+                    return ten == 1 ? One : Few;
+
+                case "ar":
+                    if (n <= 2) return n == 0 ? Zero : n == 1 ? One : Two;
+                    return hundred >= 11 ? Many : hundred >= 3 ? Few : Other;
 
                 case "fr":
                 case "pt-br":
@@ -97,6 +118,15 @@ namespace BetterMods.Localization
         public static bool OneMeansExactlyOne(string language)
         {
             return Array.IndexOf(Forms(language), One) >= 0 && Category(language, 0) != One && Category(language, 21) != One;
+        }
+
+        /// <summary>
+        /// The form is used for a single number, so its text may leave the number out: "zero" and "two" always
+        /// are, "one" in most languages.
+        /// </summary>
+        public static bool MeansOneNumber(string language, string form)
+        {
+            return form == Zero || form == Two || (form == One && OneMeansExactlyOne(language));
         }
     }
 }

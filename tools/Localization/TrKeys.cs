@@ -49,21 +49,41 @@ namespace BetterMods.Localization
     /// </summary>
     public sealed class TrKeys
     {
+        /// <summary>
+        /// Every language of the game's language selector (assets\game\lang\languages.json) but English, of all
+        /// game versions BetterMods is built for: bg is in 1.22 only. Each must have a file in
+        /// src\Localization\lang; a test and Strings.ps1 fail when one has not.
+        /// </summary>
         public static readonly string[] Languages =
         {
-            "be", "cs", "de", "es-419", "es-es", "fr", "hu", "is", "it", "ja",
-            "ko", "pl", "pt-br", "ru", "sk", "tr", "uk", "vi", "zh-cn", "zh-tw"
+            "ar", "be", "bg", "cs", "da", "de", "eo", "es-419", "es-es", "fi", "fr", "hu", "is", "it", "ja", "ko",
+            "lt", "nl", "no", "pl", "pt-br", "pt-pt", "ru", "sk", "sr", "sv-se", "th", "tr", "uk", "vi", "zh-cn", "zh-tw"
         };
 
         private static readonly Regex Placeholder = new Regex(@"\{(\d+)\}", RegexOptions.CultureInvariant);
         private static readonly Regex Tag = new Regex(@"<[^<>]*>", RegexOptions.CultureInvariant);
+        private static readonly Regex Word = new Regex(@"\p{L}{2}", RegexOptions.CultureInvariant);
         private static readonly Regex NoteComment = new Regex(@"//\s*tr:\s*(.+?)\s*$", RegexOptions.CultureInvariant);
         private static readonly Regex MaxHint = new Regex(@"\bmax (\d+)", RegexOptions.CultureInvariant);
+
+        /// <summary>Calls that put a text on the screen, and the types and properties that carry one there.</summary>
+        private static readonly HashSet<string> ScreenCalls = new HashSet<string>(StringComparer.Ordinal)
+        {
+            "AddButton", "AddDialogTitleBar", "AddDynamicText", "AddHoverText", "AddPrimaryButton", "AddRichtext", "AddSmallButton",
+            "AddStaticText", "AddStaticTextAutoBoxSize", "AddStaticTextAutoFontSize", "AddText", "AddTextToggleButtons", "AddToggleButton",
+            "RegisterHotKey", "SetNewText", "SetNewTextAsync", "SetPlaceHolderText", "ShowChatMessage", "TriggerIngameError",
+            "GuiDialogConfirm", "GuiElementDynamicText", "GuiElementHoverText", "GuiElementStaticText", "GuiElementTextButton",
+            "GuiScreenBetterModsConfirm", "GuiScreenBetterModsProgress", "GuiScreenBetterModsTextPrompt", "ModCardButton",
+            "HoverText", "Label", "RightTopText", "Title", "Tooltip"
+        };
+
+        /// <summary>Names that are the same in every language, so they may stand in a screen call as they are.</summary>
+        private static readonly string[] Names = { "BetterMods", "Vintage Story" };
 
         /// <summary>In source order: files by path, then lines.</summary>
         public readonly List<TrKey> Keys = new List<TrKey>();
 
-        /// <summary>Calls that cannot be extracted or are wrong, as file:line: reason.</summary>
+        /// <summary>Calls that cannot be extracted or are wrong, and texts shown without <c>Tr</c>, as file:line: reason.</summary>
         public readonly List<string> Errors = new List<string>();
 
         private readonly Dictionary<string, TrKey> byKey = new Dictionary<string, TrKey>(StringComparer.Ordinal);
@@ -110,6 +130,75 @@ namespace BetterMods.Localization
 
                 AddCall(method, call, where, NoteFor(lines, line));
             }
+
+            FindUntranslated(root, file);
+        }
+
+        /// <summary>Screen code nothing calls any more; its words stay English. Take a method out before using it again.</summary>
+        private static readonly HashSet<string> UnusedMethods = new HashSet<string> { "AddCommentsPanel" };
+
+        /// <summary>
+        /// Text literals given to a screen call directly, without <c>Tr</c>. It sees only what stands in the call
+        /// itself (also in <c>? :</c>, <c>??</c> and <c>+</c>), not a text that comes from a variable or method.
+        /// Words without a space or capital letter are element keys.
+        /// </summary>
+        private void FindUntranslated(SyntaxNode root, string file)
+        {
+            foreach (SyntaxNode node in root.DescendantNodes())
+            {
+                string name = null;
+                IEnumerable<ExpressionSyntax> values = null;
+                if (node is InvocationExpressionSyntax call)
+                {
+                    name = call.Expression is MemberAccessExpressionSyntax access ? access.Name.Identifier.ValueText
+                        : call.Expression is MemberBindingExpressionSyntax binding ? binding.Name.Identifier.ValueText
+                        : (call.Expression as SimpleNameSyntax)?.Identifier.ValueText;
+                    values = call.ArgumentList.Arguments.Select(a => a.Expression);
+                }
+                else if (node is ObjectCreationExpressionSyntax creation)
+                {
+                    name = (creation.Type as SimpleNameSyntax)?.Identifier.ValueText;
+                    values = creation.ArgumentList?.Arguments.Select(a => a.Expression);
+                }
+                else if (node is AssignmentExpressionSyntax assignment)
+                {
+                    name = assignment.Left is MemberAccessExpressionSyntax access ? access.Name.Identifier.ValueText
+                        : (assignment.Left as SimpleNameSyntax)?.Identifier.ValueText;
+                    values = new[] { assignment.Right };
+                }
+
+                if (name == null || values == null || !ScreenCalls.Contains(name)) continue;
+                if (node.Ancestors().OfType<MethodDeclarationSyntax>().Any(m => UnusedMethods.Contains(m.Identifier.ValueText))) continue;
+                foreach (ExpressionSyntax text in values.SelectMany(TextsIn).Where(IsUntranslated))
+                {
+                    int line = text.GetLocation().GetLineSpan().StartLinePosition.Line + 1;
+                    Errors.Add(file + ":" + line.ToString(CultureInfo.InvariantCulture) + ": " + name + " shows " + text + " without Tr");
+                }
+            }
+        }
+
+        private static IEnumerable<ExpressionSyntax> TextsIn(ExpressionSyntax expression)
+        {
+            switch (expression)
+            {
+                case ParenthesizedExpressionSyntax parenthesized: return TextsIn(parenthesized.Expression);
+                case ConditionalExpressionSyntax choice: return TextsIn(choice.WhenTrue).Concat(TextsIn(choice.WhenFalse));
+                case BinaryExpressionSyntax both when both.IsKind(SyntaxKind.AddExpression) || both.IsKind(SyntaxKind.CoalesceExpression):
+                    return TextsIn(both.Left).Concat(TextsIn(both.Right));
+                default: return new[] { expression };
+            }
+        }
+
+        private static bool IsUntranslated(ExpressionSyntax expression)
+        {
+            string text = expression is InterpolatedStringExpressionSyntax interpolated
+                ? string.Concat(interpolated.Contents.OfType<InterpolatedStringTextSyntax>().Select(t => t.TextToken.ValueText))
+                : Literal(expression);
+            if (text == null) return false;
+
+            text = Tag.Replace(text, "");
+            foreach (string name in Names) text = text.Replace(name, "");
+            return Word.IsMatch(text) && (text.Trim().Contains(' ') || text.Any(char.IsUpper));
         }
 
         private static bool IsTr(ExpressionSyntax expression)
@@ -309,7 +398,7 @@ namespace BetterMods.Localization
                 foreach (KeyValuePair<string, string> form in entry.Value)
                 {
                     CheckText(problems, Quote(entry.Key) + " (" + form.Key + ")", key, form.Value,
-                        countOptional: form.Key == PluralRules.One && PluralRules.OneMeansExactlyOne(language));
+                        countOptional: PluralRules.MeansOneNumber(language, form.Key));
                 }
             }
 
@@ -348,6 +437,12 @@ namespace BetterMods.Localization
             if (text.Any(char.IsSurrogate)) problems.Add(label + ": has a character above U+FFFF, the game cannot draw it");
             if (text.Any(c => char.IsControl(c) && c != '\n')) problems.Add(label + ": has a control character");
 
+            char invisible = text.FirstOrDefault(c => CharUnicodeInfo.GetUnicodeCategory(c) == UnicodeCategory.Format);
+            if (invisible != default) problems.Add(label + ": has the invisible character " + CodePoint(invisible) + " (zero-width or text direction), the game cannot use it");
+
+            char joined = text.FirstOrDefault(c => (c >= 0xFB50 && c <= 0xFDFF) || (c >= 0xFE70 && c <= 0xFEFC));
+            if (joined != default) problems.Add(label + ": has the Arabic presentation form " + CodePoint(joined) + "; write plain letters (U+0600 to U+06FF) in reading order");
+
             // The code puts texts together, so a space or line break at an end belongs to it.
             if (Edge(text, start: true) != Edge(key.English, start: true) || Edge(text, start: false) != Edge(key.English, start: false))
             {
@@ -363,6 +458,8 @@ namespace BetterMods.Localization
         {
             return start ? text.Substring(0, text.Length - text.TrimStart().Length) : text.Substring(text.TrimEnd().Length);
         }
+
+        private static string CodePoint(char c) => "U+" + ((int)c).ToString("X4", CultureInfo.InvariantCulture);
 
         private static string Braces(int[] numbers) => numbers.Length == 0 ? "none" : string.Join(" ", numbers.Select(n => "{" + n.ToString(CultureInfo.InvariantCulture) + "}"));
 
@@ -381,7 +478,7 @@ namespace BetterMods.Localization
             return Keys.Where(k => k.Counted ? !file.Plurals.ContainsKey(k.Key) : !file.Texts.ContainsKey(k.Key)).ToList();
         }
 
-        /// <summary>Translations longer than their slot's "max N".</summary>
+        /// <summary>Translations longer than their slot's "max N". Marks above or below a letter (Thai) take no room.</summary>
         public List<string> TooLong(string json)
         {
             TrCatalog file = TrCatalog.Parse(json);
@@ -391,7 +488,7 @@ namespace BetterMods.Localization
                 IEnumerable<string> texts = key.Counted
                     ? file.Plurals.TryGetValue(key.Key, out Dictionary<string, string> forms) ? forms.Values : Enumerable.Empty<string>()
                     : file.Texts.TryGetValue(key.Key, out string text) ? new[] { text } : Enumerable.Empty<string>();
-                int longest = texts.Select(t => t.Length).DefaultIfEmpty(0).Max();
+                int longest = texts.Select(t => t.Count(c => CharUnicodeInfo.GetUnicodeCategory(c) != UnicodeCategory.NonSpacingMark)).DefaultIfEmpty(0).Max();
                 if (longest > key.Max) result.Add(Quote(key.Key) + ": " + longest.ToString(CultureInfo.InvariantCulture) + " characters, room for about " + key.Max);
             }
 
@@ -476,7 +573,7 @@ namespace BetterMods.Localization
 
         private static void WriteForms(Utf8JsonWriter writer, string name, IEnumerable<string> forms, Func<string, string> text)
         {
-            string[] order = { PluralRules.One, PluralRules.Few, PluralRules.Many, PluralRules.Other };
+            string[] order = { PluralRules.Zero, PluralRules.One, PluralRules.Two, PluralRules.Few, PluralRules.Many, PluralRules.Other };
             writer.WriteStartObject(name);
             foreach (string form in forms.OrderBy(f => Array.IndexOf(order, f))) writer.WriteString(form, text(form));
             writer.WriteEndObject();

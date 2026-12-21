@@ -41,9 +41,11 @@ straight from the mod DB - and browse, install and update mods from the mod DB -
 | Open it | Main menu: **Mods** screen. In game: the **Mod Profiles** dialog - bind a key to it under **Settings > Controls** (none by default). |
 | Restart needed? | Only when a profile switches a mod you already used this session to a *different version*, or BetterMods' own version changes (no world or server loads until you restart). Enabling and disabling other mods never needs one. |
 
-BetterMods follows the game's language. Besides English it is translated into Belarusian, Chinese (Simplified and
-Traditional), Czech, French, German, Hungarian, Icelandic, Italian, Japanese, Korean, Polish, Portuguese (Brazil), Russian,
-Slovak, Spanish (Spain and Latin America), Turkish, Ukrainian and Vietnamese. Text without a translation shows in English.
+BetterMods follows the game's language. Besides English it is translated into all 32 languages the game offers: Arabic,
+Belarusian, Bulgarian, Chinese (Simplified and Traditional), Czech, Danish, Dutch, Esperanto, Finnish, French, German,
+Hungarian, Icelandic, Italian, Japanese, Korean, Lithuanian, Norwegian, Polish, Portuguese (Portugal and Brazil), Russian,
+Serbian, Slovak, Spanish (Spain and Latin America), Swedish, Thai, Turkish, Ukrainian and Vietnamese. Text without a
+translation shows in English.
 Found a wrong or clumsy one? Suggest a correction to your language's file in
 [src/Localization/lang](https://github.com/Seggr/BetterMods/tree/main/src/Localization/lang) on GitHub, as an issue or a pull request.
 

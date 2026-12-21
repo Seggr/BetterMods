@@ -8,15 +8,16 @@
     Rules for code and translators: src\Localization\README.md.
 
     no arguments      Reads all Tr.T/C/N calls in src, writes tools\Localization\out\template.json (all keys)
-                      and prints one line per language. Exit code 1 when a call cannot be extracted, a language
-                      file is wrong or the game word map is wrong. Missing translations never fail.
+                      and prints one line per language. Exit code 1 when a call cannot be extracted, a text
+                      is shown without Tr, a language file is wrong or not complete, the game word map is wrong, or a
+                      language of the game's language selector has no file here.
     -Language <code>  The same for one language, with every problem listed, and writes out\<code>.missing.json:
                       the keys still to translate, texts empty, ready to fill in. Words the game translates
-                      itself are left out. -All includes them.
+                      itself are left out. -All includes them. The language may have no file yet.
     -Merge <file>     With -Language: puts the filled-in texts of <file> into src\Localization\lang\<code>.json,
                       sorted in source order, then checks it.
-    -Game <folder>    The game install to check src\Localization\game-keys.json against
-                      (default: VINTAGE_STORY, else A:\Vintagestory-1.22.7; skipped when absent).
+    -Game <folder>    The game install to check the languages and src\Localization\game-keys.json against
+                      (default: VINTAGE_STORY, else BetterMods.csproj's default; skipped when absent).
 
 .EXAMPLE
     pwsh tools\Localization\Strings.ps1
@@ -28,7 +29,7 @@ param(
     [string]$Language,
     [string]$Merge,
     [switch]$All,
-    [string]$Game = ($env:VINTAGE_STORY ? $env:VINTAGE_STORY : 'A:\Vintagestory-1.22.7')
+    [string]$Game = $env:VINTAGE_STORY
 )
 
 $ErrorActionPreference = 'Stop'
@@ -36,6 +37,10 @@ $root = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
 $localization = Join-Path $root 'src/Localization'
 $out = Join-Path $PSScriptRoot 'out'
 $null = New-Item -ItemType Directory -Force $out
+
+if (-not $Game -and [IO.File]::ReadAllText((Join-Path $root 'BetterMods.csproj')) -match '<VINTAGE_STORY Condition="[^"]*">([^<]+)</VINTAGE_STORY>') {
+    $Game = $Matches[1].Trim()
+}
 
 if (-not ('BetterMods.Localization.TrKeys' -as [type])) {
     Add-Type -Path @(
@@ -76,8 +81,8 @@ $gameKeys = [System.Collections.Generic.Dictionary[string, string]]::new([String
 $map = [BetterMods.Localization.TrCatalog]::Parse([IO.File]::ReadAllText((Join-Path $localization 'game-keys.json')))
 foreach ($entry in $map.Texts.GetEnumerator()) { $gameKeys[$entry.Key] = $entry.Value }
 
-$gameLang = Join-Path $Game 'assets/game/lang'
-$haveGame = Test-Path (Join-Path $gameLang 'en.json')
+$gameLang = "$Game/assets/game/lang" # not Join-Path: it fails when the drive does not exist
+$haveGame = Test-Path "$gameLang/en.json"
 
 function Read-GameLang([string]$Code) {
     $result = [System.Collections.Generic.Dictionary[string, string]]::new([StringComparer]::Ordinal)
@@ -98,15 +103,31 @@ if ($haveGame) {
         elseif ($english[$entry.Value] -cne $text) { "`"$($entry.Key)`": the game's '$($entry.Value)' is `"$($english[$entry.Value])`"" }
     }
     if ($wrong) { $failed = $true; Write-Problems 'game-keys.json:' $wrong }
+
+    # Every language a player can choose. Not with -Language: that is somebody working on one of them.
+    if (-not $Language) {
+        $selector = [Newtonsoft.Json.Linq.JArray]::Parse([IO.File]::ReadAllText((Join-Path $gameLang 'languages.json')))
+        $noFile = foreach ($entry in $selector) {
+            $code = $entry.GetValue('code').ToString()
+            if ($code -ceq 'en') { continue }
+            if ($code -cnotin $Tr::Languages) { "$($code): not in TrKeys.Languages; see 'Adding a language' in src\Localization\README.md" }
+            elseif (-not (Test-Path (Join-Path $localization "lang/$code.json"))) { "$($code): no src\Localization\lang\$code.json; start with -Language $code" }
+        }
+        if ($noFile) { $failed = $true; Write-Problems "Languages the game offers ($Game) that BetterMods has no translation for:" $noFile }
+    }
 }
 else {
-    Write-Host "No game files at '$Game': game-keys.json is not checked and the game's words count as missing." -ForegroundColor Yellow
+    Write-Host "No game files at '$Game': its language list and game-keys.json are not checked and the game's words count as translated." -ForegroundColor Yellow
 }
 
-[IO.File]::WriteAllText((Join-Path $out 'template.json'), $Tr::Template($keys.Keys, $gameKeys))
+# Only when it changed: translators run this for several languages at once.
+$template = $Tr::Template($keys.Keys, $gameKeys)
+$templateFile = Join-Path $out 'template.json'
+if (-not (Test-Path $templateFile) -or [IO.File]::ReadAllText($templateFile) -cne $template) { [IO.File]::WriteAllText($templateFile, $template) }
 
 # ---- the languages
 
+$incomplete = 0
 foreach ($code in ($Language ? @($Language) : $Tr::Languages)) {
     $path = Join-Path $localization "lang/$code.json"
     $json = (Test-Path $path) ? [IO.File]::ReadAllText($path) : '{}'
@@ -125,24 +146,30 @@ foreach ($code in ($Language ? @($Language) : $Tr::Languages)) {
     }
 
     $gameWords = $haveGame ? (Read-GameLang $code) : $null
-    $missing = @($keys.Missing($json) | Where-Object {
-        $All -or -not ($gameWords -and $gameKeys.ContainsKey($_.Key) -and $gameWords.ContainsKey($gameKeys[$_.Key]))
-    })
+    $missing = $keys.Missing($json)
+    $needed = @($missing | Where-Object { -not ($gameKeys.ContainsKey($_.Key) -and (-not $haveGame -or $gameWords.ContainsKey($gameKeys[$_.Key]))) })
+    if ($needed.Count) { $failed = $true; $incomplete++ }
+    $missing = $All ? @($missing) : $needed
     $tooLong = $keys.TooLong($json)
 
     $line = '{0} {1} of {2} missing, {3} wrong, {4} too long' -f $code.PadRight(7), $missing.Count, $keys.Keys.Count, $problems.Count, $tooLong.Count
-    Write-Host $line -ForegroundColor ($problems.Count ? 'Red' : $missing.Count -or $tooLong.Count ? 'Yellow' : 'Green')
+    Write-Host $line -ForegroundColor ($problems.Count -or $needed.Count ? 'Red' : $missing.Count -or $tooLong.Count ? 'Yellow' : 'Green')
 
     if ($Language) {
         Write-Problems 'Wrong:' $problems
         Write-Problems 'Longer than the slot has room for (a warning):' $tooLong
+        if ($code -ceq 'th') {
+            $runs = [regex]::Matches($json, '[\u0E00-\u0E7F]{41,}') | ForEach-Object { "$($_.Length) characters: $($_.Value)" }
+            Write-Problems 'Thai without a space, the game cannot break the line there (a warning):' $runs
+        }
         $file = Join-Path $out "$code.missing.json"
         [IO.File]::WriteAllText($file, $Tr::Blank($code, [BetterMods.Localization.TrKey[]]$missing))
         Write-Host "Still to translate: $file"
     }
 }
 
-Write-Host "$($keys.Keys.Count) keys in $(Join-Path $out 'template.json')"
+Write-Host "$($keys.Keys.Count) keys in $templateFile"
+if ($incomplete) { Write-Host "Texts still to translate in $incomplete language(s): run with -Language <code>, fill in out\<code>.missing.json, -Merge it" -ForegroundColor Red }
 if ($failed) {
     Write-Host 'Strings: FAIL' -ForegroundColor Red
     exit 1
