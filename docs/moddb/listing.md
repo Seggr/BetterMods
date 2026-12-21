@@ -355,4 +355,6 @@ updates, the mod DB browser, Fix dependencies, config files, playstyles, diagnos
 The release notes are only a change summary, built by `.github/scripts/release-notes.sh` from the
 commit subjects since the previous tag: `feat:` commits under **New**, `fix:` under **Fixed**, other
 types under **Changes**, and `docs`, `ci`, `build`, `release`, `chore`, `test` and `style` commits
-left out. Write commit subjects as a player would read them; they become the changelog.
+left out. A replayed copy of a commit that already shipped (same author time and subject, from
+rebasing a version branch) is left out too. Write commit subjects as a player would read them; they
+become the changelog.

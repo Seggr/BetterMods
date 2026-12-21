@@ -40,6 +40,23 @@ else
   range="$tag"
 fi
 
+# The subjects to list, oldest first. A version branch is rebased onto main and keeps its old history
+# through a merge, so the range also holds replayed copies of commits that already shipped. A copy
+# keeps the author time and the subject: skip a commit when both are in the previous release's
+# history, and list the copies inside the range once. Never by subject alone, a new commit may reuse
+# an old one. The empty line separates the two logs.
+subjects() {
+  {
+    if [ -n "$prev" ]; then
+      git log --no-merges --format='%at %s' "$prev"
+    fi
+    echo
+    git log --no-merges --reverse --format='%at %s' "$range"
+  } | awk '
+    $0 == "" { listing = 1; next }
+    !seen[$0]++ && listing { sub(/^[0-9]+ /, ""); print }'
+}
+
 new=()
 fixed=()
 changes=()
@@ -58,7 +75,7 @@ while IFS= read -r subject; do
     docs|ci|build|release|chore|test|tests|style) ;;
     *) changes+=("$text") ;;
   esac
-done < <(git log --no-merges --reverse --format=%s "$range")
+done < <(subjects)
 
 game_line="$(echo "$game" | cut -d. -f1,2)"
 echo "For Vintage Story $game_line ($game or later)."
