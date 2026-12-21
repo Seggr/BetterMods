@@ -675,4 +675,23 @@ namespace BetterMods.Patches
             }
         }
     }
+
+    /// <summary>
+    /// The hover wash over a card's icon button (<see cref="ModCardIconHover"/>): the button is baked into the cell texture, so
+    /// its hover state is drawn after vanilla's own render of the row. Painting only - hit testing, the row highlight and the
+    /// switch stay vanilla. Rows without icon buttons (every row but BetterMods' own) return at once.
+    /// </summary>
+    [HarmonyPatch(typeof(GuiElementModCell), "OnRenderInteractiveElements")]
+    public static class GuiElementModCell_OnRenderInteractiveElements_Patch
+    {
+        [HarmonyPrepare]
+        public static bool Prepare() => PatchTarget.Exists(typeof(GuiElementModCell), "OnRenderInteractiveElements", new[] { typeof(ICoreClientAPI), typeof(float) });
+
+        /// <param name="__0">The method's <c>ICoreClientAPI</c>, by position so a renamed parameter cannot break the patch.</param>
+        [HarmonyPostfix]
+        public static void Postfix(GuiElementModCell __instance, ICoreClientAPI __0)
+        {
+            ModCardIconHover.Render(__instance, __0);
+        }
+    }
 }

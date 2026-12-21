@@ -46,6 +46,7 @@
     <Compile Include="..\..\src\Gui\ModDbBrowserUi.cs" Link="Gui\ModDbBrowserUi.cs" />
     <Compile Include="..\..\src\Gui\LabelWrap.cs" Link="Gui\LabelWrap.cs" />
     <Compile Include="..\..\src\Gui\ModManagerLayoutRules.cs" Link="Gui\ModManagerLayoutRules.cs" />
+    <Compile Include="..\..\src\Gui\ModCardIconRules.cs" Link="Gui\ModCardIconRules.cs" />
     <!-- Config editor core: every src\Config file except ConfigCatalog.cs (the game edge). The IO
          ones (discovery, declaration reader, file IO) take paths as parameters and use only
          System.IO / System.IO.Compression. -->

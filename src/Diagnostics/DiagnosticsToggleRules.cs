@@ -9,7 +9,7 @@ namespace BetterMods.Diagnostics
         /// <summary>The pulse glyph: <c>Diagnostics.Enabled</c> is on.</summary>
         Plain,
 
-        /// <summary>The pulse glyph with a red diagonal slash: <c>Diagnostics.Enabled</c> is off.</summary>
+        /// <summary>The pulse glyph, muted and crossed by a diagonal slash: <c>Diagnostics.Enabled</c> is off.</summary>
         Slashed
     }
 
