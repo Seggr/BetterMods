@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Text;
 using BetterMods.Localization;
+using BetterMods.Updates;
 
 namespace BetterMods
 {
@@ -62,7 +63,7 @@ namespace BetterMods
                 string line = part.Replace('\t', ' ').TrimEnd();
                 if (line.Length == 0) continue;
 
-                if (maxChars > 3 && line.Length > maxChars) line = line.Substring(0, maxChars - 3) + "...";
+                if (maxChars > 3 && line.Length > maxChars) line = line.Substring(0, ModUpdateRules.CutPoint(line, maxChars - 3)) + "...";
                 lines.Add(line);
             }
 

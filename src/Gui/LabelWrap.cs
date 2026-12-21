@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using BetterMods.Updates;
 
 namespace BetterMods.Gui
 {
@@ -89,7 +90,7 @@ namespace BetterMods.Gui
                 else high = mid - 1;
             }
 
-            return low <= 0 ? Ellipsis : text.Substring(0, low).TrimEnd() + Ellipsis;
+            return low <= 0 ? Ellipsis : text.Substring(0, ModUpdateRules.CutPoint(text, low)).TrimEnd() + Ellipsis;
         }
 
         /// <summary>The most leading characters whose (end-trimmed) text fits; 0 when not even one does.</summary>
@@ -109,7 +110,7 @@ namespace BetterMods.Gui
 
         /// <summary>
         /// The best break position in 1..<paramref name="fit"/> (the line takes the characters before
-        /// it): the last word boundary, else <paramref name="fit"/> itself. A boundary that would
+        /// it): the last word boundary, else <paramref name="fit"/>, moved off a letter's marks. A boundary that would
         /// leave the line under a third of what fits is ignored, so a long word is split rather than
         /// leaving a stub.
         /// </summary>
@@ -124,7 +125,7 @@ namespace BetterMods.Gui
                 if (IsBreak(text, i)) return i;
             }
 
-            return fit;
+            return ModUpdateRules.CutPoint(text, fit);
         }
 
         /// <summary>True when a line may end before index <paramref name="i"/> (between i-1 and i).</summary>

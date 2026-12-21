@@ -3,7 +3,7 @@ using Xunit;
 
 namespace BetterMods.Tests
 {
-    /// <summary><see cref="ModUpdateRules.DisplayLine"/> (shown text) against <see cref="ModUpdateRules.AsciiLine"/> (identifiers).</summary>
+    /// <summary><see cref="ModUpdateRules.DisplayLine"/> (shown text) against <see cref="ModUpdateRules.AsciiLine"/> (identifiers), and where a text may be cut.</summary>
     public class DisplayTextTests
     {
         private const string Emoji = "\U0001F600";
@@ -94,6 +94,31 @@ namespace BetterMods.Tests
             Assert.Equal("abcde...", ModUpdateRules.DisplayLine("abcdee\u0301\u0323fghij", 10));
             // Nothing but marks: still cut, still bounded.
             Assert.Equal(10, ModUpdateRules.DisplayLine(new string('\u0301', 50), 10).Length);
+        }
+
+        [Theory]
+        [InlineData("abcdef", 3, 3)]
+        [InlineData("abcdef", 6, 6)]
+        [InlineData("abcdef", 99, 6)]                      // over-long: all of it
+        [InlineData("abcdef", 0, 0)]
+        [InlineData("abcdef", -1, 0)]
+        [InlineData("", 3, 0)]
+        [InlineData(null, 3, 0)]
+        [InlineData("abe\u0301c", 3, 2)]                   // between a letter and its accent
+        [InlineData("abe\u0301c", 4, 4)]                   // after the accent
+        [InlineData("a\u0E17\u0E35\u0E48b", 2, 1)]         // Thai letter with two marks
+        [InlineData("a\u0E17\u0E35\u0E48b", 3, 1)]
+        [InlineData("a\u0E17\u0E35\u0E48b", 4, 4)]
+        [InlineData("a\u0E19\u0E49\u0E33b", 3, 1)]         // before SARA AM, which follows a mark
+        [InlineData("\u0E01\u0E19\u0E33", 2, 1)]           // before SARA AM
+        [InlineData("a\ud83d\ude00b", 2, 1)]               // inside a surrogate pair
+        [InlineData("a\ud83d\ude00b", 3, 3)]
+        [InlineData("a\ud83d\ude00\u0301b", 3, 1)]         // a pair with a mark on it
+        [InlineData("\u0301\u0301\u0301\u0301", 2, 2)]     // only marks: no better place
+        [InlineData("\u0E17\u0E35\u0E48b", 2, 2)]          // the first letter's own marks: the same
+        public void CutPoint_KeepsCharactersWhole(string text, int length, int expected)
+        {
+            Assert.Equal(expected, ModUpdateRules.CutPoint(text, length));
         }
 
         [Fact]

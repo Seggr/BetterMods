@@ -569,7 +569,7 @@ namespace BetterMods.Gui
             if (string.IsNullOrEmpty(name)) return Tr.C("in place of a name, as in \"Play with {0}\"", "profile");
             if (name.Length <= ButtonNameLimit) return name;
 
-            return name.Substring(0, ButtonNameLimit - 1).TrimEnd() + "...";
+            return name.Substring(0, Updates.ModUpdateRules.CutPoint(name, ButtonNameLimit - 1)).TrimEnd() + "...";
         }
     }
 }

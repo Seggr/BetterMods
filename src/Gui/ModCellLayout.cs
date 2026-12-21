@@ -258,7 +258,7 @@ namespace BetterMods.Gui
                     else high = mid - 1;
                 }
 
-                return low <= 0 ? Ellipsis : text.Substring(0, low).TrimEnd() + Ellipsis;
+                return low <= 0 ? Ellipsis : text.Substring(0, Updates.ModUpdateRules.CutPoint(text, low)).TrimEnd() + Ellipsis;
             }
             catch (Exception e)
             {

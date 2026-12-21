@@ -1635,7 +1635,7 @@ namespace BetterMods.Updates
 
             string text = ModUpdateRules.StripHtml(inner).Replace('\n', ' ').Replace('\r', ' ');
             text = BlankRuns.Replace(text, " ").Trim();
-            if (text.Length > 80) text = text.Substring(0, 80).Trim();
+            if (text.Length > 80) text = text.Substring(0, ModUpdateRules.CutPoint(text, 80)).Trim();
             return text;
         }
 
@@ -1742,7 +1742,7 @@ namespace BetterMods.Updates
                     string plain = AnyTag.Replace(inner, "").Replace("&lt;", "<").Replace("&gt;", ">").Trim();
                     plain = BlankRuns.Replace(plain, " ");
                     if (plain.Length == 0) continue;
-                    if (plain.Length > 80) plain = plain.Substring(0, 80).Trim();
+                    if (plain.Length > 80) plain = plain.Substring(0, ModUpdateRules.CutPoint(plain, 80)).Trim();
 
                     headers.Add(new DescriptionHeader { Vtml = inner, PlainText = plain });
                 }

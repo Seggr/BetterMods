@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using BetterMods.Gui;
 using Xunit;
 
@@ -11,6 +12,12 @@ namespace BetterMods.Tests
         private static readonly Func<string, double> Measure = s => s.Length * 8;
 
         private static double Chars(int count) => count * 8;
+
+        /// <summary>Thai for "there is water here": no spaces, letters with one or two marks, and a SARA AM (U+0E33) at the end.</summary>
+        private const string Thai = "\u0E17\u0E35\u0E48\u0E19\u0E35\u0E48\u0E21\u0E35\u0E19\u0E49\u0E33";
+
+        /// <summary>Whether a text starting with <paramref name="c"/> was cut off the letter that sits under it.</summary>
+        private static bool SitsOnTheLetterBefore(char c) => c == '\u0E33' || CharUnicodeInfo.GetUnicodeCategory(c) == UnicodeCategory.NonSpacingMark;
 
         // ---------------------------------------------------------------- Wrap
 
@@ -109,6 +116,21 @@ namespace BetterMods.Tests
             Assert.Equal(new[] { "ReplaceWorldMapFrame" }, LabelWrap.Wrap("ReplaceWorldMapFrame", Chars(13), late, 2));
         }
 
+        [Fact]
+        public void Wrap_Thai_KeepsMarksWithTheirLetter()
+        {
+            // 5 fit, but the 5th and 6th are the marks of the 4th
+            Assert.Equal(new[] { "\u0E17\u0E35\u0E48", "\u0E19\u0E35\u0E48\u0E21\u0E35", "\u0E19\u0E49\u0E33" }, LabelWrap.Wrap(Thai, Chars(5), Measure, 9));
+
+            for (int width = 3; width <= Thai.Length; width++) // 3: the longest letter with its marks
+            {
+                List<string> lines = LabelWrap.Wrap(Thai, Chars(width), Measure, 99);
+                Assert.Equal(Thai, string.Concat(lines));
+                Assert.All(lines, l => Assert.False(SitsOnTheLetterBefore(l[0]), "width " + width));
+                Assert.All(lines, l => Assert.True(Measure(l) <= Chars(width), "width " + width));
+            }
+        }
+
         // ---------------------------------------------------------------- Elide
 
         [Fact]
@@ -123,6 +145,22 @@ namespace BetterMods.Tests
             Assert.Equal("abcdefg...", LabelWrap.Elide("abcdefghijklmnop", Chars(10), Measure));
             // no trailing space before the ellipsis
             Assert.Equal("abc...", LabelWrap.Elide("abc defghij", Chars(7), Measure));
+        }
+
+        [Fact]
+        public void Elide_Thai_KeepsMarksWithTheirLetter()
+        {
+            Assert.Equal("\u0E17\u0E35\u0E48...", LabelWrap.Elide(Thai, Chars(8), Measure));
+
+            for (int width = 6; width < Thai.Length; width++) // 6: the first letter with its marks, and the ellipsis
+            {
+                string cut = LabelWrap.Elide(Thai, Chars(width), Measure);
+                Assert.EndsWith(LabelWrap.Ellipsis, cut, StringComparison.Ordinal);
+                string kept = cut.Substring(0, cut.Length - LabelWrap.Ellipsis.Length);
+                Assert.NotEmpty(kept);
+                Assert.StartsWith(kept, Thai, StringComparison.Ordinal);
+                Assert.False(SitsOnTheLetterBefore(Thai[kept.Length]), "width " + width);
+            }
         }
 
         [Fact]

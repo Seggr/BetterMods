@@ -108,6 +108,17 @@ namespace BetterMods.Tests
             Assert.Equal(10, lines[0].Length);
         }
 
+        [Theory]
+        [InlineData("abcde\u0301fghij", "abcd...")]             // 5 would be kept, the 6th is the accent of the 5th
+        [InlineData("abcd\u0E17\u0E35\u0E48xyz", "abcd...")]    // a Thai letter and its marks
+        [InlineData("abcd\u0E19\u0E33xyz", "abcd...")]          // Thai SARA AM
+        [InlineData("abcd\ud83d\ude00xyz", "abcd...")]          // a surrogate pair
+        [InlineData("abce\u0301fghij", "abce\u0301...")]        // the accent is still kept
+        public void SplitMessage_LongLine_NotCutInsideACharacter(string text, string expected)
+        {
+            Assert.Equal(new[] { expected }, OperationLogRules.SplitMessage(text, 8));
+        }
+
         [Fact]
         public void SplitMessage_LineAtMaxChars_Untouched()
         {

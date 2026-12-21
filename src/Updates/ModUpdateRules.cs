@@ -685,15 +685,28 @@ namespace BetterMods.Updates
         {
             if (maxLength <= 3 || line.Length <= maxLength) return line;
 
-            int cut = maxLength - 3;
-            while (cut > 0 && IsCombiningMark(line[cut])) cut--;
-            if (cut == 0) cut = maxLength - 3;
+            return line.Substring(0, CutPoint(line, maxLength - 3)).TrimEnd() + "...";
+        }
 
-            return line.Substring(0, cut).TrimEnd() + "...";
+        /// <summary>
+        /// Where to cut <paramref name="text"/> to keep at most <paramref name="length"/> characters: moved back
+        /// so that the cut separates neither combining marks from the character they sit on nor a surrogate
+        /// pair. <paramref name="length"/> itself when there is no such place.
+        /// </summary>
+        public static int CutPoint(string text, int length)
+        {
+            if (string.IsNullOrEmpty(text) || length <= 0) return 0;
+            if (length >= text.Length) return text.Length;
+
+            int cut = length;
+            while (cut > 0 && (IsCombiningMark(text[cut]) || char.IsSurrogatePair(text[cut - 1], text[cut]))) cut--;
+            return cut > 0 ? cut : length;
         }
 
         private static bool IsCombiningMark(char c)
         {
+            if (c == 0x0E33) return true; // Thai SARA AM: half of it sits on the letter before
+
             UnicodeCategory category = CharUnicodeInfo.GetUnicodeCategory(c);
             return category == UnicodeCategory.NonSpacingMark || category == UnicodeCategory.SpacingCombiningMark || category == UnicodeCategory.EnclosingMark;
         }
