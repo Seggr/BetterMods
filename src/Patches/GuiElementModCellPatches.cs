@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Reflection;
 using System.Reflection.Emit;
 using BetterMods.Gui;
+using BetterMods.Localization;
 using BetterMods.Updates;
 using Cairo;
 using HarmonyLib;
@@ -548,7 +549,8 @@ namespace BetterMods.Patches
                     if (ModCellLayout.IsCompact(__instance.cell) && WarningIconRef != null)
                     {
                         WarningIconRef(__instance) = null;
-                        ModCard.SetVersionWarning(__instance.cell, "For " + ModUpdateRules.AsciiLine(dependency.Version, 16));
+                        // tr: small badge on a mod row, before a game version ("For 1.21.0"); max 14
+                        ModCard.SetVersionWarning(__instance.cell, Tr.C("made for game version", "For {0}", ModUpdateRules.DisplayLine(dependency.Version, 16)));
                     }
                 }
             }

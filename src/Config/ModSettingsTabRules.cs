@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using BetterMods.Localization;
 
 namespace BetterMods.Config
 {
@@ -77,8 +78,9 @@ namespace BetterMods.Config
             if (tab?.GuessedFiles == null || tab.GuessedFiles.Count == 0) return null;
 
             string files = string.Join(", ", tab.GuessedFiles);
-            return GuessedMark.Trim() + " Guessed from the name: " + files
-                   + (tab.Guessed ? ". The mod does not say these are its settings." : ".");
+            return GuessedMark.Trim() + " " + (tab.Guessed
+                ? Tr.T("Guessed from the name: {0}. The mod does not say these are its settings.", files) // tr: {0} is one or more file names
+                : Tr.T("Guessed from the name: {0}.", files)); // tr: {0} is one or more file names
         }
 
         /// <summary>

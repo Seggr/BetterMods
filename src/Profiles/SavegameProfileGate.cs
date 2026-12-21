@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using BetterMods.Gui;
+using BetterMods.Localization;
 using HarmonyLib;
 using Vintagestory.API.Client;
 using Vintagestory.Client;
@@ -471,7 +472,7 @@ namespace BetterMods.Profiles
                 else if (choice == ProfileMismatchChoice.PlayWithActive) applyProfileId = gate.ApplyOnPlayId;
                 else if (choice == ProfileMismatchChoice.MigrateBound)
                 {
-                    applyProfileId = MigrateForWorld(screenManager, gate.MigrateSourceId, out string problem);
+                    applyProfileId = MigrateForWorld(screenManager, gate.MigrateSourceId, out TrMessage problem);
                     if (applyProfileId == null)
                     {
                         // Nothing is started: the player asked for the copy, not for the mods set now.
@@ -549,14 +550,14 @@ namespace BetterMods.Profiles
         /// <paramref name="problem"/> saying why. The world is rebound to the copy by the ordinary
         /// <see cref="RecordBinding"/> once the copy has been applied.
         /// </summary>
-        private static string MigrateForWorld(ScreenManager screenManager, string sourceId, out string problem)
+        private static string MigrateForWorld(ScreenManager screenManager, string sourceId, out TrMessage problem)
         {
             problem = null;
 
             List<InstalledModVersions> installed = InstalledModScanner.MenuModVersions(screenManager, out bool reliable);
             if (!reliable)
             {
-                problem = "The installed mod list could not be read, so the copy cannot be matched to your mods. Press Reload Mods on the mods screen and try again.";
+                problem = Tr.Both(() => Tr.T("The installed mod list could not be read, so the copy cannot be matched to your mods. Press Reload Mods on the mods screen and try again."));
                 return null;
             }
 
@@ -564,7 +565,8 @@ namespace BetterMods.Profiles
             ModProfile copy = ProfileStore.CreateMigratedCopy(sourceId, installed);
             if (copy == null)
             {
-                problem = (ProfileStore.TakeWriteProblem() ?? "The copy could not be created (see the log)") + ".";
+                TrMessage why = ProfileStore.TakeWriteProblem() ?? Tr.Both(() => Tr.T("The copy could not be created (see the log)"));
+                problem = new TrMessage(why.English + ".", why.Local + ".");
                 return null;
             }
 
@@ -572,18 +574,18 @@ namespace BetterMods.Profiles
         }
 
         /// <summary>Says why no copy was made, then goes back to the world list. Never throws.</summary>
-        private static void ShowMigrateFailure(ScreenManager screenManager, string problem)
+        private static void ShowMigrateFailure(ScreenManager screenManager, TrMessage problem)
         {
-            BetterModsModSystem.Logger?.Error("[BetterMods] Could not copy the world's profile for this game version: " + problem);
+            BetterModsModSystem.Logger?.Error("[BetterMods] Could not copy the world's profile for this game version: " + problem?.English);
 
             try
             {
                 screenManager.LoadScreen(new GuiScreenBetterModsConfirm(
-                    "Profile not copied",
-                    (problem ?? "").Replace("<", "(").Replace(">", ")") + "\n\nThe world was not started.",
+                    Tr.T("Profile not copied"),
+                    (problem?.Local ?? "").Replace("<", "(").Replace(">", ")") + "\n\n" + Tr.T("The world was not started."),
                     null, null,
                     _ => screenManager.LoadAndCacheScreen(typeof(GuiScreenSingleplayer)),
-                    screenManager, null, cancelLabel: "OK", onlyCancel: true));
+                    screenManager, null, cancelLabel: Tr.T("OK"), onlyCancel: true, popupKind: PopupKinds.Failed));
             }
             catch (Exception e)
             {
@@ -606,7 +608,7 @@ namespace BetterMods.Profiles
             if (switching) ProfileStore.TakeWriteProblem();
 
             bool applied = !switching || ProfileStore.ApplyProfile(applyProfileId);
-            string problem = switching ? ProfileStore.TakeWriteProblem() : null;
+            TrMessage problem = switching ? ProfileStore.TakeWriteProblem() : null;
 
             if (!applied)
             {
@@ -614,10 +616,10 @@ namespace BetterMods.Profiles
                 // using a profile - least of all the one the player just switched away from. Noted
                 // before the sync below, which throws when the live setting cannot be read.
                 failedSwitchNotice =
-                    "Could not switch mod profiles for this world, so it loaded with the mods that were already set. " + problem + ".";
+                    Tr.T("Could not switch mod profiles for this world, so it loaded with the mods that were already set.") + " " + problem?.Local + ".";
 
                 BetterModsModSystem.Logger?.Error(
-                    "[BetterMods] Could not switch profile for this world (" + problem +
+                    "[BetterMods] Could not switch profile for this world (" + problem?.English +
                     "); it starts with the current mods, and its profile binding and recorded mods are left alone.");
             }
 
@@ -851,16 +853,16 @@ namespace BetterMods.Profiles
                 // What the world really loaded with: the other version's profile when that one was
                 // applied, else the active profile.
                 string loadedWith = appliedOther != null
-                    ? appliedOther.Name + "\" (a profile for " + ProfileGameVersionRules.Label(appliedOther.GameVersion) + ")"
-                    : active.Name + "\"";
+                    ? Tr.T("\"{0}\" (a profile for {1})", appliedOther.Name, ProfileGameVersionRules.Label(appliedOther.GameVersion)) // tr: profile name and game version, inside a sentence
+                    : "\"" + active.Name + "\"";
 
                 if (appliedOther != null)
                 {
                     BetterModsModSystem.Logger?.Notification(
                         "[BetterMods] World '" + savegameId + "' loaded with the mods of profile '" + appliedOther.Name + "', which is for " +
-                        ProfileGameVersionRules.Label(appliedOther.GameVersion) + ".");
+                        ProfileGameVersionRules.LogLabel(appliedOther.GameVersion) + ".");
 
-                    lines.Add("This world loaded with the mods of \"" + loadedWith + ".");
+                    lines.Add(Tr.T("This world loaded with the mods of {0}.", loadedWith)); // tr: {0} is a profile name in quotes
                 }
 
                 string otherId = appliedOther?.Id ?? active.Id;
@@ -868,19 +870,14 @@ namespace BetterMods.Profiles
                 {
                     ModProfile bound = ProfileStore.FindProfile(boundId);
                     string boundName = string.IsNullOrWhiteSpace(bound?.Name) ? boundId : bound.Name;
-                    if (bound != null && !ProfileStore.IsForThisClient(bound))
-                    {
-                        boundName += "\" (made for " + ProfileGameVersionRules.Label(bound.GameVersion) + ")";
-                    }
-                    else
-                    {
-                        boundName += "\"";
-                    }
+                    boundName = bound != null && !ProfileStore.IsForThisClient(bound)
+                        ? Tr.T("\"{0}\" (made for {1})", boundName, ProfileGameVersionRules.Label(bound.GameVersion)) // tr: profile name and game version, inside a sentence
+                        : "\"" + boundName + "\"";
 
                     BetterModsModSystem.Logger?.Notification(
                         "[BetterMods] World '" + savegameId + "' is bound to profile '" + boundId + "' but loaded with '" + (appliedOther ?? active).Name + "'.");
 
-                    lines.Add("This world is bound to the mod profile \"" + boundName + ", but it loaded with \"" + loadedWith + ".");
+                    lines.Add(Tr.T("This world is bound to the mod profile {0}, but it loaded with {1}.", boundName, loadedWith)); // tr: {0} and {1} are profile names in quotes
                 }
 
                 if (previous != null && loaded != null)
@@ -894,15 +891,16 @@ namespace BetterMods.Profiles
                     ModListComparison comparison = WorldModList.Compare(previous, loaded);
                     if (comparison.Missing.Count > 0)
                     {
-                        lines.Add(comparison.Missing.Count + " mod" + (comparison.Missing.Count == 1 ? "" : "s")
-                                  + " this world previously loaded with " + (comparison.Missing.Count == 1 ? "is" : "are")
-                                  + " not enabled: " + Summarise(comparison.Missing) + ".");
+                        lines.Add(Tr.N(comparison.Missing.Count,
+                            "{0} mod this world previously loaded with is not enabled: {1}.",
+                            "{0} mods this world previously loaded with are not enabled: {1}.",
+                            Summarise(comparison.Missing)));
                     }
                 }
 
                 if (lines.Count == 0) return;
 
-                lines.Add("Return to the main menu and start it again to be offered the switch.");
+                lines.Add(Tr.T("Return to the main menu and start it again to be offered the switch."));
 
                 QueueNotice(api, lines);
             }
@@ -949,7 +947,7 @@ namespace BetterMods.Profiles
             string joined = string.Join(", ", entries.GetRange(0, shown));
 
             int rest = entries.Count - shown;
-            return rest > 0 ? joined + " and " + rest + " more" : joined;
+            return rest > 0 ? Tr.N(rest, "{1} and {0} more", "{1} and {0} more", joined) : joined; // tr: {1} is a list of mods
         }
 
         /// <summary>Drops blanks from a mod list, preserving the null / empty distinction.</summary>

@@ -1,4 +1,5 @@
 using System;
+using BetterMods.Localization;
 using Cairo;
 using Vintagestory.API.Client;
 using Vintagestory.API.Config;
@@ -16,7 +17,7 @@ namespace BetterMods.Gui
     /// <c>RuntimeEnv.GUIScale</c>, sidebar hidden so it cannot navigate away mid-run, re-centred on the
     /// full window, <see cref="ShouldDisposePreviousScreen"/> false so the screen underneath survives.
     /// </para>
-    /// <para>ASCII only - Cairo's toy font API does no glyph fallback.</para>
+    /// <para>Our own wording is ASCII (Cairo's toy font API does no glyph fallback); text from outside goes through <c>ModUpdateRules.DisplayLine</c>.</para>
     /// </summary>
     public class GuiScreenBetterModsProgress : GuiScreen
     {
@@ -37,7 +38,7 @@ namespace BetterMods.Gui
         public GuiScreenBetterModsProgress(string title, Func<string> status, ScreenManager screenManager, GuiScreen parentScreen)
             : base(screenManager, parentScreen)
         {
-            this.title = Updates.ModUpdateRules.AsciiLine(string.IsNullOrWhiteSpace(title) ? "Please wait" : title, 80);
+            this.title = Updates.ModUpdateRules.DisplayLine(string.IsNullOrWhiteSpace(title) ? Tr.T("Please wait") : title, 80);
             this.status = status;
 
             // A modal wait: see GuiScreenProfileMismatch for why the sidebar is hidden.
@@ -76,7 +77,7 @@ namespace BetterMods.Gui
         {
             try
             {
-                return Updates.ModUpdateRules.AsciiLine(status?.Invoke() ?? "", 400);
+                return Updates.ModUpdateRules.DisplayLine(status?.Invoke() ?? "", 400);
             }
             catch (Exception)
             {

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
+using BetterMods.Localization;
 using BetterMods.Updates;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
@@ -15,7 +16,7 @@ namespace BetterMods.Profiles
         public string ModId;
         public string Version;
 
-        /// <summary>Display only, may be empty. ASCII-cleaned and capped on read and write.</summary>
+        /// <summary>Display only, may be empty. Cleaned (any script) and capped on read and write.</summary>
         public string Name = "";
     }
 
@@ -52,7 +53,8 @@ namespace BetterMods.Profiles
     /// A file arrives from another player (a file someone sent, or the clipboard), so everything read
     /// here is treated as hostile: the text is size-capped before parsing, loaded into a
     /// <see cref="JObject"/> (LINQ to JSON - no type binding, nothing instantiated) with a depth cap,
-    /// every string is bounded and ASCII-cleaned, every mod id and version must be a plain token
+    /// every string is bounded and cleaned (names and the description keep their script, <c>gameVersion</c>
+    /// and <c>exportedBy</c> are reduced to ASCII), every mod id and version must be a plain token
     /// (<see cref="IsValidModId"/>, <see cref="IsValidVersion"/>), and the mod list has a hard cap.
     /// </para>
     /// <para>
@@ -153,7 +155,7 @@ namespace BetterMods.Profiles
         // ---------------------------------------------------------------- reading
 
         /// <summary>
-        /// Parses a shared profile. Returns null, with <paramref name="error"/> set to a short ASCII
+        /// Parses a shared profile. Returns null, with <paramref name="error"/> set to a short
         /// reason, when the text (a leading byte-order mark dropped first) is empty, larger than
         /// <see cref="MaxChars"/>, not a JSON object (or nested deeper than <see cref="MaxJsonDepth"/>),
         /// carries a <c>format</c> marker other than <see cref="FormatName"/>, has no <c>mods</c> array,
@@ -176,13 +178,13 @@ namespace BetterMods.Profiles
 
                 if (string.IsNullOrWhiteSpace(json))
                 {
-                    error = "the text is empty";
+                    error = Tr.T("the text is empty"); // tr: why an import failed, after a colon
                     return null;
                 }
 
                 if (json.Length > MaxChars)
                 {
-                    error = "it is larger than " + (MaxChars / 1024) + " KB";
+                    error = Tr.T("it is larger than {0} KB", MaxChars / 1024);
                     return null;
                 }
 
@@ -209,19 +211,19 @@ namespace BetterMods.Profiles
                     // Trailing content after the object would mean this is not one profile file.
                     if (root != null && reader.Read() && reader.TokenType != JsonToken.Comment)
                     {
-                        error = "it is not a single JSON object";
+                        error = Tr.T("it is not a single JSON object");
                         return null;
                     }
                 }
                 catch (Exception e)
                 {
-                    error = "it is not valid JSON (" + ModUpdateRules.AsciiLine(e.Message, 120) + ")";
+                    error = Tr.T("it is not valid JSON ({0})", ModUpdateRules.DisplayLine(e.Message, 120));
                     return null;
                 }
 
                 if (root == null)
                 {
-                    error = "it is not a JSON object";
+                    error = Tr.T("it is not a JSON object");
                     return null;
                 }
 
@@ -231,27 +233,27 @@ namespace BetterMods.Profiles
                     string format = StringOf(formatToken);
                     if (!string.Equals(format?.Trim(), FormatName, StringComparison.OrdinalIgnoreCase))
                     {
-                        error = "it is not a BetterMods profile (format \"" + ModUpdateRules.AsciiLine(format ?? formatToken.Type.ToString(), 40) + "\")";
+                        error = Tr.T("it is not a BetterMods profile (format \"{0}\")", ModUpdateRules.DisplayLine(format ?? formatToken.Type.ToString(), 40));
                         return null;
                     }
                 }
 
                 if (!(root["mods"] is JArray list))
                 {
-                    error = "it has no \"mods\" list";
+                    error = Tr.T("it has no \"mods\" list"); // tr: "mods" is a field name in the file, keep it
                     return null;
                 }
 
                 if (list.Count > MaxMods)
                 {
-                    error = "it lists more than " + MaxMods + " mods";
+                    error = Tr.N(MaxMods, "it lists more than {0} mod", "it lists more than {0} mods");
                     return null;
                 }
 
                 SharedProfile profile = new SharedProfile
                 {
-                    Name = ModUpdateRules.AsciiLine(StringOf(root["name"]), MaxNameLength),
-                    Description = ModUpdateRules.AsciiLine(StringOf(root["description"]), MaxDescriptionLength),
+                    Name = ModUpdateRules.DisplayLine(StringOf(root["name"]), MaxNameLength),
+                    Description = ModUpdateRules.DisplayLine(StringOf(root["description"]), MaxDescriptionLength),
                     GameVersion = ModUpdateRules.AsciiLine(StringOf(root["gameVersion"]), MaxInfoLength),
                     ExportedBy = ModUpdateRules.AsciiLine(StringOf(root["exportedBy"]), MaxInfoLength)
                 };
@@ -280,7 +282,7 @@ namespace BetterMods.Profiles
                 // with no mods, the unreadable ones counted in SkippedEntries.
                 if (list.Count > 0 && profile.Mods.Count == 0 && reserved == 0)
                 {
-                    error = "none of its " + list.Count + " mod entries is usable";
+                    error = Tr.N(list.Count, "none of its {0} mod entries is usable", "none of its {0} mod entries is usable");
                     return null;
                 }
 
@@ -289,7 +291,7 @@ namespace BetterMods.Profiles
             catch (Exception e)
             {
                 // Total by contract; anything unforeseen is still just "unreadable".
-                error = "it could not be read (" + ModUpdateRules.AsciiLine(e.Message, 120) + ")";
+                error = Tr.T("it could not be read ({0})", ModUpdateRules.DisplayLine(e.Message, 120));
                 return null;
             }
         }
@@ -306,7 +308,7 @@ namespace BetterMods.Profiles
             {
                 ModId = modId,
                 Version = version,
-                Name = ModUpdateRules.AsciiLine(StringOf(item["name"]), MaxModNameLength)
+                Name = ModUpdateRules.DisplayLine(StringOf(item["name"]), MaxModNameLength)
             };
         }
 
@@ -328,7 +330,7 @@ namespace BetterMods.Profiles
         {
             profile ??= new SharedProfile();
 
-            string name = ModUpdateRules.AsciiLine(profile.Name, MaxNameLength);
+            string name = ModUpdateRules.DisplayLine(profile.Name, MaxNameLength);
             if (string.IsNullOrEmpty(name)) name = DefaultName;
 
             JObject root = new JObject
@@ -338,7 +340,7 @@ namespace BetterMods.Profiles
                 ["name"] = name
             };
 
-            string description = ModUpdateRules.AsciiLine(profile.Description, MaxDescriptionLength);
+            string description = ModUpdateRules.DisplayLine(profile.Description, MaxDescriptionLength);
             if (!string.IsNullOrEmpty(description)) root["description"] = description;
 
             root["gameVersion"] = ModUpdateRules.AsciiLine(profile.GameVersion, MaxInfoLength);
@@ -366,7 +368,7 @@ namespace BetterMods.Profiles
                     ["version"] = mod.Version
                 };
 
-                string modName = ModUpdateRules.AsciiLine(mod.Name, MaxModNameLength);
+                string modName = ModUpdateRules.DisplayLine(mod.Name, MaxModNameLength);
                 if (!string.IsNullOrEmpty(modName)) item["name"] = modName;
 
                 mods.Add(item);

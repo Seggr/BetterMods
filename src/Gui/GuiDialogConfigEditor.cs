@@ -1,5 +1,6 @@
 using System;
 using BetterMods.Config;
+using BetterMods.Localization;
 using Vintagestory.API.Client;
 using Vintagestory.API.Config;
 
@@ -132,7 +133,7 @@ namespace BetterMods.Gui
 
                 GuiComposer composer = capi.Gui.CreateCompo(ComposerName, ElementStdBounds.AutosizedMainDialog)
                     .AddShadedDialogBG(bgBounds)
-                    .AddDialogTitleBar("Settings: " + editor.Title, OnTitleBarClose)
+                    .AddDialogTitleBar(Tr.T("Settings: {0}", editor.Title), OnTitleBarClose)
                     .BeginChildElements(bgBounds);
 
                 editor.Compose(composer, TitleBarHeight, width, height);

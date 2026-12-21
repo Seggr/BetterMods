@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using BetterMods.Localization;
 using BetterMods.Profiles;
 using Vintagestory.API.Common;
 using Vintagestory.API.Config;
@@ -57,7 +58,7 @@ namespace BetterMods.Updates
         public Action<string, string, string, Action<bool>> Confirm;
 
         /// <summary>The one-line outcome (and progress), with whether it is a problem. Required.</summary>
-        public Action<string, bool> Report;
+        public Action<TrMessage, bool> Report;
     }
 
     /// <summary>
@@ -111,9 +112,9 @@ namespace BetterMods.Updates
 
             public readonly List<string> Enabled = new List<string>();
             public readonly List<string> Installed = new List<string>();
-            public readonly Dictionary<string, string> Failed = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            public readonly Dictionary<string, TrMessage> Failed = new Dictionary<string, TrMessage>(StringComparer.OrdinalIgnoreCase);
             public readonly HashSet<string> Attempted = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            public readonly List<string> Notes = new List<string>();
+            public readonly List<TrMessage> Notes = new List<TrMessage>();
         }
 
         private sealed class Resolution
@@ -121,13 +122,13 @@ namespace BetterMods.Updates
             public DependencyDownload Need;
             public string Version;
             public string OlderGameVersion;
-            public string Error;
+            public TrMessage Error;
         }
 
         private static FixRun running;
 
         /// <summary>The last outcome per root mod id, for its card's tooltip. Session only.</summary>
-        private static readonly Dictionary<string, List<string>> LastOutcomes = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
+        private static readonly Dictionary<string, List<TrMessage>> LastOutcomes = new Dictionary<string, List<TrMessage>>(StringComparer.OrdinalIgnoreCase);
 
         public static bool IsRunning => running != null;
 
@@ -141,11 +142,11 @@ namespace BetterMods.Updates
         /// <summary>The mod whose dependencies are being fixed right now, or null.</summary>
         public static string RunningModId => running?.RootModId;
 
-        /// <summary>What the last fix of <paramref name="modId"/> could not do, as ASCII lines; empty when it all worked or never ran.</summary>
+        /// <summary>What the last fix of <paramref name="modId"/> could not do, as lines to show; empty when it all worked or never ran.</summary>
         public static IReadOnlyList<string> LastProblemsFor(string modId)
         {
-            if (string.IsNullOrEmpty(modId) || !LastOutcomes.TryGetValue(modId, out List<string> lines)) return Array.Empty<string>();
-            return lines;
+            if (string.IsNullOrEmpty(modId) || !LastOutcomes.TryGetValue(modId, out List<TrMessage> lines)) return Array.Empty<string>();
+            return lines.ConvertAll(line => line.Local);
         }
 
         // ---------------------------------------------------------------- view
@@ -225,19 +226,19 @@ namespace BetterMods.Updates
             {
                 if (running != null)
                 {
-                    surface.Report("Already fixing the dependencies of " + running.RootModId + " - wait for it to finish", true);
+                    surface.Report(Tr.Both(() => Tr.T("Already fixing the dependencies of {0} - wait for it to finish", running.RootModId)), true);
                     return false;
                 }
 
                 if (ProfileStore.PersistenceSuspended)
                 {
-                    surface.Report("Not fixing dependencies - profile config unreadable", true);
+                    surface.Report(Tr.Both(() => Tr.T("Not fixing dependencies - profile config unreadable")), true);
                     return false;
                 }
 
                 if (surface.CanDownload && ModUpdateService.IsInstalling)
                 {
-                    surface.Report("Not fixing dependencies while mods are being installed - try again when it finishes", true);
+                    surface.Report(Tr.Both(() => Tr.T("Not fixing dependencies while mods are being installed - try again when it finishes")), true);
                     return false;
                 }
 
@@ -252,7 +253,7 @@ namespace BetterMods.Updates
                 BetterModsModSystem.Logger?.Error("[BetterMods] Fixing dependencies failed.");
                 BetterModsModSystem.Logger?.Error(e);
                 Stop();
-                SafeReport(surface, "Fixing dependencies failed (see the log)", true);
+                SafeReport(surface, Tr.Both(() => Tr.T("Fixing dependencies failed (see the log)")), true);
                 return false;
             }
         }
@@ -267,7 +268,9 @@ namespace BetterMods.Updates
             {
                 if (run.Enabled.Count == 0 && run.Installed.Count == 0)
                 {
-                    run.Failed[run.RootModId] = SharedModRule.IsShared(run.RootModId) ? "it is switched off" : "it is not switched on in this profile";
+                    run.Failed[run.RootModId] = Tr.Both(() => SharedModRule.IsShared(run.RootModId)
+                        ? Tr.T("it is switched off")
+                        : Tr.T("it is not switched on in this profile"));
                 }
 
                 Finish(run);
@@ -276,12 +279,12 @@ namespace BetterMods.Updates
 
             DependencyPlan plan = DependencyRules.Plan(run.RootModId, mods, ModUpdateService.GameVersionChecked);
 
-            foreach (string note in plan.Notes)
+            foreach (TrMessage note in plan.Notes)
             {
-                if (!run.Notes.Contains(note)) run.Notes.Add(note);
+                if (run.Notes.All(n => n.English != note.English)) run.Notes.Add(note);
             }
 
-            foreach (KeyValuePair<string, string> unfixable in plan.Unfixable)
+            foreach (KeyValuePair<string, TrMessage> unfixable in plan.Unfixable)
             {
                 run.Failed[unfixable.Key] = unfixable.Value;
             }
@@ -299,7 +302,7 @@ namespace BetterMods.Updates
                 if (run.Attempted.Contains(download.ModId))
                 {
                     // Installed this run and still not enough (or its install failed): never loop.
-                    run.Failed[download.ModId] = "still not satisfied after installing it (needs " + DependencyRules.Display(download.Required) + ")";
+                    run.Failed[download.ModId] = Tr.Both(() => Tr.T("still not satisfied after installing it (needs {0})", DependencyRules.Display(download.Required)));
                     continue;
                 }
 
@@ -316,8 +319,9 @@ namespace BetterMods.Updates
             {
                 foreach (DependencyDownload download in downloads)
                 {
-                    run.Failed[download.ModId] = (download.ExistingKeys.Count == 0 ? "not installed" : "no installed version is new enough (needs " + DependencyRules.Display(download.Required) + ")")
-                                                 + " - download it with Fix dependencies on the Mods screen in the main menu";
+                    run.Failed[download.ModId] = Tr.Both(() => download.ExistingKeys.Count == 0
+                        ? Tr.T("not installed - download it with Fix dependencies on the Mods screen in the main menu")
+                        : Tr.T("no installed version is new enough (needs {0}) - download it with Fix dependencies on the Mods screen in the main menu", DependencyRules.Display(download.Required)));
                 }
 
                 Finish(run);
@@ -328,7 +332,7 @@ namespace BetterMods.Updates
             {
                 foreach (DependencyDownload download in downloads)
                 {
-                    run.Failed[download.ModId] = "the dependency chain is too long to fix in one go - press Fix dependencies again";
+                    run.Failed[download.ModId] = Tr.Both(() => Tr.T("the dependency chain is too long to fix in one go - press Fix dependencies again"));
                 }
 
                 Finish(run);
@@ -336,7 +340,7 @@ namespace BetterMods.Updates
             }
 
             run.Rounds++;
-            run.Surface.Report("Fixing dependencies of " + run.RootModId + ": looking up " + string.Join(", ", downloads.Select(d => d.ModId)) + " on the mod DB...", false);
+            run.Surface.Report(Tr.Both(() => Tr.T("Fixing dependencies of {0}: looking up {1} on the mod DB...", run.RootModId, string.Join(", ", downloads.Select(d => d.ModId)))), false);
 
             string modDbUrl = ClientSettings.ModDbUrl;
             string gameVersion = ModUpdateService.GameVersionChecked;
@@ -358,7 +362,7 @@ namespace BetterMods.Updates
             int index = group == null ? -1 : group.Keys.FindIndex(k => string.Equals(k, key, StringComparison.OrdinalIgnoreCase));
             if (index < 0)
             {
-                run.Failed[modId] = "its installed version could not be selected";
+                run.Failed[modId] = Tr.Both(() => Tr.T("its installed version could not be selected"));
                 return;
             }
 
@@ -366,13 +370,13 @@ namespace BetterMods.Updates
             // mods must not change before the game has read them, or when that cannot be told.
             if (SharedModRule.IsShared(modId) && run.Rounds > 0 && RestartGate.WorldActive() != false)
             {
-                run.Failed[modId] = "a world may be open - press Fix dependencies again from the main menu";
+                run.Failed[modId] = Tr.Both(() => Tr.T("a world may be open - press Fix dependencies again from the main menu"));
                 return;
             }
 
             if (!ModGrouping.SelectVersion(run.ProfileId, group, index) || !ModGrouping.SetEnabled(run.ProfileId, group, true))
             {
-                run.Failed[modId] = ProfileStore.TakeWriteProblem() ?? "it could not be switched on (see the log)";
+                run.Failed[modId] = ProfileStore.TakeWriteProblem() ?? Tr.Both(() => Tr.T("it could not be switched on (see the log)"));
                 return;
             }
 
@@ -386,7 +390,7 @@ namespace BetterMods.Updates
             }
 
             // Switched on, but not everything could be saved or mirrored.
-            string problem = ProfileStore.TakeWriteProblem();
+            TrMessage problem = ProfileStore.TakeWriteProblem();
             if (problem != null) run.Failed[modId] = problem;
 
             if (!run.Enabled.Contains(key)) run.Enabled.Add(key);
@@ -404,7 +408,7 @@ namespace BetterMods.Updates
             List<Resolution> resolutions = needs.Select(n => new Resolution { Need = n }).ToList();
 
             Dictionary<string, ModDbEntry> tier1 = await QueryAsync(resolutions, modDbUrl, gameVersion).ConfigureAwait(false);
-            Dictionary<string, string> newestSeen = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            Dictionary<string, TrMessage> newestSeen = new Dictionary<string, TrMessage>(StringComparer.OrdinalIgnoreCase);
 
             foreach (Resolution resolution in resolutions)
             {
@@ -412,7 +416,7 @@ namespace BetterMods.Updates
                 string version = Candidate(tier1, resolution.Need.ModId);
                 if (version == null) continue;
 
-                newestSeen[resolution.Need.ModId] = version + " for " + gameVersion;
+                newestSeen[resolution.Need.ModId] = Tr.Both(() => Tr.T("{0} for {1}", version, gameVersion)); // tr: a release and the game version it is for
                 if (DependencyRules.Satisfies(resolution.Need.Required, version)) resolution.Version = version;
             }
 
@@ -439,7 +443,7 @@ namespace BetterMods.Updates
                     string version = Candidate(tier2, resolution.Need.ModId);
                     if (version == null) continue;
 
-                    if (!newestSeen.ContainsKey(resolution.Need.ModId)) newestSeen[resolution.Need.ModId] = version + " for " + older;
+                    if (!newestSeen.ContainsKey(resolution.Need.ModId)) newestSeen[resolution.Need.ModId] = Tr.Both(() => Tr.T("{0} for {1}", version, older));
                     if (DependencyRules.Satisfies(resolution.Need.Required, version))
                     {
                         resolution.Version = version;
@@ -455,15 +459,19 @@ namespace BetterMods.Updates
 
                 if (resolution.Version == null)
                 {
-                    resolution.Error = newestSeen.TryGetValue(resolution.Need.ModId, out string seen)
-                        ? "needs " + DependencyRules.Display(resolution.Need.Required) + ", but the newest published release is " + seen
-                        : "not found on the mod DB for " + gameVersion + (older != null ? " or " + older : "");
+                    newestSeen.TryGetValue(resolution.Need.ModId, out TrMessage seen);
+                    resolution.Error = Tr.Both(() => seen != null
+                        ? Tr.T("needs {0}, but the newest published release is {1}", DependencyRules.Display(resolution.Need.Required), seen)
+                        : older != null
+                            ? Tr.T("not found on the mod DB for {0} or {1}", gameVersion, older) // tr: game versions
+                            : Tr.T("not found on the mod DB for {0}", gameVersion)); // tr: a game version
                     continue;
                 }
 
                 if (resolution.Need.ExistingKeys.Any(k => string.Equals(k, resolution.Need.ModId + "@" + resolution.Version, StringComparison.OrdinalIgnoreCase)))
                 {
-                    resolution.Error = "release " + resolution.Version + " is installed but cannot be used";
+                    string unusable = resolution.Version;
+                    resolution.Error = Tr.Both(() => Tr.T("release {0} is installed but cannot be used", unusable));
                     resolution.Version = null;
                     continue;
                 }
@@ -472,7 +480,8 @@ namespace BetterMods.Updates
                 {
                     if (blocklistLoaded && ModDbUtil.IsModBlocked(resolution.Need.ModId, resolution.Version, out string reason))
                     {
-                        resolution.Error = "release " + resolution.Version + " is on the mod blocklist (" + ModUpdateRules.AsciiLine(reason, 80) + ")";
+                        string blocked = resolution.Version;
+                        resolution.Error = Tr.Both(() => Tr.T("release {0} is on the mod blocklist ({1})", blocked, ModUpdateRules.DisplayLine(reason, 80)));
                         resolution.Version = null;
                     }
                 }
@@ -502,7 +511,7 @@ namespace BetterMods.Updates
 
             foreach (Resolution resolution in resolutions)
             {
-                if (!specs.Contains(resolution.Need.ModId, StringComparer.OrdinalIgnoreCase)) resolution.Error ??= "its mod id cannot be looked up on the mod DB";
+                if (!specs.Contains(resolution.Need.ModId, StringComparer.OrdinalIgnoreCase)) resolution.Error ??= Tr.Both(() => Tr.T("its mod id cannot be looked up on the mod DB"));
             }
 
             foreach (List<string> chunk in ModUpdateRules.Chunk(specs, ModUpdateRules.SpecsPerRequest))
@@ -520,7 +529,7 @@ namespace BetterMods.Updates
                 {
                     foreach (Resolution resolution in resolutions)
                     {
-                        if (chunk.Contains(resolution.Need.ModId, StringComparer.OrdinalIgnoreCase)) resolution.Error ??= e.Message;
+                        if (chunk.Contains(resolution.Need.ModId, StringComparer.OrdinalIgnoreCase)) resolution.Error ??= e.Text;
                     }
                 }
             }
@@ -538,7 +547,7 @@ namespace BetterMods.Updates
             {
                 BetterModsModSystem.Logger?.Error("[BetterMods] Looking up dependencies on the mod DB failed.");
                 if (task.Exception != null) BetterModsModSystem.Logger?.Error(task.Exception.GetBaseException());
-                run.Failed["(mod DB)"] = "the lookup failed unexpectedly";
+                run.Failed[ModDbKey] = Tr.Both(() => Tr.T("the lookup failed unexpectedly"));
                 Finish(run);
                 return;
             }
@@ -560,7 +569,7 @@ namespace BetterMods.Updates
 
             if (run.Surface.Confirm == null)
             {
-                foreach (Resolution resolution in older) run.Failed[resolution.Need.ModId] = OlderNotInstalled(resolution, "it needs a confirmation on the Mods screen");
+                foreach (Resolution resolution in older) run.Failed[resolution.Need.ModId] = OlderNotInstalled(resolution, Tr.Both(() => Tr.T("it needs a confirmation on the Mods screen")));
                 Install(run, current);
                 return;
             }
@@ -569,33 +578,37 @@ namespace BetterMods.Updates
             string olderVersion = older[0].OlderGameVersion;
 
             System.Text.StringBuilder body = new System.Text.StringBuilder();
-            body.Append("<strong>").Append(Vtml(run.RootModId)).Append("</strong> needs ")
-                .Append(older.Count == 1 ? "a dependency" : older.Count + " dependencies")
-                .Append(" that ").Append(older.Count == 1 ? "has" : "have").Append(" no suitable release for game version ")
-                .Append(Vtml(gameVersion)).Append(". The newest releases for ").Append(Vtml(olderVersion)).Append(" would work:\n\n");
+            body.Append(older.Count == 1
+                    ? Tr.T("<strong>{0}</strong> needs a dependency that has no suitable release for game version {1}.", Vtml(run.RootModId), Vtml(gameVersion))
+                    : Tr.N(older.Count,
+                        "<strong>{1}</strong> needs {0} dependencies that have no suitable release for game version {2}.",
+                        "<strong>{1}</strong> needs {0} dependencies that have no suitable release for game version {2}.",
+                        Vtml(run.RootModId), Vtml(gameVersion)))
+                .Append(' ').Append(Tr.T("The newest releases for {0} would work:", Vtml(olderVersion))).Append("\n\n"); // tr: {0} is a game version
 
             foreach (Resolution resolution in older)
             {
-                body.Append("  - ").Append(Vtml(resolution.Need.ModId)).Append(' ').Append(Vtml(resolution.Version))
-                    .Append(" (needs ").Append(Vtml(DependencyRules.Display(resolution.Need.Required))).Append(")\n");
+                body.Append("  - ").Append(Tr.T("{0} (needs {1})", // tr: mod and version, needed version
+                    Vtml(resolution.Need.ModId) + " " + Vtml(resolution.Version), Vtml(DependencyRules.Display(resolution.Need.Required)))).Append('\n');
             }
 
             if (current.Count > 0)
             {
-                body.Append("\nAlso installed either way (made for ").Append(Vtml(gameVersion)).Append("): ")
-                    .Append(Vtml(string.Join(", ", current.Select(r => r.Need.ModId + " " + r.Version)))).Append('\n');
+                body.Append('\n').Append(Tr.T("Also installed either way (made for {0}): {1}", // tr: a game version, a list of mods
+                    Vtml(gameVersion), Vtml(string.Join(", ", current.Select(r => r.Need.ModId + " " + r.Version))))).Append('\n');
             }
 
-            body.Append("\nThey are tagged for ").Append(Vtml(olderVersion)).Append(" and untested on ").Append(Vtml(gameVersion))
-                .Append(". Install them anyway? Only this profile will use them")
-                .Append(older.Concat(current).Any(r => SharedModRule.IsShared(r.Need.ModId)) ? ", except BetterMods, which every profile shares." : ".");
+            body.Append('\n').Append(Tr.T("They are tagged for {0} and untested on {1}. Install them anyway?", Vtml(olderVersion), Vtml(gameVersion))).Append(' ') // tr: game versions
+                .Append(older.Concat(current).Any(r => SharedModRule.IsShared(r.Need.ModId))
+                    ? Tr.T("Only this profile will use them, except BetterMods, which every profile shares.")
+                    : Tr.T("Only this profile will use them."));
 
             try
             {
                 run.Surface.Confirm(
-                    "Install releases made for " + olderVersion + "?",
+                    Tr.T("Install releases made for {0}?", olderVersion),
                     body.ToString(),
-                    "Install",
+                    Tr.T("Install"), // tr: button
                     confirmed =>
                     {
                         try
@@ -604,7 +617,7 @@ namespace BetterMods.Updates
 
                             if (!confirmed)
                             {
-                                foreach (Resolution resolution in older) run.Failed[resolution.Need.ModId] = OlderNotInstalled(resolution, "declined");
+                                foreach (Resolution resolution in older) run.Failed[resolution.Need.ModId] = OlderNotInstalled(resolution, Tr.Both(() => Tr.T("declined"))); // tr: the player said no
                             }
                             else
                             {
@@ -625,9 +638,9 @@ namespace BetterMods.Updates
             }
         }
 
-        private static string OlderNotInstalled(Resolution resolution, string why)
+        private static TrMessage OlderNotInstalled(Resolution resolution, TrMessage why)
         {
-            return "only release " + resolution.Version + " for " + resolution.OlderGameVersion + " would work, not installed (" + why + ")";
+            return Tr.Both(() => Tr.T("only release {0} for {1} would work, not installed ({2})", resolution.Version, resolution.OlderGameVersion, why)); // tr: version, game version, reason
         }
 
         private static void Install(FixRun run, List<Resolution> picks)
@@ -647,7 +660,7 @@ namespace BetterMods.Updates
 
             foreach (DependencyRelease release in releases) run.Attempted.Add(release.ModId);
 
-            run.Surface.Report("Fixing dependencies of " + run.RootModId + ": installing " + string.Join(", ", releases.Select(r => r.ModId + " " + r.Version)) + "...", false);
+            run.Surface.Report(Tr.Both(() => Tr.T("Fixing dependencies of {0}: installing {1}...", run.RootModId, string.Join(", ", releases.Select(r => r.ModId + " " + r.Version)))), false);
 
             bool started = ModUpdateService.StartDependencyInstall(releases, run.ProfileId, results =>
             {
@@ -660,11 +673,11 @@ namespace BetterMods.Updates
                         if (result.KeptChoice)
                         {
                             run.KeepSelfChoice = true;
-                            run.Failed[result.ModId] = "it was installed but not selected, to keep your current BetterMods choice";
+                            run.Failed[result.ModId] = Tr.Both(() => Tr.T("it was installed but not selected, to keep your current BetterMods choice"));
                         }
 
                         if (result.InstalledKey != null) run.Installed.Add(result.InstalledKey);
-                        else run.Failed[result.ModId] = "the download of " + result.Version + " failed: " + result.Error;
+                        else run.Failed[result.ModId] = Tr.Both(() => Tr.T("the download of {0} failed: {1}", result.Version, result.Error));
                     }
 
                     // Re-read and re-plan: the new files' own dependencies are known now.
@@ -680,7 +693,7 @@ namespace BetterMods.Updates
             {
                 foreach (DependencyRelease release in releases)
                 {
-                    run.Failed[release.ModId] = "it could not be downloaded right now (another install is running, or the profile config is unreadable) - try again";
+                    run.Failed[release.ModId] = Tr.Both(() => Tr.T("it could not be downloaded right now (another install is running, or the profile config is unreadable) - try again"));
                 }
 
                 Finish(run);
@@ -696,41 +709,56 @@ namespace BetterMods.Updates
             RestartGate.CheckSoon();
         }
 
+        // Failures that are about no mod, in place of the mod id.
+        private const string ModDbKey = "(mod DB)";
+        private const string ErrorKey = "(error)";
+
+        private static string KeyLabel(string key)
+        {
+            return key == ModDbKey ? Tr.T("(mod DB)") : key == ErrorKey ? Tr.T("(error)") : key;
+        }
+
         private static void Finish(FixRun run)
         {
             if (run != running) return;
             Stop();
 
-            List<string> problems = new List<string>();
-            foreach (KeyValuePair<string, string> failure in run.Failed) problems.Add(failure.Key + ": " + failure.Value);
-            foreach (string note in run.Notes) problems.Add("game-provided, not fixable here: " + note);
+            List<TrMessage> problems = new List<TrMessage>();
+            foreach (KeyValuePair<string, TrMessage> failure in run.Failed)
+            {
+                problems.Add(new TrMessage(failure.Key + ": " + failure.Value.English, KeyLabel(failure.Key) + ": " + failure.Value.Local));
+            }
+
+            foreach (TrMessage note in run.Notes) problems.Add(Tr.Both(() => Tr.T("game-provided, not fixable here: {0}", note)));
 
             LastOutcomes[run.RootModId] = problems;
 
-            List<string> done = new List<string>();
-            if (run.Enabled.Count > 0) done.Add("switched on " + string.Join(", ", run.Enabled));
-            if (run.Installed.Count > 0) done.Add("installed " + string.Join(", ", run.Installed));
-            string doneText = string.Join("; ", done);
+            List<TrMessage> done = new List<TrMessage>();
+            if (run.Enabled.Count > 0) done.Add(Tr.Both(() => Tr.T("switched on {0}", string.Join(", ", run.Enabled)))); // tr: {0} lists mods
+            if (run.Installed.Count > 0) done.Add(Tr.Both(() => Tr.T("installed {0}", string.Join(", ", run.Installed)))); // tr: {0} lists mods
+            TrMessage doneText = new TrMessage(string.Join("; ", done.Select(d => d.English)), string.Join("; ", done.Select(d => d.Local)));
 
-            string summary;
+            TrMessage summary;
             bool isError = problems.Count > 0;
             if (!isError)
             {
-                summary = done.Count == 0
-                    ? "Dependencies of " + run.RootModId + " are already satisfied"
-                    : "Fixed dependencies of " + run.RootModId + ": " + doneText;
+                summary = Tr.Both(() => done.Count == 0
+                    ? Tr.T("Dependencies of {0} are already satisfied", run.RootModId)
+                    : Tr.T("Fixed dependencies of {0}: {1}", run.RootModId, doneText));
             }
             else
             {
-                summary = "Could not fix " + (problems.Count == 1 ? problems[0] : problems.Count + " dependencies of " + run.RootModId + " (" + problems[0] + ", ...)")
-                          + (done.Count > 0 ? "; " + doneText : "");
+                summary = Tr.Both(() => problems.Count == 1
+                    ? Tr.T("Could not fix {0}", problems[0]) // tr: {0} is "mod: reason"
+                    : Tr.N(problems.Count, "Could not fix {0} dependencies of {1} ({2}, ...)", "Could not fix {0} dependencies of {1} ({2}, ...)", run.RootModId, problems[0])); // tr: {2} is "mod: reason"
+                if (done.Count > 0) summary = new TrMessage(summary.English + "; " + doneText.English, summary.Local + "; " + doneText.Local);
             }
 
             BetterModsModSystem.Logger?.Notification("[BetterMods] Dependency fix for " + run.RootModId + ": " +
-                (done.Count > 0 ? doneText : "nothing changed") + ".");
-            foreach (string problem in problems)
+                (done.Count > 0 ? doneText.English : "nothing changed") + ".");
+            foreach (TrMessage problem in problems)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods]   not fixed - " + problem);
+                BetterModsModSystem.Logger?.Warning("[BetterMods]   not fixed - " + problem.English);
             }
 
             SafeReport(run.Surface, summary, isError);
@@ -740,11 +768,11 @@ namespace BetterMods.Updates
         {
             BetterModsModSystem.Logger?.Error("[BetterMods] Fixing dependencies failed.");
             BetterModsModSystem.Logger?.Error(e);
-            run.Failed["(error)"] = "unexpected error, see the log";
+            run.Failed[ErrorKey] = Tr.Both(() => Tr.T("unexpected error, see the log"));
             Finish(run);
         }
 
-        private static void SafeReport(DependencyFixSurface surface, string text, bool isError)
+        private static void SafeReport(DependencyFixSurface surface, TrMessage text, bool isError)
         {
             try
             {
@@ -758,7 +786,7 @@ namespace BetterMods.Updates
 
         private static string Vtml(string text)
         {
-            return ModUpdateRules.AsciiLine(text, 120).Replace("<", "&lt;").Replace(">", "&gt;");
+            return ModUpdateRules.DisplayLine(text, 120).Replace("<", "&lt;").Replace(">", "&gt;");
         }
 
         /// <summary>Main thread, next frame, wrapped - the queue invokes actions bare.</summary>

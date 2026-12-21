@@ -34,7 +34,7 @@ namespace BetterMods.Gui
         {
             if (!ModInstallQueue.AddRequest(raw, out QueueEntry entry))
             {
-                BetterModsModSystem.Logger?.Notification("[BetterMods] Mod install request '" + ModUpdateRules.AsciiLine(raw, 120) +
+                BetterModsModSystem.Logger?.Notification("[BetterMods] Mod install request '" + ModUpdateRules.DisplayLine(raw, 120) +
                     "' is not one BetterMods can queue; leaving it to the game.");
                 return false;
             }
@@ -147,7 +147,7 @@ namespace BetterMods.Gui
                 AfterProfileEdit = MirrorToClientSettingsIfActive,
                 CanDownload = true,
                 Confirm = ConfirmForInstallQueue,
-                Report = ModUpdateService.ReportSummary
+                Report = (text, isError) => ModUpdateService.ReportSummary(text.Local, isError)
             };
         }
 
@@ -164,7 +164,7 @@ namespace BetterMods.Gui
                     GuiScreenModInstallQueue panel = GuiScreenModInstallQueue.Current;
                     if (panel == null || !panel.IsOpened)
                     {
-                        ShowConfirm(currentScreen, title, body, confirmLabel, answer);
+                        ShowConfirm(currentScreen, title, body, confirmLabel, answer, PopupKinds.InstallOtherGameVersion);
                         return;
                     }
 
@@ -182,7 +182,7 @@ namespace BetterMods.Gui
                         }
 
                         answer?.Invoke(confirmed);
-                    }, manager, panel));
+                    }, manager, panel, PopupKinds.InstallOtherGameVersion));
                 }
                 catch (Exception e)
                 {

@@ -22,12 +22,21 @@
     <Compile Include="..\..\src\Profiles\SavegameBinding.cs" Link="Profiles\SavegameBinding.cs" />
     <Compile Include="..\..\src\Profiles\SelfPurgeRules.cs" Link="Profiles\SelfPurgeRules.cs" />
     <Compile Include="..\..\src\Profiles\ProfileShareFormat.cs" Link="Profiles\ProfileShareFormat.cs" />
+    <Compile Include="..\..\src\Playstyles\PlaystyleFile.cs" Link="Playstyles\PlaystyleFile.cs" />
+    <Compile Include="..\..\src\Playstyles\PlaystyleSaveRules.cs" Link="Playstyles\PlaystyleSaveRules.cs" />
     <Compile Include="..\..\src\Profiles\ResidentVersionTable.cs" Link="Profiles\ResidentVersionTable.cs" />
     <Compile Include="..\..\src\Profiles\SharedModRule.cs" Link="Profiles\SharedModRule.cs" />
     <Compile Include="..\..\src\Profiles\BareIdRules.cs" Link="Profiles\BareIdRules.cs" />
     <Compile Include="..\..\src\Profiles\UnlistedCopies.cs" Link="Profiles\UnlistedCopies.cs" />
     <Compile Include="..\..\src\Profiles\VersionPurgeRules.cs" Link="Profiles\VersionPurgeRules.cs" />
     <Compile Include="..\..\src\Profiles\WorldRestoreRules.cs" Link="Profiles\WorldRestoreRules.cs" />
+    <!-- Localization: everything but TrGame.cs (the game edge), and the tool that extracts and checks the texts. -->
+    <Compile Include="..\..\src\Localization\Tr.cs" Link="Localization\Tr.cs" />
+    <Compile Include="..\..\src\Localization\TrMessage.cs" Link="Localization\TrMessage.cs" />
+    <Compile Include="..\..\src\Localization\TrCatalog.cs" Link="Localization\TrCatalog.cs" />
+    <Compile Include="..\..\src\Localization\PluralRules.cs" Link="Localization\PluralRules.cs" />
+    <Compile Include="..\..\src\Localization\MonospaceFontRules.cs" Link="Localization\MonospaceFontRules.cs" />
+    <Compile Include="..\..\tools\Localization\TrKeys.cs" Link="Localization\TrKeys.cs" />
     <Compile Include="..\..\src\SelfDisableRule.cs" Link="SelfDisableRule.cs" />
     <Compile Include="..\..\src\OperationLogRules.cs" Link="OperationLogRules.cs" />
     <Compile Include="..\..\src\HotkeyRules.cs" Link="HotkeyRules.cs" />
@@ -45,6 +54,7 @@
     <Compile Include="..\..\src\Updates\SelfUpdateRules.cs" Link="Updates\SelfUpdateRules.cs" />
     <Compile Include="..\..\src\Gui\ModDbBrowserUi.cs" Link="Gui\ModDbBrowserUi.cs" />
     <Compile Include="..\..\src\Gui\LabelWrap.cs" Link="Gui\LabelWrap.cs" />
+    <Compile Include="..\..\src\Gui\PopupKinds.cs" Link="Gui\PopupKinds.cs" />
     <Compile Include="..\..\src\Gui\ModManagerLayoutRules.cs" Link="Gui\ModManagerLayoutRules.cs" />
     <Compile Include="..\..\src\Gui\ModCardIconRules.cs" Link="Gui\ModCardIconRules.cs" />
     <!-- Config editor core: every src\Config file except ConfigCatalog.cs (the game edge). The IO
@@ -104,6 +114,17 @@
     <Compile Include="..\..\BetterModsHook\HookPaths.cs" Link="Hook\HookPaths.cs" />
     <Compile Include="..\..\BetterModsHook\HookLog.cs" Link="Hook\HookLog.cs" />
     <Compile Include="..\..\BetterModsHook\HookZipUnpacker.cs" Link="Hook\HookZipUnpacker.cs" />
+  </ItemGroup>
+
+  <!-- TrKeys.cs reads the source with Roslyn: the SDK's own copy, so there is no extra package to restore.
+       In Visual Studio's MSBuild it sits directly in Roslyn\. -->
+  <PropertyGroup>
+    <RoslynFolder>$(MSBuildToolsPath)/Roslyn/bincore</RoslynFolder>
+    <RoslynFolder Condition="!Exists('$(RoslynFolder)')">$(MSBuildToolsPath)/Roslyn</RoslynFolder>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="Microsoft.CodeAnalysis" HintPath="$(RoslynFolder)/Microsoft.CodeAnalysis.dll" />
+    <Reference Include="Microsoft.CodeAnalysis.CSharp" HintPath="$(RoslynFolder)/Microsoft.CodeAnalysis.CSharp.dll" />
   </ItemGroup>
 
   <ItemGroup>

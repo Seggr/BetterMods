@@ -278,7 +278,7 @@ namespace BetterMods.Tests
         }
 
         [Fact]
-        public void Parse_ErrorMessages_AreShortAscii()
+        public void Parse_ErrorMessages_AreShortAndClean()
         {
             string[] inputs =
             {
@@ -291,7 +291,7 @@ namespace BetterMods.Tests
                 ProfileShareFormat.Parse(input, out string error);
                 Assert.NotNull(error);
                 Assert.True(error.Length <= 200, error);
-                Assert.True(error.All(c => c >= 0x20 && c <= 0x7e), error);
+                Assert.True(error.All(c => !char.IsControl(c)), error);
             }
         }
 
@@ -620,7 +620,7 @@ namespace BetterMods.Tests
         }
 
         [Fact]
-        public void Parse_Strings_AreAsciiCleanedToOneLine()
+        public void Parse_Strings_AreCleanedToOneLine_KeepingTheirScript()
         {
             string json = "{\"name\":\"Caf\\u00e9\\r\\nPack\\t\\u0000x\",\"description\":\"line1\\nline2\",\"mods\":["
                 + "{\"modid\":\"a\",\"version\":\"1.0.0\",\"name\":\"\\u2603 Snow\\u001b[31m\"}]}";
@@ -628,11 +628,12 @@ namespace BetterMods.Tests
 
             foreach (string s in new[] { p.Name, p.Description, p.Mods[0].Name })
             {
-                Assert.True(s.All(c => c >= 0x20 && c <= 0x7e), s);
+                Assert.True(s.All(c => !char.IsControl(c)), s);
                 Assert.DoesNotContain("\n", s);
             }
 
-            Assert.Equal("Caf? Pack x", p.Name);
+            Assert.Equal("Caf\u00e9 Pack x", p.Name);
+            Assert.Equal("\u2603 Snow [31m", p.Mods[0].Name);
             Assert.Equal("line1 line2", p.Description);
         }
 
@@ -910,7 +911,41 @@ namespace BetterMods.Tests
             Assert.True(((string)root["gameVersion"]).Length <= 60);
             Assert.Equal("Better Mods", (string)root["exportedBy"]);
             Assert.Equal(ProfileShareFormat.MaxModNameLength, ((string)root["mods"][0]["name"]).Length);
-            Assert.StartsWith("?", (string)root["mods"][0]["name"]);
+            Assert.StartsWith("\u2603x", (string)root["mods"][0]["name"]);
+        }
+
+        [Theory]
+        [InlineData("\u0418\u0432\u0430\u043d")]                         // Cyrillic
+        [InlineData("\u592a\u90ce\u306e\u30e2\u30c3\u30c9")]             // Japanese
+        [InlineData("\u0645\u0644\u0641")]                               // Arabic
+        [InlineData("J\u00fcrgen & \"Co\" <x>")]
+        public void NonLatinNames_RoundTrip_AsUtf8(string name)
+        {
+            SharedProfile profile = new SharedProfile { Name = name, Description = name + " 2", GameVersion = "1.22.7", ExportedBy = "BetterMods 1.2.0" };
+            profile.Mods.Add(Mod("a", "1.0.0", name));
+
+            // What the export file holds.
+            byte[] file = new System.Text.UTF8Encoding(false).GetBytes(ProfileShareFormat.Serialize(profile));
+            SharedProfile back = ParseOk(System.Text.Encoding.UTF8.GetString(file));
+
+            Assert.Equal(name, back.Name);
+            Assert.Equal(name + " 2", back.Description);
+            Assert.Equal(name, back.Mods[0].Name);
+        }
+
+        [Fact]
+        public void Parse_OlderExport_WithQuestionMarkName_StillImports()
+        {
+            SharedProfile p = ParseOk("{\"format\":\"bettermods-profile\",\"formatVersion\":1,\"name\":\"????\",\"gameVersion\":\"1.22.7\",\"mods\":[]}");
+            Assert.Equal("????", p.Name);
+        }
+
+        [Fact]
+        public void MachineFields_StayAscii()
+        {
+            SharedProfile p = ParseOk("{\"gameVersion\":\"1.22\\u00e9\",\"exportedBy\":\"\\u202eB\",\"mods\":[]}");
+            Assert.Equal("1.22?", p.GameVersion);
+            Assert.Equal("?B", p.ExportedBy);
         }
 
         [Fact]

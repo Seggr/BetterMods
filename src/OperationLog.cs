@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using BetterMods.Localization;
 
 namespace BetterMods
 {
@@ -21,24 +22,28 @@ namespace BetterMods
 
         private readonly object gate = new object();
         private readonly List<OperationLogLine> lines = new List<OperationLogLine>();
+
+        /// <summary>The same messages in English, for the copied report. Capped by the same rule.</summary>
+        private readonly List<OperationLogLine> englishLines = new List<OperationLogLine>();
+
         private readonly bool buffered;
         private int errors;
         private int warnings;
         private int dropped;
 
-        public OperationLog(string title) : this(title, buffered: true)
+        public OperationLog(TrMessage title) : this(title, buffered: true)
         {
         }
 
-        private OperationLog(string title, bool buffered)
+        private OperationLog(TrMessage title, bool buffered)
         {
-            Title = string.IsNullOrWhiteSpace(title) ? "BetterMods" : title.Trim();
+            Title = string.IsNullOrWhiteSpace(title?.Local) ? TrMessage.Raw("BetterMods") : title;
             Started = DateTime.Now;
             this.buffered = buffered;
         }
 
-        /// <summary>What the operation was, for the window's title and the copied report's header.</summary>
-        public string Title { get; }
+        /// <summary>What the operation was, for the window's title and (in English) the copied report's header.</summary>
+        public TrMessage Title { get; }
 
         public DateTime Started { get; }
 
@@ -58,10 +63,16 @@ namespace BetterMods
             get { lock (gate) return dropped; }
         }
 
-        /// <summary>A copy of the lines as they are now.</summary>
+        /// <summary>A copy of the lines as they are now, for the screen: in the player's language where there is one.</summary>
         public List<OperationLogLine> Snapshot()
         {
             lock (gate) return new List<OperationLogLine>(lines);
+        }
+
+        /// <summary><see cref="Snapshot"/> in English, for anything that leaves the game (the copied report).</summary>
+        public List<OperationLogLine> SnapshotEnglish()
+        {
+            lock (gate) return new List<OperationLogLine>(englishLines);
         }
 
         /// <summary>A notification in the game log.</summary>
@@ -71,6 +82,13 @@ namespace BetterMods
             Buffer(OperationLogLevel.Info, OperationLogRules.SplitMessage(text));
         }
 
+        /// <summary><see cref="Info(string)"/> in both languages: English in the game log, the player's in the window. With the log prefix.</summary>
+        public void Info(TrMessage message)
+        {
+            Safe(() => BetterModsModSystem.Logger?.Notification("{0}", message?.English));
+            Buffer(OperationLogLevel.Info, OperationLogRules.SplitMessage(message?.Local), OperationLogRules.SplitMessage(message?.English));
+        }
+
         /// <summary>A warning in the game log, highlighted in the window.</summary>
         public void Warning(string text)
         {
@@ -78,11 +96,25 @@ namespace BetterMods
             Buffer(OperationLogLevel.Warning, OperationLogRules.SplitMessage(text));
         }
 
+        /// <summary><see cref="Warning(string)"/> in both languages: English in the game log, the player's in the window. With the log prefix.</summary>
+        public void Warning(TrMessage message)
+        {
+            Safe(() => BetterModsModSystem.Logger?.Warning("{0}", message?.English));
+            Buffer(OperationLogLevel.Warning, OperationLogRules.SplitMessage(message?.Local), OperationLogRules.SplitMessage(message?.English));
+        }
+
         /// <summary>An error in the game log, highlighted in the window.</summary>
         public void Error(string text)
         {
             Safe(() => BetterModsModSystem.Logger?.Error(text));
             Buffer(OperationLogLevel.Error, OperationLogRules.SplitMessage(text));
+        }
+
+        /// <summary><see cref="Error(string)"/> in both languages: English in the game log, the player's in the window. With the log prefix.</summary>
+        public void Error(TrMessage message)
+        {
+            Safe(() => BetterModsModSystem.Logger?.Error("{0}", message?.English));
+            Buffer(OperationLogLevel.Error, OperationLogRules.SplitMessage(message?.Local), OperationLogRules.SplitMessage(message?.English));
         }
 
         /// <summary>
@@ -99,7 +131,23 @@ namespace BetterMods
             Buffer(OperationLogLevel.Error, body);
         }
 
-        private void Buffer(OperationLogLevel level, List<string> texts)
+        /// <summary><see cref="Error(string, Exception)"/> in both languages. The exception's own lines are the same in both.</summary>
+        public void Error(TrMessage message, Exception e)
+        {
+            Safe(() => BetterModsModSystem.Logger?.Error("{0}", message?.English));
+            if (e != null) Safe(() => BetterModsModSystem.Logger?.Error(e));
+
+            List<string> exception = OperationLogRules.ExceptionLines(e);
+            List<string> local = OperationLogRules.SplitMessage(message?.Local);
+            List<string> english = OperationLogRules.SplitMessage(message?.English);
+            local.AddRange(exception);
+            english.AddRange(exception);
+            Buffer(OperationLogLevel.Error, local, english);
+        }
+
+        private void Buffer(OperationLogLevel level, List<string> texts) => Buffer(level, texts, texts);
+
+        private void Buffer(OperationLogLevel level, List<string> texts, List<string> english)
         {
             if (!buffered || texts == null || texts.Count == 0) return;
 
@@ -109,11 +157,13 @@ namespace BetterMods
                 lock (gate)
                 {
                     foreach (string text in texts) lines.Add(new OperationLogLine { Time = now, Level = level, Text = text });
+                    foreach (string text in english) englishLines.Add(new OperationLogLine { Time = now, Level = level, Text = text });
 
                     if (level == OperationLogLevel.Error) errors++;
                     else if (level == OperationLogLevel.Warning) warnings++;
 
                     dropped += OperationLogRules.TrimToCap(lines);
+                    OperationLogRules.TrimToCap(englishLines);
                 }
             }
             catch (Exception)

@@ -1,4 +1,5 @@
 using System;
+using BetterMods.Localization;
 using Cairo;
 using Vintagestory.API.Client;
 using Vintagestory.API.Config;
@@ -34,7 +35,7 @@ namespace BetterMods.Gui
     /// An optional third button sits left of the confirm button (the mod page link's "Always trust
     /// &lt;host&gt;"); the dialog widens, within the window, until all three fit on one row.
     /// </para>
-    /// <para>ASCII only - Cairo's toy font API does no glyph fallback.</para>
+    /// <para>Our own wording is ASCII (Cairo's toy font API does no glyph fallback); text from outside goes through <c>ModUpdateRules.DisplayLine</c>.</para>
     /// </summary>
     public class GuiScreenBetterModsConfirm : GuiScreen
     {
@@ -74,14 +75,22 @@ namespace BetterMods.Gui
 
         public override bool ShouldDisposePreviousScreen => false;
 
+        /// <summary>
+        /// What the question is about (<see cref="PopupKinds"/>), for other mods, which cannot go by the translated
+        /// title. BetterMods itself never reads it. It comes in through the constructor so that a Harmony postfix
+        /// on the constructor already sees it.
+        /// </summary>
+        public string PopupKind { get; }
+
         public GuiScreenBetterModsConfirm(
             string title,
             string bodyVtml,
             string confirmLabel,
             Action<bool> onAnswer,
             ScreenManager screenManager,
-            GuiScreen parentScreen)
-            : this(title, bodyVtml, confirmLabel, null, choice => onAnswer?.Invoke(choice == BetterModsConfirmChoice.Confirm), screenManager, parentScreen)
+            GuiScreen parentScreen,
+            string popupKind = PopupKinds.Other)
+            : this(title, bodyVtml, confirmLabel, null, choice => onAnswer?.Invoke(choice == BetterModsConfirmChoice.Confirm), screenManager, parentScreen, popupKind: popupKind)
         {
         }
 
@@ -101,14 +110,16 @@ namespace BetterMods.Gui
             GuiScreen parentScreen,
             string cancelLabel = null,
             bool onlyCancel = false,
-            Action<LinkTextComponent> onBodyLink = null)
+            Action<LinkTextComponent> onBodyLink = null,
+            string popupKind = PopupKinds.Other)
             : base(screenManager, parentScreen)
         {
+            PopupKind = popupKind ?? PopupKinds.Other;
             this.onChoice = onChoice;
             this.onBodyLink = onBodyLink;
-            string confirmText = string.IsNullOrEmpty(confirmLabel) ? "Confirm" : confirmLabel;
+            string confirmText = string.IsNullOrEmpty(confirmLabel) ? Tr.T("Confirm") : confirmLabel;
             string extraText = string.IsNullOrEmpty(extraLabel) ? null : extraLabel;
-            string cancelText = string.IsNullOrEmpty(cancelLabel) ? "Cancel" : cancelLabel;
+            string cancelText = string.IsNullOrEmpty(cancelLabel) ? Tr.T("Cancel") : cancelLabel;
 
             // A modal question; see GuiScreenProfileMismatch for why the sidebar is hidden.
             ShowMainMenu = false;
@@ -211,7 +222,7 @@ namespace BetterMods.Gui
 
         private static string SafeTitle(string title)
         {
-            return Updates.ModUpdateRules.AsciiLine(string.IsNullOrWhiteSpace(title) ? "Please confirm" : title, 80);
+            return Updates.ModUpdateRules.DisplayLine(string.IsNullOrWhiteSpace(title) ? Tr.T("Please confirm") : title, 80);
         }
 
         private void OnNewScrollbarValue(float value)

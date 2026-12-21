@@ -4,7 +4,7 @@ namespace BetterMods.Playstyles
 {
     /// <summary>
     /// One <c>.vsplaystyle</c> file as read from the Playstyles folder: plain data, already bounded
-    /// and ASCII-cleaned by <see cref="PlaystyleFormat.Parse"/>. The world-config values are still
+    /// and cleaned by <see cref="PlaystyleFormat.Parse"/>. The world-config values are still
     /// RAW text here - whether a value is acceptable depends on the attribute an installed mod
     /// defines for its key, which is only known when the menu builds the playstyle list
     /// (<see cref="CustomPlaystyles"/>).

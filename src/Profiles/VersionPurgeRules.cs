@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using BetterMods.Localization;
 using BetterMods.Updates;
 
 namespace BetterMods.Profiles
@@ -70,7 +71,7 @@ namespace BetterMods.Profiles
         public int OtherVersionProfilesChanged;
 
         /// <summary>What could not be read, changed or saved; null when everything held.</summary>
-        public string Problem;
+        public TrMessage Problem;
     }
 
     /// <summary>What "Purge unused versions" does to one mod.</summary>
@@ -237,15 +238,15 @@ namespace BetterMods.Profiles
                 if (off || key == null) continue;
 
                 onSomewhere = true;
-                Use(key, string.IsNullOrWhiteSpace(reference.Label) ? "a profile" : reference.Label.Trim());
+                Use(key, string.IsNullOrWhiteSpace(reference.Label) ? Tr.T("a profile") : reference.Label.Trim());
             }
 
             // Off everywhere: unused. The loaded copy and the card's version do not keep it installed.
             if (!onSomewhere) return used;
 
-            if (!string.IsNullOrWhiteSpace(residentVersion) && !string.IsNullOrEmpty(modId)) Use(modId.Trim() + "@" + residentVersion.Trim(), "loaded this session");
+            if (!string.IsNullOrWhiteSpace(residentVersion) && !string.IsNullOrEmpty(modId)) Use(modId.Trim() + "@" + residentVersion.Trim(), Tr.T("loaded this session")); // tr: why a version is kept, in a list
 
-            if (shownOn) Use(selectedKey, "shown on its card");
+            if (shownOn) Use(selectedKey, Tr.T("shown on its card")); // tr: why a version is kept, in a list
             return used;
         }
 
@@ -264,10 +265,10 @@ namespace BetterMods.Profiles
         /// </summary>
         public static string Exclusion(string modId, bool coreMod, bool earlyLoaded)
         {
-            if (string.IsNullOrWhiteSpace(modId)) return "it has no mod id";
-            if (coreMod) return "it is a core mod";
-            if (ModUpdateRules.IsBundledModId(modId)) return "it comes with the game";
-            if (earlyLoaded && !SharedModRule.IsShared(modId)) return "it was loaded early this session";
+            if (string.IsNullOrWhiteSpace(modId)) return Tr.T("it has no mod id");
+            if (coreMod) return Tr.T("it is a core mod");
+            if (ModUpdateRules.IsBundledModId(modId)) return Tr.T("it comes with the game");
+            if (earlyLoaded && !SharedModRule.IsShared(modId)) return Tr.T("it was loaded early this session");
             return null;
         }
 
@@ -540,11 +541,13 @@ namespace BetterMods.Profiles
             int profiles = cleanup?.ProfilesChanged ?? 0;
             int other = cleanup?.OtherVersionProfilesChanged ?? 0;
 
-            string text = "[BetterMods] Purge: '" + modId + "' - removed " + Count(live, "stale disabled entry", "stale disabled entries")
-                          + " from the game settings, replaced " + Count(bare, "bare id", "bare ids")
-                          + " by the remaining versions' keys, " + profiles + " profile(s) changed";
-            if (other > 0) text += " (" + other + " of them for another game version)";
-            return text + ".";
+            string changed = Tr.N(profiles, "{0} profile changed", "{0} profiles changed");
+            string text = Tr.N(live, "removed {0} stale disabled entry from the game settings", "removed {0} stale disabled entries from the game settings")
+                          + ", " + Tr.N(bare, "replaced {0} bare id by the remaining versions' keys", "replaced {0} bare ids by the remaining versions' keys") // tr: a bare id is a mod id without a version
+                          + ", " + (other > 0
+                              ? Tr.N(other, "{1} ({0} of them for another game version)", "{1} ({0} of them for another game version)", changed) // tr: {1} is "2 profiles changed"
+                              : changed);
+            return "[BetterMods] " + Tr.T("Purge: '{0}' - {1}", modId, text + ".");
         }
 
         /// <summary>
@@ -570,7 +573,7 @@ namespace BetterMods.Profiles
                 }
 
                 parts.Add(why != null && why.Count > 0
-                    ? VersionText(copy) + " - " + ModUpdateRules.AsciiLine(string.Join(", ", why), 200)
+                    ? VersionText(copy) + " - " + ModUpdateRules.DisplayLine(string.Join(", ", why), 200)
                     : VersionText(copy));
             }
 
@@ -578,21 +581,21 @@ namespace BetterMods.Profiles
         }
 
         /// <summary>The error toast when the stale disabled entries could not be removed or saved.</summary>
-        public static string CleanupFailedToastText(string name) => "Purge of " + Name(name) + ": the mod settings could not be updated";
+        public static string CleanupFailedToastText(string name) => Tr.T("Purge of {0}: the mod settings could not be updated", Name(name));
 
-        // ---------------------------------------------------------------- texts (ASCII: Cairo's toy font API)
+        // ---------------------------------------------------------------- texts
 
         /// <summary>The status line while something else is installing.</summary>
-        public const string BusyText = "Not purging while mods are being installed - try again when it finishes";
+        public static string BusyText => Tr.T("Not purging while mods are being installed - try again when it finishes");
 
         /// <summary>The status line when there is nothing to remove.</summary>
-        public static string NothingToPurgeText(string name) => "No unused versions of " + Name(name);
+        public static string NothingToPurgeText(string name) => Tr.T("No unused versions of {0}", Name(name));
 
         /// <summary>
         /// The title of every purge message that is not a question: nothing to purge, cannot purge,
         /// busy, the result.
         /// </summary>
-        public const string MessageTitle = "Purge unused versions";
+        public static string MessageTitle => Tr.T("Purge unused versions");
 
         /// <summary>
         /// The message when there is nothing to remove: <see cref="NothingToPurgeText"/> and why.
@@ -613,17 +616,19 @@ namespace BetterMods.Profiles
         /// </summary>
         public static string NothingToPurgeReason(int kept, string keptReasons = null)
         {
-            if (kept <= 0) return "No version of it is installed in the Mods folder.";
+            if (kept <= 0) return Tr.T("No version of it is installed in the Mods folder.");
 
-            string lead = kept == 1 ? "Its only installed version is still used: " : "Each of its " + kept + " installed versions is still used: ";
+            string why = !string.IsNullOrWhiteSpace(keptReasons)
+                ? keptReasons.Trim()
+                : Tr.T("by a profile, the game's own mod settings, the copy this session loaded or the version the list shows"); // tr: after "is still used:"
 
-            if (!string.IsNullOrWhiteSpace(keptReasons)) return lead + keptReasons.Trim() + ".";
-
-            return lead + "by a profile, the game's own mod settings, the copy this session loaded or the version the list shows.";
+            return kept == 1
+                ? Tr.T("Its only installed version is still used: {0}.", why)
+                : Tr.N(kept, "Each of its {0} installed versions is still used: {1}.", "Each of its {0} installed versions is still used: {1}.", why);
         }
 
         /// <summary>The second line of every purge error toast.</summary>
-        public const string ToastDetail = "Click for details";
+        public static string ToastDetail => Tr.T("Click for details");
 
         /// <summary>
         /// The error toast after a run that left copies behind: "Purge: 1 of 3 copies could not be removed".
@@ -636,17 +641,17 @@ namespace BetterMods.Profiles
             if (total >= 1)
             {
                 left = Math.Min(left, total);
-                return "Purge: " + left + " of " + Count(total, "copy", "copies") + " could not be removed";
+                return Tr.N(total, "Purge: {1} of {0} copy could not be removed", "Purge: {1} of {0} copies could not be removed", left);
             }
 
-            return "Purge: " + Count(left, "copy", "copies") + " could not be removed";
+            return Tr.N(left, "Purge: {0} copy could not be removed", "Purge: {0} copies could not be removed");
         }
 
         /// <summary>The error toast when a purge could not run at all (it threw, would not start, or the settings could not be read).</summary>
-        public static string FailedToastText(string name) => "Purge of " + Name(name) + " failed";
+        public static string FailedToastText(string name) => Tr.T("Purge of {0} failed", Name(name));
 
         /// <summary>The confirm question's title.</summary>
-        public static string ConfirmTitle(string name) => "Purge unused versions of " + Name(name) + "?";
+        public static string ConfirmTitle(string name) => Tr.T("Purge unused versions of {0}?", Name(name));
 
         /// <summary>
         /// The confirm question's body, plain text (the caller escapes it for VTML): every copy that
@@ -660,39 +665,39 @@ namespace BetterMods.Profiles
             HashSet<string> kept = new HashSet<string>(plan.Kept.Select(c => c.Key ?? ""), StringComparer.OrdinalIgnoreCase);
             List<string> lines = new List<string>
             {
-                "No profile or running game uses these copies of " + Name(name) + ":",
+                Tr.T("No profile or running game uses these copies of {0}:", Name(name)),
                 ""
             };
 
             foreach (PurgeCopy copy in plan.Purge)
             {
-                string extra = kept.Contains(copy.Key ?? "") ? " (extra copy)" : "";
-                lines.Add("- " + VersionText(copy) + extra + ": " + ModUpdateRules.AsciiLine(FileName(copy.Path), 80));
+                string extra = kept.Contains(copy.Key ?? "") ? " " + Tr.T("(extra copy)") : "";
+                lines.Add("- " + VersionText(copy) + extra + ": " + ModUpdateRules.DisplayLine(FileName(copy.Path), 80));
             }
 
             lines.Add("");
             lines.Add(recycle
-                ? "They go to the Recycle Bin."
-                : "They are deleted permanently. This cannot be undone.");
+                ? Tr.T("They go to the Recycle Bin.")
+                : Tr.T("They are deleted permanently. This cannot be undone."));
 
             if (plan.Kept.Count > 0)
             {
                 lines.Add("");
-                lines.Add("Kept: " + (string.IsNullOrWhiteSpace(keptReasons)
+                lines.Add(Tr.T("Kept: {0}", string.IsNullOrWhiteSpace(keptReasons) // tr: {0} lists versions
                     ? string.Join(", ", plan.Kept.Select(VersionText))
                     : keptReasons.Trim()));
             }
 
             lines.Add("");
-            lines.Add("A copy that is in use (loaded this session) is left alone; restart the game and purge again.");
+            lines.Add(Tr.T("A copy that is in use (loaded this session) is left alone; restart the game and purge again."));
             return string.Join("\n", lines);
         }
 
         /// <summary>The confirm question's title when the plan removes every copy (<see cref="PurgePlan.RemovesEveryCopy"/>).</summary>
-        public static string UninstallTitle(string name) => "Uninstall " + Name(name) + "?";
+        public static string UninstallTitle(string name) => Tr.T("Uninstall {0}?", Name(name));
 
         /// <summary>The confirm button when the plan removes every copy.</summary>
-        public const string UninstallButton = "Uninstall";
+        public static string UninstallButton => Tr.T("Uninstall"); // tr: button
 
         /// <summary>
         /// The confirm question's body, plain text (the caller escapes it for VTML), when the plan removes
@@ -707,29 +712,40 @@ namespace BetterMods.Profiles
             if (plan == null) return "";
 
             int n = plan.Purge.Count;
-            string lead = Name(name) + " is switched off in every profile and in the game's mod settings. This removes ";
+            string removes;
+            if (otherCopies > 0)
+            {
+                string elsewhere = Tr.N(otherCopies, "{0} copy elsewhere stays untouched", "{0} copies elsewhere stay untouched");
+                removes = n == 1
+                    ? Tr.T("This removes its only copy in the Mods folder; {0}:", elsewhere)
+                    : Tr.N(n, "This removes all {0} copies in the Mods folder; {1}:", "This removes all {0} copies in the Mods folder; {1}:", elsewhere);
+            }
+            else
+            {
+                removes = n == 1
+                    ? Tr.T("This removes its only installed copy - the mod will be uninstalled:")
+                    : Tr.N(n, "This removes all {0} installed copies - the mod will be uninstalled:", "This removes all {0} installed copies - the mod will be uninstalled:");
+            }
+
             List<string> lines = new List<string>
             {
-                otherCopies > 0
-                    ? lead + (n == 1 ? "its only copy" : "all " + n + " copies") + " in the Mods folder; "
-                      + Count(otherCopies, "copy", "copies") + (otherCopies == 1 ? " elsewhere stays untouched:" : " elsewhere stay untouched:")
-                    : lead + (n == 1 ? "its only installed copy" : "all " + n + " installed copies") + " - the mod will be uninstalled:",
+                Tr.T("{0} is switched off in every profile and in the game's mod settings.", Name(name)) + " " + removes,
                 ""
             };
 
             foreach (PurgeCopy copy in plan.Purge)
             {
-                lines.Add("- " + VersionText(copy) + ": " + ModUpdateRules.AsciiLine(FileName(copy.Path), 80));
+                lines.Add("- " + VersionText(copy) + ": " + ModUpdateRules.DisplayLine(FileName(copy.Path), 80));
             }
 
             lines.Add("");
             lines.Add(recycle
-                ? "They go to the Recycle Bin."
-                : "They are deleted permanently. This cannot be undone.");
+                ? Tr.T("They go to the Recycle Bin.")
+                : Tr.T("They are deleted permanently. This cannot be undone."));
             lines.Add("");
-            lines.Add("A world that lists it offers to download it again when it starts.");
+            lines.Add(Tr.T("A world that lists it offers to download it again when it starts."));
             lines.Add("");
-            lines.Add("A copy that is in use (loaded this session) is left alone; restart the game and purge again.");
+            lines.Add(Tr.T("A copy that is in use (loaded this session) is left alone; restart the game and purge again."));
             return string.Join("\n", lines);
         }
 
@@ -738,17 +754,17 @@ namespace BetterMods.Profiles
         {
             List<string> lines = new List<string>
             {
-                "The Recycle Bin could not be used, so nothing of " + Name(name) + " was removed. Delete these copies permanently instead?",
+                Tr.T("The Recycle Bin could not be used, so nothing of {0} was removed. Delete these copies permanently instead?", Name(name)),
                 ""
             };
 
             foreach (PurgeCopy copy in copies ?? Enumerable.Empty<PurgeCopy>())
             {
-                if (copy != null) lines.Add("- " + VersionText(copy) + ": " + ModUpdateRules.AsciiLine(FileName(copy.Path), 80));
+                if (copy != null) lines.Add("- " + VersionText(copy) + ": " + ModUpdateRules.DisplayLine(FileName(copy.Path), 80));
             }
 
             lines.Add("");
-            lines.Add("This cannot be undone.");
+            lines.Add(Tr.T("This cannot be undone."));
             return string.Join("\n", lines);
         }
 
@@ -764,32 +780,35 @@ namespace BetterMods.Profiles
 
             if (removedVersions > 0 || extraCopies > 0)
             {
-                string what = removedVersions > 0 ? Count(removedVersions, "version", "versions") : "";
-                if (extraCopies > 0) what += (what.Length > 0 ? " and " : "") + Count(extraCopies, "extra copy", "extra copies");
-                parts.Add("Purged " + what + " of " + Name(name));
+                parts.Add(extraCopies <= 0
+                    ? Tr.N(removedVersions, "Purged {0} version of {1}", "Purged {0} versions of {1}", Name(name))
+                    : removedVersions <= 0
+                        ? Tr.N(extraCopies, "Purged {0} extra copy of {1}", "Purged {0} extra copies of {1}", Name(name))
+                        : Tr.T("Purged {0} and {1} of {2}", // tr: "2 versions", "1 extra copy", mod name
+                            Tr.N(removedVersions, "{0} version", "{0} versions"),
+                            Tr.N(extraCopies, "{0} extra copy", "{0} extra copies"),
+                            Name(name)));
             }
             else
             {
-                parts.Add("Purged nothing of " + Name(name));
+                parts.Add(Tr.T("Purged nothing of {0}", Name(name)));
             }
 
-            if (inUse > 0) parts.Add(inUse + " in use - restart and retry");
-            if (failed > 0) parts.Add(Count(failed, "copy", "copies") + " could not be removed (see the log)");
+            if (inUse > 0) parts.Add(Tr.N(inUse, "{0} in use - restart and retry", "{0} in use - restart and retry")); // tr: {0} counts copies
+            if (failed > 0) parts.Add(Tr.N(failed, "{0} copy could not be removed (see the log)", "{0} copies could not be removed (see the log)"));
 
             return string.Join("; ", parts);
         }
 
-        private static string Count(int n, string one, string many) => n + " " + (n == 1 ? one : many);
-
         private static string Name(string name)
         {
-            string ascii = ModUpdateRules.AsciiLine(name, 60);
-            return string.IsNullOrEmpty(ascii) ? "this mod" : ascii;
+            string shown = ModUpdateRules.DisplayLine(name, 60);
+            return string.IsNullOrEmpty(shown) ? Tr.T("this mod") : shown;
         }
 
         private static string VersionText(PurgeCopy copy)
         {
-            string version = ModUpdateRules.AsciiLine(copy?.Version, 40);
+            string version = ModUpdateRules.DisplayLine(copy?.Version, 40);
             return string.IsNullOrEmpty(version) ? "--" : version;
         }
 

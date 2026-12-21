@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
+using BetterMods.Localization;
 using BetterMods.Updates;
 using Vintagestory.API.Client;
 using Vintagestory.API.Common;
@@ -59,7 +60,7 @@ namespace BetterMods.Profiles
         {
             SharedProfile shared = new SharedProfile
             {
-                Name = ModUpdateRules.AsciiLine(profileName, ProfileShareFormat.MaxNameLength),
+                Name = ModUpdateRules.DisplayLine(profileName, ProfileShareFormat.MaxNameLength),
                 GameVersion = ModUpdateService.GameVersionChecked ?? "",
                 ExportedBy = "BetterMods " + (PatchBootstrap.RunningVersion() ?? "unknown")
             };
@@ -108,7 +109,7 @@ namespace BetterMods.Profiles
                 string folder = Folder;
                 if (folder == null || json == null)
                 {
-                    error = "the game's data folder is not known";
+                    error = Tr.T("the game's data folder is not known");
                     return null;
                 }
 
@@ -138,14 +139,14 @@ namespace BetterMods.Profiles
                     }
                 }
 
-                error = "no free file name in " + FolderName;
+                error = Tr.T("no free file name in {0}", FolderName);
                 return null;
             }
             catch (Exception e)
             {
                 BetterModsModSystem.Logger?.Error("[BetterMods] Exporting a profile failed.");
                 BetterModsModSystem.Logger?.Error(e);
-                error = "the file could not be written (" + ModUpdateRules.AsciiLine(e.Message, 120) + ")";
+                error = Tr.T("the file could not be written ({0})", ModUpdateRules.DisplayLine(e.Message, 120));
                 return null;
             }
             finally
@@ -228,20 +229,20 @@ namespace BetterMods.Profiles
                 string full = path == null ? null : System.IO.Path.GetFullPath(path);
                 if (folder == null || full == null || !PathsEqual(System.IO.Path.GetDirectoryName(full), folder))
                 {
-                    error = "the file is not in the " + FolderName + " folder";
+                    error = Tr.T("the file is not in the {0} folder", FolderName);
                     return null;
                 }
 
                 FileInfo info = new FileInfo(full);
                 if (!info.Exists)
                 {
-                    error = "the file is gone";
+                    error = Tr.T("the file is gone");
                     return null;
                 }
 
                 if ((info.Attributes & FileAttributes.ReparsePoint) != 0)
                 {
-                    error = "the file is a link";
+                    error = Tr.T("the file is a link");
                     return null;
                 }
 
@@ -264,12 +265,12 @@ namespace BetterMods.Profiles
             catch (Exception e)
             {
                 BetterModsModSystem.Logger?.Warning("[BetterMods] Could not read the profile file " + path + ": " + e.Message);
-                error = "it could not be read (" + ModUpdateRules.AsciiLine(e.Message, 120) + ")";
+                error = Tr.T("it could not be read ({0})", ModUpdateRules.DisplayLine(e.Message, 120));
                 return null;
             }
         }
 
-        private static string TooLarge => "it is larger than " + (ProfileShareFormat.MaxChars / 1024) + " KB";
+        private static string TooLarge => Tr.T("it is larger than {0} KB", ProfileShareFormat.MaxChars / 1024);
 
         /// <summary>
         /// The file's text (UTF-8, or whatever its byte-order mark says; the mark itself is not part of

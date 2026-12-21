@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
+using BetterMods.Localization;
 using Vintagestory.Client;
 using Vintagestory.Client.NoObf;
 
@@ -37,7 +38,7 @@ namespace BetterMods.Updates
     {
         private static ModListState state = ModListState.NotRequested;
         private static List<ModListItem> items;
-        private static string error;
+        private static TrMessage error;
         private static int generation;
 
         /// <summary>Changes whenever the list arrives, fails, or is cleared.</summary>
@@ -48,8 +49,8 @@ namespace BetterMods.Updates
         /// <summary>The loaded list, or null until it is loaded. Read only.</summary>
         public static IReadOnlyList<ModListItem> Items => state == ModListState.Loaded ? items : null;
 
-        /// <summary>The ASCII failure reason when <see cref="State"/> is <see cref="ModListState.Failed"/>, else null.</summary>
-        public static string Error => error;
+        /// <summary>The failure reason when <see cref="State"/> is <see cref="ModListState.Failed"/>, else null.</summary>
+        public static string Error => error?.Local;
 
         /// <summary>
         /// Starts fetching the list unless it is loaded or already loading. Main thread only. Never
@@ -76,7 +77,7 @@ namespace BetterMods.Updates
             catch (Exception e)
             {
                 state = ModListState.Failed;
-                error = "could not ask the mod DB";
+                error = Tr.Both(() => Tr.T("could not ask the mod DB"));
                 BetterModsModSystem.Logger?.Warning("[BetterMods] Could not ask the mod DB for its mod list: " + e.Message);
             }
         }
@@ -100,8 +101,8 @@ namespace BetterMods.Updates
 
             if (task.IsFaulted || task.IsCanceled)
             {
-                string reason = task.Exception?.GetBaseException() is ModDbException known ? known.Message : "unexpected error";
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not read the mod DB mod list: " + reason);
+                TrMessage reason = ModDbException.Reason(task.Exception);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not read the mod DB mod list: " + reason.English);
                 state = ModListState.Failed;
                 error = reason;
                 return;
@@ -112,7 +113,7 @@ namespace BetterMods.Updates
             {
                 BetterModsModSystem.Logger?.Warning("[BetterMods] The mod DB's mod list could not be read.");
                 state = ModListState.Failed;
-                error = "the mod DB answer could not be read";
+                error = Tr.Both(() => Tr.T("the mod DB answer could not be read"));
                 return;
             }
 

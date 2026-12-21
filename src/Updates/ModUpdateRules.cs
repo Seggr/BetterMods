@@ -1,8 +1,10 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Text;
 using System.Text.RegularExpressions;
+using BetterMods.Localization;
 using Newtonsoft.Json.Linq;
 
 namespace BetterMods.Updates
@@ -446,13 +448,13 @@ namespace BetterMods.Updates
         /// fileName)</c> on it unchecked; here it must be a plain <c>.zip</c> name that cannot climb out
         /// of the mods folder, name a device, or hide from the mod scanner behind a leading dot.
         /// </summary>
-        public static string ValidateFileName(string fileName, out string reason)
+        public static string ValidateFileName(string fileName, out TrMessage reason)
         {
             reason = null;
 
             if (string.IsNullOrWhiteSpace(fileName))
             {
-                reason = "the mod DB gave no file name";
+                reason = Tr.Both(() => Tr.T("the mod DB gave no file name"));
                 return null;
             }
 
@@ -462,13 +464,13 @@ namespace BetterMods.Updates
                 || Path.GetFileName(name) != name || name.StartsWith(".", StringComparison.Ordinal) || name.EndsWith(".", StringComparison.Ordinal)
                 || name.Contains(".."))
             {
-                reason = "the mod DB gave an unusable file name";
+                reason = Tr.Both(() => Tr.T("the mod DB gave an unusable file name"));
                 return null;
             }
 
             if (!name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase) || name.Length <= 4)
             {
-                reason = "the mod DB file is not a .zip";
+                reason = Tr.Both(() => Tr.T("the mod DB file is not a .zip"));
                 return null;
             }
 
@@ -476,7 +478,7 @@ namespace BetterMods.Updates
             {
                 if (c < 0x20 || c == 0x7f)
                 {
-                    reason = "the mod DB gave an unusable file name";
+                    reason = Tr.Both(() => Tr.T("the mod DB gave an unusable file name"));
                     return null;
                 }
             }
@@ -486,7 +488,7 @@ namespace BetterMods.Updates
             if (dot >= 0) stem = stem.Substring(0, dot);
             if (ReservedDeviceNames.Contains(stem.TrimEnd(' ')))
             {
-                reason = "the mod DB gave an unusable file name";
+                reason = Tr.Both(() => Tr.T("the mod DB gave an unusable file name"));
                 return null;
             }
 
@@ -511,25 +513,25 @@ namespace BetterMods.Updates
         /// it only as https on an allowed host. The same host test must be applied again to the final
         /// address after redirects (<see cref="IsAllowedDownloadUri"/>).
         /// </summary>
-        public static Uri ResolveDownloadUri(string modDbUrl, string fileUrl, out string reason)
+        public static Uri ResolveDownloadUri(string modDbUrl, string fileUrl, out TrMessage reason)
         {
             reason = null;
 
             if (string.IsNullOrWhiteSpace(fileUrl))
             {
-                reason = "the mod DB gave no download address";
+                reason = Tr.Both(() => Tr.T("the mod DB gave no download address"));
                 return null;
             }
 
             if (!Uri.TryCreate(modDbUrl ?? "", UriKind.Absolute, out Uri baseUri) || !Uri.TryCreate(baseUri, fileUrl.Trim(), out Uri resolved))
             {
-                reason = "the download address could not be read";
+                reason = Tr.Both(() => Tr.T("the download address could not be read"));
                 return null;
             }
 
             if (!IsAllowedDownloadUri(resolved))
             {
-                reason = "the download address is not on the official mod DB";
+                reason = Tr.Both(() => Tr.T("the download address is not on the official mod DB"));
                 return null;
             }
 
@@ -554,35 +556,156 @@ namespace BetterMods.Updates
         // ---------------------------------------------------------------- display
 
         /// <summary>
-        /// Third-party text made safe for Cairo's toy font API (no glyph fallback) and for a one-line
-        /// slot: non-ASCII becomes '?', control characters become spaces, whitespace runs collapse, and
-        /// the result is cut to <paramref name="maxLength"/> with an ASCII ellipsis.
+        /// Third-party text made safe to SHOW in a one-line slot. Every printable character the game can
+        /// draw is kept, whatever its script; the rest is made harmless:
+        /// <list type="bullet">
+        /// <item>control characters and all whitespace (no-break spaces, line and paragraph separators)
+        /// become a space, runs of them collapse, the ends are trimmed;</item>
+        /// <item>invisible formatting characters are dropped (<see cref="IsInvisible"/>), so a name from
+        /// someone else cannot hide text or turn the reading direction around;</item>
+        /// <item>a surrogate pair or a lone surrogate becomes ONE <c>?</c>: Cairo's toy font API never
+        /// draws a character beyond U+FFFF, not even when the font has it;</item>
+        /// <item>the result is cut to <paramref name="maxLength"/>, ending in <c>...</c>, and never
+        /// between a character and its combining marks.</item>
+        /// </list>
+        /// Markup is NOT escaped: text that goes into VTML still needs its <c>&lt;</c> and <c>&gt;</c>
+        /// escaped afterwards. For identifiers use <see cref="AsciiLine"/>.
+        /// </summary>
+        public static string DisplayLine(string text, int maxLength)
+        {
+            if (string.IsNullOrWhiteSpace(text)) return "";
+
+            StringBuilder line = new StringBuilder(text.Length);
+            for (int i = 0; i < text.Length; i++)
+            {
+                if (TryDisplayChar(text, ref i, out char shown)) AppendCollapsed(line, shown);
+            }
+
+            return Cut(line.ToString().Trim(), maxLength);
+        }
+
+        /// <summary>
+        /// Text reduced to one line of printable ASCII: every other character becomes <c>?</c>, control
+        /// characters and whitespace become a space, whitespace runs collapse, and the result is cut to
+        /// <paramref name="maxLength"/> with <c>...</c>. For machine-readable values only (versions, mod
+        /// ids); anything a player reads goes through <see cref="DisplayLine"/>.
         /// </summary>
         public static string AsciiLine(string text, int maxLength)
         {
             if (string.IsNullOrWhiteSpace(text)) return "";
 
             StringBuilder line = new StringBuilder(text.Length);
-            bool lastSpace = false;
             foreach (char c in text)
             {
-                char mapped = c < 0x20 || c == 0x7f || char.IsWhiteSpace(c) ? ' ' : c > 0x7e ? '?' : c;
-                if (mapped == ' ')
-                {
-                    if (lastSpace) continue;
-                    lastSpace = true;
-                }
-                else
-                {
-                    lastSpace = false;
-                }
-
-                line.Append(mapped);
+                AppendCollapsed(line, char.IsControl(c) || char.IsWhiteSpace(c) ? ' ' : c > 0x7e ? '?' : c);
             }
 
-            string result = line.ToString().Trim();
-            if (maxLength > 3 && result.Length > maxLength) result = result.Substring(0, maxLength - 3).TrimEnd() + "...";
-            return result;
+            return Cut(line.ToString().Trim(), maxLength);
+        }
+
+        /// <summary>
+        /// <see cref="DisplayLine"/>'s character rules for text that is already VTML: line breaks and runs
+        /// of spaces are kept (they are layout), the markup is left alone (it is ASCII) and nothing is cut.
+        /// </summary>
+        public static string DisplayVtml(string vtml)
+        {
+            if (string.IsNullOrEmpty(vtml)) return "";
+
+            StringBuilder shown = new StringBuilder(vtml.Length);
+            for (int i = 0; i < vtml.Length; i++)
+            {
+                if (vtml[i] == '\n') shown.Append('\n');
+                else if (TryDisplayChar(vtml, ref i, out char c)) shown.Append(c);
+            }
+
+            return shown.ToString();
+        }
+
+        /// <summary>
+        /// What the character at <paramref name="index"/> is shown as; false when it is dropped. Moves
+        /// <paramref name="index"/> onto the second half of a surrogate pair.
+        /// </summary>
+        private static bool TryDisplayChar(string text, ref int index, out char shown)
+        {
+            char c = shown = text[index];
+            if (c >= 0x20 && c < 0x7f) return true;
+
+            if (char.IsSurrogate(c))
+            {
+                shown = '?';
+                if (!char.IsHighSurrogate(c) || index + 1 >= text.Length || !char.IsLowSurrogate(text[index + 1])) return true;
+
+                // The invisible "tag" characters (U+E0001 and up) are formatting characters too.
+                return CharUnicodeInfo.GetUnicodeCategory(char.ConvertToUtf32(c, text[++index])) != UnicodeCategory.Format;
+            }
+
+            if (char.IsControl(c) || char.IsWhiteSpace(c))
+            {
+                shown = ' ';
+                return true;
+            }
+
+            // Not characters at all; Cairo can refuse a whole string that holds one.
+            if ((c >= 0xFDD0 && c <= 0xFDEF) || c >= 0xFFFE)
+            {
+                shown = '?';
+                return true;
+            }
+
+            return !IsInvisible(c);
+        }
+
+        /// <summary>
+        /// Characters with no ink of their own: Unicode's format characters (zero-width ones, the
+        /// byte-order mark, bidi overrides and isolates, the soft hyphen), plus the variation selectors,
+        /// the grapheme joiner and the Hangul fillers. The game draws one glyph per character and does no
+        /// shaping, so all they could do is hide something or draw a box.
+        /// </summary>
+        private static bool IsInvisible(char c)
+        {
+            return CharUnicodeInfo.GetUnicodeCategory(c) == UnicodeCategory.Format
+                || c == 0x034F
+                || c == 0x115F || c == 0x1160 || c == 0x3164 || c == 0xFFA0
+                || (c >= 0x180B && c <= 0x180F)
+                || (c >= 0xFE00 && c <= 0xFE0F);
+        }
+
+        /// <summary>Appends <paramref name="c"/>, unless it is a space after a space.</summary>
+        private static void AppendCollapsed(StringBuilder line, char c)
+        {
+            if (c == ' ' && line.Length > 0 && line[line.Length - 1] == ' ') return;
+            line.Append(c);
+        }
+
+        /// <summary>
+        /// <paramref name="line"/> within <paramref name="maxLength"/>, the cut marked with <c>...</c> and
+        /// moved back so that it never separates combining marks from the character they sit on.
+        /// </summary>
+        private static string Cut(string line, int maxLength)
+        {
+            if (maxLength <= 3 || line.Length <= maxLength) return line;
+
+            int cut = maxLength - 3;
+            while (cut > 0 && IsCombiningMark(line[cut])) cut--;
+            if (cut == 0) cut = maxLength - 3;
+
+            return line.Substring(0, cut).TrimEnd() + "...";
+        }
+
+        private static bool IsCombiningMark(char c)
+        {
+            UnicodeCategory category = CharUnicodeInfo.GetUnicodeCategory(c);
+            return category == UnicodeCategory.NonSpacingMark || category == UnicodeCategory.SpacingCombiningMark || category == UnicodeCategory.EnclosingMark;
+        }
+
+        /// <summary>
+        /// The character a numeric HTML entity stands for, or a space for a control character, a surrogate
+        /// and anything that is not a code point. <see cref="DisplayLine"/> deals with the undrawable ones.
+        /// </summary>
+        internal static string EntityText(int codePoint)
+        {
+            bool usable = codePoint >= 0x20 && codePoint <= 0x10FFFF && (codePoint < 0xD800 || codePoint > 0xDFFF);
+            return usable ? char.ConvertFromUtf32(codePoint) : " ";
         }
 
         private static readonly Regex HtmlTag = new Regex(@"<[^>]*>", RegexOptions.CultureInvariant);
@@ -596,7 +719,7 @@ namespace BetterMods.Updates
         /// live) reduced to plain text: block-closing tags and <c>&lt;br&gt;</c> become line breaks, every
         /// other tag is dropped, and the handful of entities the DB's editor emits are decoded. Not an
         /// HTML parser - a <c>&lt;</c> with no closing <c>&gt;</c> is left as text. Never throws; null
-        /// in, empty out. The result is still raw text: pass it through <see cref="AsciiLine"/> (or an
+        /// in, empty out. The result is still raw text: pass it through <see cref="DisplayLine"/> (or an
         /// equivalent) before it reaches Cairo or VTML.
         /// </summary>
         public static string StripHtml(string html)
@@ -612,9 +735,7 @@ namespace BetterMods.Updates
                 if (!int.TryParse(hex ? value.Substring(1) : value, hex ? System.Globalization.NumberStyles.HexNumber : System.Globalization.NumberStyles.Integer,
                         System.Globalization.CultureInfo.InvariantCulture, out int code)) return " ";
 
-                // Control characters and anything past the BMP collapse to a space; AsciiLine turns
-                // the rest of the non-ASCII range into '?' later.
-                return code >= 0x20 && code < 0xD800 ? ((char)code).ToString() : " ";
+                return EntityText(code);
             });
 
             return text

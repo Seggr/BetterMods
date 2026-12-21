@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using BetterMods.Config;
+using BetterMods.Localization;
 using BetterMods.Profiles;
 using BetterMods.Updates;
 using HarmonyLib;
@@ -133,7 +134,7 @@ namespace BetterMods.Gui
                 viewedIndex = profiles.FindIndex(p => p.Id == viewedId);
                 appliedIndex = profiles.FindIndex(p => p.Id == appliedId);
 
-                hint = ModManagerLayoutRules.ViewingHint(viewedId != null && viewedId == appliedId, viewedIndex >= 0 ? ModUpdateRules.AsciiLine(names[viewedIndex], 40) : null);
+                hint = ModManagerLayoutRules.ViewingHint(viewedId != null && viewedId == appliedId, viewedIndex >= 0 ? ModUpdateRules.DisplayLine(names[viewedIndex], 40) : null);
                 hintFont = CairoFont.WhiteDetailText().WithColor(ModCellLayout.Muted(GuiStyle.DialogDefaultTextColor, 0.7));
                 double hintHeight = Math.Ceiling(new TextDrawUtil().GetMultilineTextHeight(hintFont, hint, GuiElement.scaled(ModManagerLayoutRules.SidebarWidth)) / guiScale);
                 side = ModManagerLayoutRules.Sidebar(frame.Sidebar, names.Length, hintHeight);
@@ -142,6 +143,7 @@ namespace BetterMods.Gui
                 // Header: Find New Mods rightmost, then the update button, queued installs and Other configs leftwards - each only
                 // while it clears the heading. The status line takes what is left between the heading and the buttons.
                 status = ModUpdateUi.HeaderStatus(GroupsByModId.Values, selfNotice, out statusColor, out string updateLabel, out bool installs);
+                UpdateButtonInstalls = installs;
                 header = HeaderButtons(screen, updateLabel, installs);
                 IReadOnlyList<ModRect> headerRects = ModManagerLayoutRules.PackRight(frame.Header,
                     header.Select(b => ModManagerLayoutRules.ButtonWidth(LabelWidth(b.Label, guiScale))).ToList(),
@@ -293,7 +295,7 @@ namespace BetterMods.Gui
                 CairoFont font = CairoFont.WhiteDetailText().WithOrientation(EnumTextOrientation.Right);
                 if (statusColor != null) font.WithColor(statusColor);
 
-                string line = ModCellLayout.Elide(ModUpdateRules.AsciiLine(status, 200), font, GuiElement.scaled(statusRect.Width));
+                string line = ModCellLayout.Elide(ModUpdateRules.DisplayLine(status, 200), font, GuiElement.scaled(statusRect.Width));
                 ElementBounds statusBounds = Fixed(statusRect);
                 composer.AddStaticText(line, font, statusBounds, UpdateStatusKey);
                 added.Add(statusBounds);
@@ -465,7 +467,7 @@ namespace BetterMods.Gui
             int queued = ModInstallQueue.Count;
             if (queued > 0)
             {
-                buttons.Add(new HeaderButton { Label = "Install " + queued + " queued", Key = QueuedInstallButtonKey, OnClick = () => OnInstallQueued(screen) });
+                buttons.Add(new HeaderButton { Label = Tr.N(queued, "Install {0} queued", "Install {0} queued"), Key = QueuedInstallButtonKey, OnClick = () => OnInstallQueued(screen) });
             }
 
             ConfigFileGroup otherConfigs = ConfigCatalogCache.OtherGroup;
@@ -544,7 +546,7 @@ namespace BetterMods.Gui
                 if (composer.GetElement(StatusBarKey) is GuiElementDynamicText line)
                 {
                     string text = ModManagerLayoutRules.StatusText(facts.Count(f => f.Enabled), facts.Count, facts.Count(f => f.HasUpdate),
-                        ModUpdateRules.AsciiLine(ProfileStore.ActiveProfile?.Name, 40));
+                        ModUpdateRules.DisplayLine(ProfileStore.ActiveProfile?.Name, 40));
                     line.SetNewText(ModCellLayout.Elide(text, line.Font, line.Bounds.InnerWidth));
                 }
             }
@@ -602,7 +604,7 @@ namespace BetterMods.Gui
                 }
                 catch (Exception e)
                 {
-                    BetterModsModSystem.Logger?.Error("[BetterMods] A mod card action failed (" + button.Label + ").");
+                    BetterModsModSystem.Logger?.Error("[BetterMods] A mod card action failed (" + button.Kind + ").");
                     BetterModsModSystem.Logger?.Error(e);
                 }
 

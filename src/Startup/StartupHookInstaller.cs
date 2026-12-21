@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Security.Cryptography;
+using BetterMods.Localization;
 using Vintagestory.API.Config;
 
 namespace BetterMods.Startup
@@ -98,7 +99,7 @@ namespace BetterMods.Startup
         /// when nothing changed). <paramref name="error"/> is a short reason when the outcome is
         /// <see cref="HookInstallOutcome.Failed"/>, else null. Never throws.
         /// </summary>
-        public static HookInstallOutcome Ensure(out string error)
+        public static HookInstallOutcome Ensure(out TrMessage error)
         {
             lock (Lock)
             {
@@ -110,8 +111,8 @@ namespace BetterMods.Startup
                     byte[] embedded = ReadEmbedded();
                     if (embedded == null || embedded.Length == 0)
                     {
-                        error = "this BetterMods build does not contain the startup hook";
-                        StartupLog.Warning("[BetterMods] Startup hook not installed: " + error + ".");
+                        error = Tr.Both(() => Tr.T("this BetterMods build does not contain the startup hook"));
+                        StartupLog.Warning("[BetterMods] Startup hook not installed: " + error.English + ".");
                         return HookInstallOutcome.Failed;
                     }
 
@@ -151,7 +152,7 @@ namespace BetterMods.Startup
                 }
                 catch (Exception e)
                 {
-                    error = e.Message;
+                    error = TrMessage.Raw(e.Message);
                     StartupLog.Warning(
                         "[BetterMods] Could not install or update the startup hook" + (path != null ? " at '" + path + "'" : "") +
                         "; whatever was there is unchanged. " + e.Message);

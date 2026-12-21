@@ -34,6 +34,9 @@
     <Compile Remove="tests\**" />
     <EmbeddedResource Remove="tests\**" />
     <None Remove="tests\**" />
+    <!-- Nor is the localization tool, which the tests and tools\Localization\Strings.ps1 compile. -->
+    <Compile Remove="tools\**" />
+    <None Remove="tools\**" />
   </ItemGroup>
 
   <ItemGroup>
@@ -123,6 +126,13 @@
   <ItemGroup>
     <None Remove="src/Diagnostics/Viewer/diagnostics-viewer.html" />
     <EmbeddedResource Include="src/Diagnostics/Viewer/diagnostics-viewer.html" LogicalName="BetterMods.Diagnostics.diagnostics-viewer.html" WithCulture="false" Type="Non-Resx" />
+  </ItemGroup>
+
+  <!-- BetterMods' own translations (src\Localization\README.md), read through src\Localization\TrGame.cs.
+       WithCulture="false": without it MSBuild takes "de" for a culture and moves the file to a satellite assembly. -->
+  <ItemGroup>
+    <None Remove="src/Localization/lang/*.json;src/Localization/game-keys.json" />
+    <EmbeddedResource Include="src/Localization/lang/*.json;src/Localization/game-keys.json" LogicalName="BetterMods.Localization.%(Filename)%(Extension)" WithCulture="false" Type="Non-Resx" />
   </ItemGroup>
 
   <ItemGroup>

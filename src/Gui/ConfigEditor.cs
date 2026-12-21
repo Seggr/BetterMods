@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Text;
 using BetterMods.Config;
+using BetterMods.Localization;
 using BetterMods.Updates;
 using Cairo;
 using Newtonsoft.Json.Linq;
@@ -21,7 +22,7 @@ namespace BetterMods.Gui
         public Action Close;
 
         /// <summary>
-        /// Asks a yes/no question: title, plain-text body (ASCII, no markup), confirm label, answer.
+        /// Asks a yes/no question: title, plain-text body (no markup), confirm label, answer.
         /// The answer may arrive on a later frame; it arrives exactly once.
         /// </summary>
         public Action<string, string, string, Action<bool>> Confirm;
@@ -33,10 +34,11 @@ namespace BetterMods.Gui
         public bool RemoteServer;
 
         /// <summary>
-        /// The label of the bottom-left button that runs <see cref="Close"/>; null is "Cancel". The
-        /// Settings window's mod tabs have nothing to leave, so theirs reads "Revert" (drop unsaved edits).
+        /// The label of the bottom-left button that runs <see cref="Close"/>, asked for each time it is
+        /// composed; null is "Cancel". The Settings window's mod tabs have nothing to leave, so theirs reads
+        /// "Revert" (drop unsaved edits).
         /// </summary>
-        public string CancelLabel;
+        public Func<string> CancelLabel;
     }
 
     /// <summary>
@@ -64,7 +66,7 @@ namespace BetterMods.Gui
     /// Save writes only the file on show. Nothing here recomposes inline - every handler runs inside
     /// the composer's element walk (NOTES, GUI) - it asks the host, which defers.
     /// </para>
-    /// <para>ASCII only on screen (Cairo's toy font API does no glyph fallback). Never throws out.</para>
+    /// <para>Names and values are shown through <c>ModUpdateRules.DisplayLine</c>. Never throws out.</para>
     /// </summary>
     internal sealed class ConfigEditor
     {
@@ -76,9 +78,9 @@ namespace BetterMods.Gui
         private const string SaveButtonKey = "bettermods-config-save";
         private const string TooltipKey = "bettermods-config-tooltip";
 
-        private const string ReadOnlyNote = "Server setting: edit it on the server";
-        private const string UndeclaredNote = "This mod does not describe these settings; every value is shown as found in the file.";
-        private const string ListHint = "Comma-separated";
+        private static string ReadOnlyNote => Tr.T("Server setting: edit it on the server");
+        private static string UndeclaredNote => Tr.T("This mod does not describe these settings; every value is shown as found in the file.");
+        private static string ListHint => Tr.T("Comma-separated"); // tr: under a setting that is a list: put commas between the entries
 
         private const double RowHeight = 26.0;
         private const double RowGap = 6.0;
@@ -132,8 +134,8 @@ namespace BetterMods.Gui
             this.host = host ?? new ConfigEditorHost();
         }
 
-        /// <summary>The group's display name as one ASCII line, for a title.</summary>
-        public string Title => ModUpdateRules.AsciiLine(string.IsNullOrWhiteSpace(group.Title) ? group.ModId ?? "Mod settings" : group.Title, 70);
+        /// <summary>The group's display name as one line, for a title.</summary>
+        public string Title => ModUpdateRules.DisplayLine(string.IsNullOrWhiteSpace(group.Title) ? group.ModId ?? Tr.T("Mod settings") : group.Title, 70);
 
         /// <summary>The scroll position to carry into the next composer. Call before the old one is disposed.</summary>
         public float CaptureScroll(GuiComposer composer)
@@ -179,10 +181,11 @@ namespace BetterMods.Gui
                     for (int i = 0; i < group.Files.Count; i++)
                     {
                         values[i] = i.ToString(System.Globalization.CultureInfo.InvariantCulture);
-                        names[i] = ModUpdateRules.AsciiLine(group.Files[i]?.FileName, 60);
+                        names[i] = ModUpdateRules.DisplayLine(group.Files[i]?.FileName, 60);
                     }
 
-                    composer.AddStaticText("File:", CairoFont.WhiteSmallText(), ElementBounds.Fixed(0.0, y + 5.0, 44.0, 24.0));
+                    // tr: label before a dropdown; max 7
+                    composer.AddStaticText(Elide(Tr.T("File:"), CairoFont.WhiteSmallText(), 48.0, scale), CairoFont.WhiteSmallText(), ElementBounds.Fixed(0.0, y + 5.0, 44.0, 24.0));
                     composer.AddDropDown(values, names, Math.Clamp(fileIndex, 0, group.Files.Count - 1), OnFileSelected,
                         ElementBounds.Fixed(48.0, y, Math.Max(120.0, Math.Min(width - 48.0, 360.0)), 28.0), FileDropDownKey);
                     y += 28.0 + LineGap;
@@ -211,10 +214,11 @@ namespace BetterMods.Gui
                     for (int i = 0; i < state.Pages.Count; i++)
                     {
                         values[i] = i.ToString(System.Globalization.CultureInfo.InvariantCulture);
-                        names[i] = ModUpdateRules.AsciiLine(state.Pages[i]?.Title, 70);
+                        names[i] = ModUpdateRules.DisplayLine(state.Pages[i]?.Title, 70);
                     }
 
-                    composer.AddStaticText("Section:", CairoFont.WhiteSmallText(), ElementBounds.Fixed(0.0, y + 5.0, 64.0, 24.0));
+                    // tr: label before a dropdown: which part of a long file to show; max 9
+                    composer.AddStaticText(Elide(Tr.T("Section:"), CairoFont.WhiteSmallText(), 68.0, scale), CairoFont.WhiteSmallText(), ElementBounds.Fixed(0.0, y + 5.0, 64.0, 24.0));
                     composer.AddDropDown(values, names, state.PageIndex, OnPageSelected,
                         ElementBounds.Fixed(68.0, y, Math.Max(120.0, Math.Min(width - 68.0, 420.0)), 28.0), PageDropDownKey);
                     y += 28.0 + 4.0;
@@ -271,7 +275,7 @@ namespace BetterMods.Gui
 
                 try
                 {
-                    composer.AddStaticText("Could not show this file: " + ModUpdateRules.AsciiLine(e.Message, 120),
+                    composer.AddStaticText(Tr.T("Could not show this file: {0}", ModUpdateRules.DisplayLine(e.Message, 120)),
                         CairoFont.WhiteSmallText().WithColor(GuiStyle.ErrorTextColor), ElementBounds.Fixed(0.0, y, width, 40.0));
                     y = Math.Max(y + 48.0, top + height - ButtonHeight - 4.0);
                 }
@@ -286,10 +290,10 @@ namespace BetterMods.Gui
                 ElementBounds buttonBounds = ElementBounds.FixedSize(60.0, ButtonHeight).WithFixedPadding(10.0, 2.0);
                 buttonBounds.fixedY = y;
 
-                composer.AddSmallButton(string.IsNullOrEmpty(host.CancelLabel) ? "Cancel" : host.CancelLabel, OnCancel,buttonBounds.FlatCopy().WithAlignment(EnumDialogArea.LeftFixed), EnumButtonStyle.Normal, CancelButtonKey);
+                composer.AddSmallButton(host.CancelLabel?.Invoke() ?? Tr.T("Cancel"), OnCancel, buttonBounds.FlatCopy().WithAlignment(EnumDialogArea.LeftFixed), EnumButtonStyle.Normal, CancelButtonKey);
                 if (canSave)
                 {
-                    composer.AddSmallButton("Save", OnSave, buttonBounds.FlatCopy().WithAlignment(EnumDialogArea.RightFixed), EnumButtonStyle.Normal, SaveButtonKey);
+                    composer.AddSmallButton(Tr.T("Save"), OnSave, buttonBounds.FlatCopy().WithAlignment(EnumDialogArea.RightFixed), EnumButtonStyle.Normal, SaveButtonKey);
                 }
             }
             catch (Exception e)
@@ -336,14 +340,14 @@ namespace BetterMods.Gui
 
             if (state == null || state.Document == null || state.Model == null)
             {
-                string reason = state?.OpenError ?? "the file is missing";
-                AddText("Could not open this file: " + ModUpdateRules.AsciiLine(reason, 200), CairoFont.WhiteSmallText().WithColor(GuiStyle.ErrorTextColor), 0.0, y, innerWidth, 60.0, multiline: true, scale);
+                string reason = state?.OpenError ?? Tr.T("the file is missing");
+                AddText(Tr.T("Could not open this file: {0}", ModUpdateRules.DisplayLine(reason, 200)), CairoFont.WhiteSmallText().WithColor(GuiStyle.ErrorTextColor), 0.0, y, innerWidth, 60.0, multiline: true, scale);
                 return;
             }
 
             if (state.Edits.Count == 0 || page == null)
             {
-                AddText("This file has no settings to show.", DimFont(CairoFont.WhiteSmallText()), 0.0, y, innerWidth, RowHeight, multiline: false, scale);
+                AddText(Tr.T("This file has no settings to show."), DimFont(CairoFont.WhiteSmallText()), 0.0, y, innerWidth, RowHeight, multiline: false, scale);
                 return;
             }
 
@@ -354,7 +358,7 @@ namespace BetterMods.Gui
                 foreach (ConfigSettingEdit edit in state.Edits) anyReset |= edit.CanReset;
             }
 
-            double resetWidth = anyReset ? ButtonWidth("Reset", scale) : 0.0;
+            double resetWidth = anyReset ? ButtonWidth(Tr.T("Reset"), scale) : 0.0;
             double controlWidth = Math.Clamp(innerWidth * 0.42, 110.0, 320.0);
             double controlX = Math.Max(60.0, innerWidth - resetWidth - (anyReset ? 8.0 : 0.0) - controlWidth);
             double labelWidth = Math.Max(40.0, controlX - 10.0);
@@ -396,8 +400,8 @@ namespace BetterMods.Gui
                 ? CairoFont.WhiteSmallishText().WithWeight(FontWeight.Bold)
                 : DimFont(CairoFont.WhiteSmallText().WithWeight(FontWeight.Bold), 0.8);
             double h = top ? 28.0 : 24.0;
-            string title = ModUpdateRules.AsciiLine(heading.Title, 120);
-            if (continued) title += " (continued)";
+            string title = ModUpdateRules.DisplayLine(heading.Title, 120);
+            if (continued) title += " " + Tr.T("(continued)"); // tr: after a heading that started on the previous page
             AddText(title, font, 0.0, y, innerWidth, h, multiline: false, scale);
             return y + h + 2.0;
         }
@@ -414,7 +418,7 @@ namespace BetterMods.Gui
 
             // The name: wrapped onto a second line rather than cut, and cut only past that.
             CairoFont labelFont = CairoFont.WhiteSmallText();
-            string title = ModUpdateRules.AsciiLine(setting.Title, 120);
+            string title = ModUpdateRules.DisplayLine(setting.Title, 120);
             List<string> lines = LabelLines(title, labelFont, labelWidth, scale);
             double inkWidth = 0.0;
             for (int i = 0; i < lines.Count; i++)
@@ -447,7 +451,8 @@ namespace BetterMods.Gui
                 CairoFont hoverFont = CairoFont.SmallButtonText();
                 hoverFont.Color = (double[])GuiStyle.ActiveButtonTextColor.Clone();
 
-                GuiElementClippedTextButton reset = ClippedControls.TextButton(list.Api, "Reset", font, hoverFont, () => OnReset(target),
+                // tr: button; puts one setting back to its default
+                GuiElementClippedTextButton reset = ClippedControls.TextButton(list.Api, Tr.T("Reset"), font, hoverFont, () => OnReset(target),
                     ElementBounds.Fixed(innerWidth - resetWidth, y + 1.0, resetWidth, RowHeight - 2.0));
                 reset.SetOrientation(font.Orientation);
                 list.Add(reset);
@@ -471,7 +476,7 @@ namespace BetterMods.Gui
             if (!string.IsNullOrEmpty(edit.Error))
             {
                 CairoFont font = CairoFont.WhiteDetailText().WithColor(GuiStyle.ErrorTextColor);
-                AddText(ModUpdateRules.AsciiLine(setting.Title, 60) + ": " + ModUpdateRules.AsciiLine(edit.Error, 200), font, 0.0, y, innerWidth, 18.0, multiline: false, scale);
+                AddText(ModUpdateRules.DisplayLine(setting.Title, 60) + ": " + ModUpdateRules.DisplayLine(edit.Error, 200), font, 0.0, y, innerWidth, 18.0, multiline: false, scale);
                 y += 18.0;
             }
 
@@ -551,13 +556,13 @@ namespace BetterMods.Gui
                     for (int i = 0; i < options.Count; i++)
                     {
                         values[i] = i.ToString(System.Globalization.CultureInfo.InvariantCulture);
-                        names[i] = ModUpdateRules.AsciiLine(options[i]?.Label, 60);
+                        names[i] = ModUpdateRules.DisplayLine(options[i]?.Label, 60);
                     }
 
                     if (stray != null)
                     {
                         values[count - 1] = (count - 1).ToString(System.Globalization.CultureInfo.InvariantCulture);
-                        names[count - 1] = ModUpdateRules.AsciiLine(ConfigSettingEdit.TextOf(stray, ConfigControl.Json), 50) + " (not a listed choice)";
+                        names[count - 1] = ModUpdateRules.DisplayLine(ConfigSettingEdit.TextOf(stray, ConfigControl.Json), 50) + " " + Tr.T("(not a listed choice)"); // tr: after a value in the file that is none of the choices
                         selected = count - 1;
                     }
 
@@ -708,20 +713,21 @@ namespace BetterMods.Gui
                     object question = new object();
                     pendingQuestion = question;
                     ConfigFileSession target = state;
-                    host.Confirm("Remove comments?", ConfigFileSession.CommentLossQuestion(plan.CommentsLost), "Save", confirmed =>
+                    string title = Tr.T("Remove comments?"); // tr: title of a question; the comments in a mod's config file
+                    host.Confirm(title, ConfigFileSession.CommentLossQuestion(plan.CommentsLost), Tr.T("Save"), confirmed =>
                     {
                         if (!ReferenceEquals(pendingQuestion, question)) return;
                         pendingQuestion = null;
 
                         try
                         {
-                            if (!confirmed) target.SetStatus("Not saved.", ConfigStatusKind.Neutral);
+                            if (!confirmed) target.SetStatus(Tr.T("Not saved."), ConfigStatusKind.Neutral);
                             else if (!target.Commit(plan, ConfigCatalog.Save, ConfigCatalog.TryOpen, Log)) ShowFirstError(target);
                         }
                         catch (Exception e)
                         {
                             Log("saving failed: " + e.Message);
-                            target.SetStatus("Could not save: " + e.Message, ConfigStatusKind.Error);
+                            target.SetStatus(Tr.T("Could not save: {0}", e.Message), ConfigStatusKind.Error);
                         }
 
                         host.Recompose?.Invoke();
@@ -742,7 +748,7 @@ namespace BetterMods.Gui
             catch (Exception e)
             {
                 Log("saving failed: " + e.Message);
-                state?.SetStatus("Could not save: " + e.Message, ConfigStatusKind.Error);
+                state?.SetStatus(Tr.T("Could not save: {0}", e.Message), ConfigStatusKind.Error);
                 host.Recompose?.Invoke();
             }
 
@@ -832,8 +838,8 @@ namespace BetterMods.Gui
             int total = state.Edits.Count;
             int first = Math.Min(total, page.FirstSetting + 1);
             int last = Math.Min(total, page.FirstSetting + page.SettingCount);
-            return "Showing settings " + first + "-" + last + " of " + total
-                   + " (page " + (state.PageIndex + 1) + " of " + state.Pages.Count + "). Pick another section above.";
+            return Tr.T("Showing settings {0}-{1} of {2} (page {3} of {4}). Pick another section above.",
+                first, last, total, state.PageIndex + 1, state.Pages.Count);
         }
 
         /// <summary>The most a heading can take in the list, gap above included (see <see cref="AddHeading"/>).</summary>
@@ -883,8 +889,9 @@ namespace BetterMods.Gui
             {
                 if (text.Length > 0) text.Append("\n\n");
                 ConfigControl shownAs = edit.Control == ConfigControl.Text || edit.Control == ConfigControl.List ? edit.Control : ConfigControl.Json;
-                text.Append("<font opacity=\"0.7\">Default: ")
-                    .Append(Vtml(ModUpdateRules.AsciiLine(ConfigSettingEdit.TextOf(setting.Default, shownAs), 120)))
+                // tr: {0} is the setting's default value
+                text.Append("<font opacity=\"0.7\">")
+                    .Append(Tr.T("Default: {0}", Vtml(ModUpdateRules.DisplayLine(ConfigSettingEdit.TextOf(setting.Default, shownAs), 120))))
                     .Append("</font>");
             }
 
@@ -894,7 +901,8 @@ namespace BetterMods.Gui
             if (!setting.Declared && !string.IsNullOrEmpty(inFile) && !string.Equals(inFile, setting.Title, StringComparison.Ordinal))
             {
                 if (text.Length > 0) text.Append("\n");
-                text.Append("<font opacity=\"0.7\">In the file as ").Append(Vtml(ModUpdateRules.AsciiLine(inFile, 120))).Append("</font>");
+                // tr: {0} is the setting's name in the config file
+                text.Append("<font opacity=\"0.7\">").Append(Tr.T("In the file as {0}", Vtml(ModUpdateRules.DisplayLine(inFile, 120)))).Append("</font>");
             }
 
             return text.Length == 0 ? null : text.ToString();
@@ -903,13 +911,13 @@ namespace BetterMods.Gui
         /// <summary>"Range 1 to 10" / "At least 1" / "At most 10", or null without a bound.</summary>
         private static string RangeLine(ConfigDisplaySetting setting)
         {
-            if (setting.Min.HasValue && setting.Max.HasValue) return "Range " + ConfigValueRules.Format(setting.Min.Value) + " to " + ConfigValueRules.Format(setting.Max.Value);
-            if (setting.Min.HasValue) return "At least " + ConfigValueRules.Format(setting.Min.Value);
-            if (setting.Max.HasValue) return "At most " + ConfigValueRules.Format(setting.Max.Value);
+            if (setting.Min.HasValue && setting.Max.HasValue) return Tr.T("Range {0} to {1}", ConfigValueRules.Format(setting.Min.Value), ConfigValueRules.Format(setting.Max.Value));
+            if (setting.Min.HasValue) return Tr.T("At least {0}", ConfigValueRules.Format(setting.Min.Value));
+            if (setting.Max.HasValue) return Tr.T("At most {0}", ConfigValueRules.Format(setting.Max.Value));
             return null;
         }
 
-        /// <summary>A description as VTML: line breaks kept, each line ASCII and escaped, capped.</summary>
+        /// <summary>A description as VTML: line breaks kept, each line made safe to show and escaped, capped.</summary>
         private static string Paragraph(string text)
         {
             if (string.IsNullOrWhiteSpace(text)) return "";
@@ -917,7 +925,7 @@ namespace BetterMods.Gui
             List<string> lines = new List<string>();
             foreach (string raw in text.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n'))
             {
-                string line = ModUpdateRules.AsciiLine(raw, 300);
+                string line = ModUpdateRules.DisplayLine(raw, 300);
                 if (line.Length == 0) continue;
                 if (lines.Count == 10) break;
                 lines.Add(Vtml(line));
@@ -977,10 +985,10 @@ namespace BetterMods.Gui
             list.AddText(shown, font, EnumTextOrientation.Left, ElementBounds.Fixed(x, y, width, height));
         }
 
-        /// <summary>One line cut to fit <paramref name="width"/> (unscaled), ASCII only.</summary>
+        /// <summary>One line made safe to show and cut to fit <paramref name="width"/> (unscaled).</summary>
         private static string Elide(string text, CairoFont font, double width, double scale)
         {
-            string line = ModUpdateRules.AsciiLine(text ?? "", 300);
+            string line = ModUpdateRules.DisplayLine(text ?? "", 300);
             try
             {
                 return ModCellLayout.Elide(line, font, width * scale);

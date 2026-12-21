@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
+using BetterMods.Localization;
 using Vintagestory.Client;
 using Vintagestory.Client.NoObf;
 
@@ -25,7 +26,7 @@ namespace BetterMods.Updates
     {
         private static ModListState state = ModListState.NotRequested;
         private static List<ModListItem> items;
-        private static string error;
+        private static TrMessage error;
         private static bool unavailable;
         private static int generation;
 
@@ -37,8 +38,8 @@ namespace BetterMods.Updates
         /// <summary>The compat list, or null until it is loaded. Read only.</summary>
         public static IReadOnlyList<ModListItem> Items => state == ModListState.Loaded ? items : null;
 
-        /// <summary>The ASCII failure reason when <see cref="State"/> is <see cref="ModListState.Failed"/>, else null.</summary>
-        public static string Error => error;
+        /// <summary>The failure reason when <see cref="State"/> is <see cref="ModListState.Failed"/>, else null.</summary>
+        public static string Error => error?.Local;
 
         /// <summary>
         /// True once a request has established that the compat list cannot be built here (the game
@@ -74,7 +75,7 @@ namespace BetterMods.Updates
             {
                 state = ModListState.Failed;
                 unavailable = true;
-                error = "could not ask the mod DB";
+                error = Tr.Both(() => Tr.T("could not ask the mod DB"));
                 BetterModsModSystem.Logger?.Warning("[BetterMods] Could not ask the mod DB for the compatible mod list: " + e.Message);
             }
         }
@@ -99,10 +100,10 @@ namespace BetterMods.Updates
         {
             string gameVersionsJson = await ModDbClient.FetchGameVersionsAsync(modDbUrl, cancel).ConfigureAwait(false);
             List<ModBrowseRules.GameVersionTag> tags = ModBrowseRules.ParseGameVersionTags(gameVersionsJson);
-            if (tags == null) throw new ModDbException("the game version list could not be read");
+            if (tags == null) throw new ModDbException(() => Tr.T("the game version list could not be read"));
 
             List<long> tagIds = ModBrowseRules.PickGameVersionTagIds(tags, running);
-            if (tagIds.Count == 0) throw new ModDbException("no mod DB tag matches this game version");
+            if (tagIds.Count == 0) throw new ModDbException(() => Tr.T("no mod DB tag matches this game version"));
 
             string query = ModBrowseRules.BuildModsQuery(null, null, null, tagIds, null, null, null);
             return await ModDbClient.FetchModsAsync(modDbUrl, query, cancel).ConfigureAwait(false);
@@ -117,8 +118,8 @@ namespace BetterMods.Updates
 
             if (task.IsFaulted || task.IsCanceled)
             {
-                string reason = task.Exception?.GetBaseException() is ModDbException known ? known.Message : "unexpected error";
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not build the compatible mod list: " + reason);
+                TrMessage reason = ModDbException.Reason(task.Exception);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not build the compatible mod list: " + reason.English);
                 state = ModListState.Failed;
                 error = reason;
                 unavailable = true;
@@ -130,7 +131,7 @@ namespace BetterMods.Updates
             {
                 BetterModsModSystem.Logger?.Warning("[BetterMods] The compatible mod list could not be read.");
                 state = ModListState.Failed;
-                error = "the mod DB answer could not be read";
+                error = Tr.Both(() => Tr.T("the mod DB answer could not be read"));
                 unavailable = true;
                 return;
             }

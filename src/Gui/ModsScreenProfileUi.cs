@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using BetterMods.Config;
+using BetterMods.Localization;
 using BetterMods.Profiles;
 using BetterMods.Updates;
 using HarmonyLib;
@@ -42,13 +43,12 @@ namespace BetterMods.Gui
         public const double RowShift = TabRowHeight + TabRowGap;
 
         /// <summary>
-        /// What the player is told when the profile config cannot be written. ASCII only - Cairo's
-        /// toy font API does no glyph fallback.
+        /// What the player is told when the profile config cannot be written.
         /// </summary>
-        public const string ReadOnlyNotice = "Not saving - config unreadable";
+        public static string ReadOnlyNotice => Tr.T("Not saving - config unreadable"); // tr: notice in a narrow slot: the profiles' file cannot be read, so changes are not saved; max 32
 
         /// <summary>The tab-row line after a failed Add Shortcut. Short: the slot is 220 wide; the reason is in the card's tooltip.</summary>
-        private const string ShortcutFailedNotice = "Add Shortcut failed";
+        private static string ShortcutFailedNotice => Tr.T("Add Shortcut failed"); // tr: notice in a narrow slot; Add Shortcut is the button's name; max 32
 
         /// <summary>Clear space above and below the BetterMods restart notice's own row, unscaled.</summary>
         private const double SelfNoticeGap = 3.0;
@@ -64,15 +64,22 @@ namespace BetterMods.Gui
         public const string RenamePanelKey = "bettermods-renamepanel";
 
         public const string ApplyButtonKey = "bettermods-applyprofile";
-        public const string ApplyButtonLabel = "Apply Profile";
+        public static string ApplyButtonLabel => Tr.T("Apply Profile"); // tr: button in a narrow column; max 20
         public const string NoticeKey = "bettermods-readonlynotice";
         public const string SelfNoticeKey = "bettermods-selfnotice";
         public const string UpdateButtonKey = "bettermods-updatebutton";
+
+        /// <summary>
+        /// Whether the button under <see cref="UpdateButtonKey"/> is "Update all" on the mods screen as last built
+        /// (else it checks again). For other mods: the button's text is translated. BetterMods itself never reads it.
+        /// </summary>
+        public static bool UpdateButtonInstalls { get; private set; }
+
         public const string UpdateStatusKey = "bettermods-updatestatus";
         public const string BrowseButtonKey = "bettermods-browseonline";
         public const string QueuedInstallButtonKey = "bettermods-queuedinstalls";
         public const string OtherConfigsButtonKey = "bettermods-otherconfigs";
-        private const string OtherConfigsLabel = "Other configs";
+        private static string OtherConfigsLabel => Tr.T("Other configs"); // tr: button: settings files that belong to no installed mod; left out when there is no room; max 20
 
         /// <summary>Clear space between the heading, the update status and the update button, unscaled.</summary>
         private const double HeaderGap = 10.0;
@@ -371,7 +378,10 @@ namespace BetterMods.Gui
             }
         }
 
-        /// <summary>The write problem the status line is showing, so the next change that works clears it.</summary>
+        /// <summary>
+        /// The very status line a write problem was put up as (<see cref="ModUpdateService.InstallSummary"/>), so the next change
+        /// that works clears it - only while it is still up. Compared by reference: which line it is, not what it says.
+        /// </summary>
         private static string shownWriteProblem;
 
         /// <summary>
@@ -381,11 +391,11 @@ namespace BetterMods.Gui
         /// </summary>
         public static void ReportWriteProblem()
         {
-            string problem = ProfileStore.TakeWriteProblem();
-            if (problem != null) ModUpdateService.ReportSummary(problem, isError: true);
-            else if (shownWriteProblem != null && ModUpdateService.InstallSummary == shownWriteProblem) ModUpdateService.ReportSummary(null, isError: false);
+            TrMessage problem = ProfileStore.TakeWriteProblem();
+            if (problem != null) ModUpdateService.ReportSummary(problem.Local, isError: true);
+            else if (shownWriteProblem != null && ReferenceEquals(ModUpdateService.InstallSummary, shownWriteProblem)) ModUpdateService.ReportSummary(null, isError: false);
 
-            shownWriteProblem = problem;
+            shownWriteProblem = problem != null ? ModUpdateService.InstallSummary : null;
         }
 
         /// <summary>
@@ -931,9 +941,10 @@ namespace BetterMods.Gui
                         noticeWidth,
                         18.0);
 
+                    CairoFont noticeFont = CairoFont.WhiteDetailText().WithColor(noticeColor);
                     composer.AddStaticText(
-                        notice,
-                        CairoFont.WhiteDetailText().WithColor(noticeColor),
+                        ModCellLayout.Elide(notice, noticeFont, GuiElement.scaled(noticeWidth)),
+                        noticeFont,
                         noticeBounds,
                         NoticeKey);
                 }
@@ -1095,9 +1106,9 @@ namespace BetterMods.Gui
             ModProfile hidden = ProfileStore.HiddenActiveProfile;
             if (hidden == null) return null;
 
-            // ASCII, one line in the 220-wide slot. The tab highlighted as active is a stand-in that
+            // One line in the 220-wide slot. The tab highlighted as active is a stand-in that
             // was never applied; Apply Profile is what puts a profile for this version in place.
-            return "Mods set by a " + ModUpdateRules.AsciiLine(ProfileGameVersionRules.Tag(hidden.GameVersion), 10) + " profile";
+            return Tr.T("Mods set by a {0} profile", ModUpdateRules.DisplayLine(ProfileGameVersionRules.Tag(hidden.GameVersion), 10)); // tr: notice in a narrow slot; {0} is a game version such as 1.21; max 32
         }
 
         private static string RestartNotice()
@@ -1268,13 +1279,14 @@ namespace BetterMods.Gui
                 if (!(guiScale > 0.01)) guiScale = 1.0;
 
                 string status = ModUpdateUi.HeaderStatus(GroupsByModId.Values, selfNotice, out double[] color, out string buttonLabel, out bool installs);
+                UpdateButtonInstalls = installs;
 
                 double headingRight = CairoFont.WhiteSmallishText().GetTextExtents(Lang.Get("Installed mods")).XAdvance / guiScale + HeaderGap;
                 double statusRight = contentBounds.fixedWidth;
 
                 // BetterMods' own entry to the online browser. Always on this row, rightmost, so the
                 // update button (when there is one) and the status line sit to its left.
-                const string browseLabel = "Browse mods online";
+                string browseLabel = Tr.T("Browse mods online"); // tr: button in a crowded row; max 24
                 double browseWidth = CairoFont.SmallButtonText().GetTextExtents(browseLabel).Width / guiScale + 1.0 + 2.0 * 8.0;
                 ElementBounds browseBounds = ElementBounds.FixedSize(0.0, 26.0)
                     .WithFixedPadding(8.0, 2.0)
@@ -1296,7 +1308,7 @@ namespace BetterMods.Gui
                 int queuedCount = ModInstallQueue.Count;
                 if (queuedCount > 0)
                 {
-                    string queuedLabel = "Install " + queuedCount + " queued";
+                    string queuedLabel = Tr.N(queuedCount, "Install {0} queued", "Install {0} queued"); // tr: button in a crowded row: installs the mods waiting in the list; max 24
                     double queuedWidth = CairoFont.SmallButtonText().GetTextExtents(queuedLabel).Width / guiScale + 1.0 + 2.0 * 8.0;
 
                     ElementBounds queuedBounds = ElementBounds.FixedSize(0.0, 26.0)
@@ -1389,7 +1401,7 @@ namespace BetterMods.Gui
                     CairoFont font = CairoFont.WhiteDetailText().WithOrientation(EnumTextOrientation.Right);
                     if (color != null) font.WithColor(color);
 
-                    string line = ModCellLayout.Elide(ModUpdateRules.AsciiLine(status, 200), font, GuiElement.scaled(statusWidth));
+                    string line = ModCellLayout.Elide(ModUpdateRules.DisplayLine(status, 200), font, GuiElement.scaled(statusWidth));
 
                     ElementBounds statusBounds = ElementBounds.Fixed(EnumDialogArea.LeftTop, headingRight, 7.0, statusWidth, 18.0);
                     composer.AddStaticText(line, font, statusBounds, UpdateStatusKey);
@@ -1482,7 +1494,7 @@ namespace BetterMods.Gui
                 FixDependencies = target => FixDependencies(screen, target),
                 AddShortcut = () => AddShortcut(screen),
                 OpenConfig = configs => OpenConfigEditor(screen, configs),
-                PurgeVersions = PurgeExclusion(group) == null ? target => PurgeUnusedVersions(screen, target) : null,
+                PurgeVersions = PurgeExclusion(group, out _) == null ? target => PurgeUnusedVersions(screen, target) : null,
                 ToggleDiagnostics = () => ToggleDiagnostics(screen),
                 CanDownload = true,
                 Dependencies = dependencyView
@@ -1544,7 +1556,7 @@ namespace BetterMods.Gui
 
             string body = OtherGameVersionBody(group, offer.TargetVersion, offer.OlderGameVersion, offer, out string title);
 
-            ShowConfirm(screen, title, body, "Install", confirmed =>
+            ShowConfirm(screen, title, body, Tr.T("Install"), confirmed =>
             {
                 if (!confirmed) return;
 
@@ -1554,7 +1566,7 @@ namespace BetterMods.Gui
                 {
                     screen?.ElementComposer?.Api?.Gui.PlaySound("menubutton");
                 }
-            });
+            }, PopupKinds.InstallOtherGameVersion);
         }
 
         /// <summary>
@@ -1565,24 +1577,33 @@ namespace BetterMods.Gui
         /// </summary>
         private static string OtherGameVersionBody(ModVersionGroup group, string targetVersion, string taggedFor, UpdateOffer offer, out string title)
         {
-            string target = ModUpdateRules.AsciiLine(targetVersion, 40);
-            string running = ModUpdateRules.AsciiLine(ModUpdateService.GameVersionChecked, 30);
-            string name = ModUpdateRules.AsciiLine(group.Selected?.Info?.Name ?? group.ModId, 60);
-            string tagged = string.IsNullOrWhiteSpace(taggedFor) ? null : ModUpdateRules.AsciiLine(taggedFor, 30);
+            string target = ModUpdateRules.DisplayLine(targetVersion, 40);
+            string running = ModUpdateRules.DisplayLine(ModUpdateService.GameVersionChecked, 30);
+            string name = ModUpdateRules.DisplayLine(group.Selected?.Info?.Name ?? group.ModId, 60);
+            string tagged = string.IsNullOrWhiteSpace(taggedFor) ? null : ModUpdateRules.DisplayLine(taggedFor, 30);
 
-            title = tagged != null ? "Install a release made for " + tagged + "?" : "Install an untagged release?";
+            title = tagged != null ? Tr.T("Install a release made for {0}?", tagged) : Tr.T("Install an untagged release?"); // tr: dialog title; {0} is a game version
 
-            return
-                "<strong>" + Vtml(name) + " " + Vtml(target) + "</strong> " +
-                (tagged != null
-                    ? "is tagged for game version <strong>" + Vtml(tagged) + "</strong>, not for " + Vtml(running) + ". It has not been marked as tested on this version and may not work.\n\n"
-                    : "is not tagged for any game version, so it has not been marked as tested on " + Vtml(running) + " and may not work.\n\n") +
-                (offer?.Retracted == true ? "The installed release was retracted on the mod DB" +
-                                            (string.IsNullOrEmpty(offer.RetractionReason) ? "." : ": " + Vtml(offer.RetractionReason)) + "\n\n" : "") +
+            string release = Vtml(name) + " " + Vtml(target);
+            string tested = tagged != null
+                // tr: {0} is a mod and its version, {1} and {2} are game versions
+                ? Tr.T("<strong>{0}</strong> is tagged for game version <strong>{1}</strong>, not for {2}. It has not been marked as tested on this version and may not work.", release, Vtml(tagged), Vtml(running))
+                // tr: {0} is a mod and its version, {1} a game version
+                : Tr.T("<strong>{0}</strong> is not tagged for any game version, so it has not been marked as tested on {1} and may not work.", release, Vtml(running));
+
+            string retracted = "";
+            if (offer?.Retracted == true)
+            {
+                retracted = (string.IsNullOrEmpty(offer.RetractionReason)
+                    ? Tr.T("The installed release was retracted on the mod DB.")
+                    : Tr.T("The installed release was retracted on the mod DB: {0}", Vtml(offer.RetractionReason))) + "\n\n";
+            }
+
+            return tested + "\n\n" + retracted +
                 (SharedModRule.IsShared(group.ModId)
-                    ? "Every profile shares one BetterMods version. If BetterMods is on, they all switch to this one; restart the game before loading a world. "
-                    : "Only the profile you are viewing switches to it; every other profile keeps the version it has. ") +
-                "The installed version stays on disk.\n\nInstall it anyway?";
+                    ? Tr.T("Every profile shares one BetterMods version. If BetterMods is on, they all switch to this one; restart the game before loading a world.")
+                    : Tr.T("Only the profile you are viewing switches to it; every other profile keeps the version it has.")) +
+                " " + Tr.T("The installed version stays on disk.") + "\n\n" + Tr.T("Install it anyway?");
         }
 
         /// <summary>
@@ -1607,7 +1628,7 @@ namespace BetterMods.Gui
 
             string body = OtherGameVersionBody(group, version, row.TaggedFor, null, out string title);
 
-            ShowConfirm(screen, title, body, "Install", confirmed =>
+            ShowConfirm(screen, title, body, Tr.T("Install"), confirmed =>
             {
                 if (!confirmed) return;
 
@@ -1617,7 +1638,7 @@ namespace BetterMods.Gui
                 {
                     screen?.ElementComposer?.Api?.Gui.PlaySound("menubutton");
                 }
-            });
+            }, PopupKinds.InstallOtherGameVersion);
         }
 
         /// <summary>
@@ -1649,8 +1670,8 @@ namespace BetterMods.Gui
                 Groups = MenuGroupsFor,
                 AfterProfileEdit = MirrorToClientSettingsIfActive,
                 CanDownload = true,
-                Confirm = (title, body, label, answer) => ShowConfirm(currentScreen, title, body, label, answer),
-                Report = ModUpdateService.ReportSummary
+                Confirm = (title, body, label, answer) => ShowConfirm(currentScreen, title, body, label, answer, PopupKinds.InstallOtherGameVersion),
+                Report = (text, isError) => ModUpdateService.ReportSummary(text.Local, isError)
             });
 
             if (started) screen?.ElementComposer?.Api?.Gui.PlaySound("menubutton");
@@ -1674,7 +1695,7 @@ namespace BetterMods.Gui
         /// the mods screen is back. Answers false - without asking - when the mods screen is not the
         /// one open any more. Never throws.
         /// </summary>
-        private static void ShowConfirm(GuiScreenMods screen, string title, string body, string confirmLabel, Action<bool> answer)
+        private static void ShowConfirm(GuiScreenMods screen, string title, string body, string confirmLabel, Action<bool> answer, string popupKind = PopupKinds.Other)
         {
             ScreenManager.EnqueueMainThreadTask(() =>
             {
@@ -1701,7 +1722,7 @@ namespace BetterMods.Gui
                         }
 
                         answer?.Invoke(confirmed);
-                    }, manager, screen));
+                    }, manager, screen, popupKind));
                 }
                 catch (Exception e)
                 {
@@ -1788,11 +1809,14 @@ namespace BetterMods.Gui
         private static void AskToOpenModPage(GuiScreenMods screen, string url, string host, Action then = null)
         {
             ScreenManager manager = screen.ScreenManager;
-            string body = "Open this mod page in your browser?\n\n" + Vtml(url) +
-                          "\n\n<font opacity=\"0.6\">Always trust " + Vtml(host) + " opens mod pages on " + Vtml(host) +
-                          " without asking from now on. Remove it from TrustedLinkHosts in bettermods.json to undo.</font>";
+            string body = Tr.T("Open this mod page in your browser?") + "\n\n" + Vtml(url) +
+                          "\n\n<font opacity=\"0.6\">" +
+                          // tr: {0} is a web site; "Always trust {0}" is the button below the text
+                          Tr.T("Always trust {0} opens mod pages on {0} without asking from now on. Remove it from TrustedLinkHosts in bettermods.json to undo.", Vtml(host)) +
+                          "</font>";
 
-            manager.LoadScreen(new GuiScreenBetterModsConfirm("Open mod page", body, "Open", "Always trust " + host, choice =>
+            string trustLabel = Tr.T("Always trust {0}", host); // tr: button; {0} is a web site
+            manager.LoadScreen(new GuiScreenBetterModsConfirm(Tr.T("Open mod page"), body, Tr.T("Open"), trustLabel, choice =>
             {
                 try
                 {
@@ -1814,7 +1838,7 @@ namespace BetterMods.Gui
 
                 if (!opened) BetterModsModSystem.Logger?.Warning("[BetterMods] The mod page was not opened: " + url);
                 then?.Invoke();
-            }, manager, screen));
+            }, manager, screen, popupKind: PopupKinds.OpenModPage));
         }
 
         /// <summary>

@@ -1,5 +1,6 @@
 using System;
 using BetterMods.Gui;
+using BetterMods.Localization;
 using Vintagestory.API.Client;
 using Vintagestory.API.Common;
 using Vintagestory.Client;
@@ -130,7 +131,7 @@ namespace BetterMods
                 bool kometPresent = Compat.ModCompat.IsActive(Compat.CompatWorkarounds.KometUnboundHotkey);
                 MigrateSavedUnboundKey(GuiDialogModProfiles.HotkeyCode, "Mod Profiles", kometPresent);
 
-                api.Input.RegisterHotKey(GuiDialogModProfiles.HotkeyCode, "Mod Profiles",
+                api.Input.RegisterHotKey(GuiDialogModProfiles.HotkeyCode, Tr.T("Mod Profiles"),
                     (GlKeys)HotkeyRules.UnboundKeyCode(kometPresent), HotkeyType.GUIOrOtherControls);
                 if (kometPresent) Compat.ModCompat.Used(Compat.CompatWorkarounds.KometUnboundHotkey);
                 api.Input.SetHotKeyHandler(GuiDialogModProfiles.HotkeyCode, _ =>
@@ -163,7 +164,7 @@ namespace BetterMods
                 bool kometPresent = Compat.ModCompat.IsActive(Compat.CompatWorkarounds.KometUnboundHotkey);
                 MigrateSavedUnboundKey(GuiDialogModPerformance.HotkeyCode, "Mod Performance", kometPresent);
 
-                api.Input.RegisterHotKey(GuiDialogModPerformance.HotkeyCode, "Mod Performance",
+                api.Input.RegisterHotKey(GuiDialogModPerformance.HotkeyCode, Tr.T("Mod Performance"),
                     (GlKeys)HotkeyRules.UnboundKeyCode(kometPresent), HotkeyType.GUIOrOtherControls);
                 if (kometPresent) Compat.ModCompat.Used(Compat.CompatWorkarounds.KometUnboundHotkey);
                 api.Input.SetHotKeyHandler(GuiDialogModPerformance.HotkeyCode, _ =>

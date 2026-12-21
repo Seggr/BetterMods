@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using BetterMods.Config;
+using BetterMods.Localization;
 using Vintagestory.API.Client;
 
 namespace BetterMods.Api
@@ -153,7 +154,7 @@ namespace BetterMods.Api
             catch (Exception e)
             {
                 Failed(nameof(Save), e);
-                return SettingsTabsApiRules.SaveResult(false, "Could not save: " + e.Message, false, 0);
+                return SettingsTabsApiRules.SaveResult(false, Tr.T("Could not save: {0}", e.Message), false, 0);
             }
         }
 

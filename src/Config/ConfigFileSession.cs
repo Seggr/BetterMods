@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using BetterMods.Localization;
 using Newtonsoft.Json.Linq;
 
 namespace BetterMods.Config
@@ -156,7 +157,7 @@ namespace BetterMods.Config
                 string error = null;
                 if (open == null || !open(Entry, out document, out model, out error) || document == null || model == null)
                 {
-                    OpenError = string.IsNullOrEmpty(error) ? "unknown error" : error;
+                    OpenError = string.IsNullOrEmpty(error) ? Tr.T("unknown error") : error;
                     return;
                 }
 
@@ -200,7 +201,7 @@ namespace BetterMods.Config
 
                 if (changed.Count == 0)
                 {
-                    SetStatus("No changes to save.", ConfigStatusKind.Neutral);
+                    SetStatus(Tr.T("No changes to save."), ConfigStatusKind.Neutral);
                     return new ConfigSavePlan { Step = ConfigSaveStep.NoChanges };
                 }
 
@@ -209,7 +210,7 @@ namespace BetterMods.Config
                 bool opened = open != null && open(Entry, out fresh, out _, out openError);
                 if (!opened || fresh == null)
                 {
-                    SetStatus("Could not read the file again: " + (openError ?? "unknown error") + ". Nothing was saved.", ConfigStatusKind.Error);
+                    SetStatus(Tr.T("Could not read the file again: {0}. Nothing was saved.", openError ?? Tr.T("unknown error")), ConfigStatusKind.Error);
                     return new ConfigSavePlan { Step = ConfigSaveStep.ReadFailed };
                 }
 
@@ -220,14 +221,14 @@ namespace BetterMods.Config
                     JToken existing = fresh.Get(edit.Setting.Path);
                     if (existing == null)
                     {
-                        edit.Error = "no longer in the file";
+                        edit.Error = Tr.T("no longer in the file"); // tr: follows the name of a setting and a colon
                         invalid++;
                         continue;
                     }
 
                     if (!edit.TryGetValue(existing, out JToken value, out string error))
                     {
-                        edit.Error = error ?? "not a valid value";
+                        edit.Error = error ?? Tr.T("not a valid value");
                         invalid++;
                         continue;
                     }
@@ -256,7 +257,7 @@ namespace BetterMods.Config
             }
             catch (Exception e)
             {
-                SetStatus("Could not save: " + e.Message, ConfigStatusKind.Error);
+                SetStatus(Tr.T("Could not save: {0}", e.Message), ConfigStatusKind.Error);
                 return new ConfigSavePlan { Step = ConfigSaveStep.ReadFailed };
             }
         }
@@ -274,7 +275,7 @@ namespace BetterMods.Config
             {
                 if (plan?.Fresh == null || (plan.Step != ConfigSaveStep.Ready && plan.Step != ConfigSaveStep.NeedsConfirm))
                 {
-                    SetStatus("Nothing was saved.", ConfigStatusKind.Neutral);
+                    SetStatus(Tr.T("Nothing was saved."), ConfigStatusKind.Neutral);
                     return false;
                 }
 
@@ -283,7 +284,7 @@ namespace BetterMods.Config
                 {
                     if (plan.Fresh.TrySet(write.Key.Setting.Path, write.Value, out string error)) continue;
 
-                    write.Key.Error = error ?? "could not be written";
+                    write.Key.Error = error ?? Tr.T("could not be written");
                     failed++;
                 }
 
@@ -297,7 +298,7 @@ namespace BetterMods.Config
                 string saveError = null;
                 if (save == null || !save(Entry, plan.Fresh, out saveError))
                 {
-                    SetStatus("Could not save: " + (saveError ?? "unknown error"), ConfigStatusKind.Error);
+                    SetStatus(Tr.T("Could not save: {0}", saveError ?? Tr.T("unknown error")), ConfigStatusKind.Error);
                     return false;
                 }
 
@@ -309,7 +310,7 @@ namespace BetterMods.Config
             catch (Exception e)
             {
                 log?.Invoke("saving failed: " + e.Message);
-                SetStatus("Could not save: " + e.Message, ConfigStatusKind.Error);
+                SetStatus(Tr.T("Could not save: {0}", e.Message), ConfigStatusKind.Error);
                 return false;
             }
         }
@@ -337,21 +338,21 @@ namespace BetterMods.Config
         public static string SavedText(ConfigApplies applies)
         {
             return applies == ConfigApplies.NextWorldLoad
-                ? "Saved. Changes take effect the next time a world loads."
-                : "Saved. This mod applies the changes while it runs.";
+                ? Tr.T("Saved. Changes take effect the next time a world loads.")
+                : Tr.T("Saved. This mod applies the changes while it runs.");
         }
 
-        /// <summary>The question before a save that drops <paramref name="lost"/> comments (plain text, ASCII).</summary>
+        /// <summary>The question before a save that drops <paramref name="lost"/> comments (plain text).</summary>
         public static string CommentLossQuestion(int lost)
         {
             lost = Math.Max(1, lost);
-            return "Saving will remove " + lost + (lost == 1 ? " comment" : " comments") + " from this file.\n\n" +
-                   "The game's JSON reader cannot keep a comment that sits between settings. Every value, and comments inside lists, are kept.";
+            return Tr.N(lost, "Saving will remove {0} comment from this file.", "Saving will remove {0} comments from this file.") + "\n\n" +
+                   Tr.T("The game's JSON reader cannot keep a comment that sits between settings. Every value, and comments inside lists, are kept.");
         }
 
         private static string NeedsFixing(int count)
         {
-            return (count == 1 ? "1 value needs fixing" : count + " values need fixing") + "; nothing was saved.";
+            return Tr.N(count, "{0} value needs fixing; nothing was saved.", "{0} values need fixing; nothing was saved.");
         }
     }
 }

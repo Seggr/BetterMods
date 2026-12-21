@@ -563,9 +563,11 @@ namespace BetterMods.Tests
         }
 
         [Fact]
-        public void DisplayName_IsAsciiAndCappedAt60()
+        public void DisplayName_KeepsUnicode_AndIsCappedAt60()
         {
-            Assert.Equal("Caf? Mod", ModInstallQueueRules.DisplayName(Entry("cafe", name: "Café\tMod")));
+            Assert.Equal("Café Mod", ModInstallQueueRules.DisplayName(Entry("cafe", name: "Café\tMod")));
+            // A name of nothing but invisible characters is no name.
+            Assert.Equal("cafe", ModInstallQueueRules.DisplayName(Entry("cafe", name: "\u200b\u2060")));
 
             string capped = ModInstallQueueRules.DisplayName(Entry("x", name: new string('n', 80)));
             Assert.Equal(60, capped.Length);

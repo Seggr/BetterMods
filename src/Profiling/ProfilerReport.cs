@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Text;
+using BetterMods.Localization;
 
 namespace BetterMods.Profiling
 {
@@ -314,8 +315,8 @@ namespace BetterMods.Profiling
                 }
             }
 
-            if (shown == 0) sb.Append("(nothing timed yet)\n");
-            else if (rows.Count > shown) sb.Append("(" + (rows.Count - shown).ToString(CultureInfo.InvariantCulture) + " more not shown)\n");
+            if (shown == 0) sb.Append(Tr.T("(nothing timed yet)")).Append('\n');
+            else if (rows.Count > shown) sb.Append(NotShown(rows.Count - shown)).Append('\n');
 
             return sb.ToString().TrimEnd('\n');
         }
@@ -353,8 +354,8 @@ namespace BetterMods.Profiling
                 }
             }
 
-            if (shown == 0) sb.Append("(no world start recorded)\n");
-            else if (rows.Count > shown) sb.Append("(" + (rows.Count - shown).ToString(CultureInfo.InvariantCulture) + " more not shown)\n");
+            if (shown == 0) sb.Append(Tr.T("(no world start recorded)")).Append('\n');
+            else if (rows.Count > shown) sb.Append(NotShown(rows.Count - shown)).Append('\n');
 
             return sb.ToString().TrimEnd('\n');
         }
@@ -395,8 +396,8 @@ namespace BetterMods.Profiling
                 }
             }
 
-            if (shown == 0) sb.Append("(no world start recorded)\n");
-            else if (rows.Count > shown) sb.Append("(" + (rows.Count - shown).ToString(CultureInfo.InvariantCulture) + " more not shown)\n");
+            if (shown == 0) sb.Append(Tr.T("(no world start recorded)")).Append('\n');
+            else if (rows.Count > shown) sb.Append(NotShown(rows.Count - shown)).Append('\n');
 
             return sb.ToString().TrimEnd('\n');
         }
@@ -419,6 +420,13 @@ namespace BetterMods.Profiling
             if (text.Length <= width) return text;
 
             return width == 1 ? "~" : "~" + text.Substring(text.Length - (width - 1));
+        }
+
+        /// <summary>The line under a cut table. The tables' own headings stay English: fixed columns in a monospaced font.</summary>
+        private static string NotShown(int rows)
+        {
+            // tr: under a table that is cut off; {0} counts its missing rows
+            return Tr.N(rows, "({0} more not shown)", "({0} more not shown)");
         }
 
         private static string BlockTitle(string title)

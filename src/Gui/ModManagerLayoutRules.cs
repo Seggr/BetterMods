@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using BetterMods.Localization;
 
 namespace BetterMods.Gui
 {
@@ -238,13 +239,12 @@ namespace BetterMods.Gui
 
         // ---------------------------------------------------------------- texts
 
-        public const string FindNewModsLabel = "Find New Mods";
-        public const string ProfilesLabel = "Profiles";
-        public const string NewProfileLabel = "+ New profile";
-        public const string ExportProfileLabel = "Export profile";
-        public const string ImportProfileLabel = "Import profile";
-        public const string ViewingAppliedHint = "Viewing the applied profile: changes apply at once.";
-        public const string ViewingOtherHint = "Viewing {0}: changes apply on Apply Profile.";
+        public static string FindNewModsLabel => Tr.T("Find New Mods"); // tr: button, opens the online mod browser; max 24
+        public static string ProfilesLabel => Tr.T("Profiles"); // tr: heading over the list of mod profiles; max 22
+        public static string NewProfileLabel => Tr.T("+ New profile"); // tr: button in a narrow column; max 20
+        public static string ExportProfileLabel => Tr.T("Export profile"); // tr: button in a narrow column; max 20
+        public static string ImportProfileLabel => Tr.T("Import profile"); // tr: button in a narrow column, also a dialog title; max 20
+        public static string ViewingAppliedHint => Tr.T("Viewing the applied profile: changes apply at once.");
         public const string Separator = " · ";
 
         // ---------------------------------------------------------------- frame
@@ -710,9 +710,11 @@ namespace BetterMods.Gui
         /// </summary>
         public static string StatusText(int on, int total, int updates, string appliedProfile)
         {
-            List<string> parts = new List<string> { Math.Max(0, on) + " of " + Math.Max(0, total) + " mods on" };
-            if (updates > 0) parts.Add(updates == 1 ? "1 update available" : updates + " updates available");
-            if (!string.IsNullOrWhiteSpace(appliedProfile)) parts.Add(appliedProfile.Trim() + " applied");
+            // tr: {0} is the number of all mods, {1} how many of them are switched on
+            string mods = Tr.N(Math.Max(0, total), "{1} of {0} mods on", "{1} of {0} mods on", Math.Max(0, on));
+            List<string> parts = new List<string> { mods };
+            if (updates > 0) parts.Add(Tr.N(updates, "{0} update available", "{0} updates available"));
+            if (!string.IsNullOrWhiteSpace(appliedProfile)) parts.Add(Tr.T("{0} applied", appliedProfile.Trim())); // tr: {0} is the name of the applied profile
 
             return string.Join(Separator, parts);
         }
@@ -720,9 +722,11 @@ namespace BetterMods.Gui
         /// <summary>The sidebar hint for the viewed profile: the applied one changes at once, any other on Apply Profile.</summary>
         public static string ViewingHint(bool viewingApplied, string viewedName)
         {
-            return viewingApplied
-                ? ViewingAppliedHint
-                : string.Format(ViewingOtherHint, string.IsNullOrWhiteSpace(viewedName) ? "this profile" : viewedName.Trim());
+            if (viewingApplied) return ViewingAppliedHint;
+
+            return string.IsNullOrWhiteSpace(viewedName)
+                ? Tr.T("Viewing this profile: changes apply on Apply Profile.") // tr: Apply Profile is the button's name
+                : Tr.T("Viewing {0}: changes apply on Apply Profile.", viewedName.Trim()); // tr: {0} is a profile's name; Apply Profile is the button's name
         }
 
         // ---------------------------------------------------------------- helpers

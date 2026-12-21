@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
 using System.Text;
+using BetterMods.Localization;
 using Newtonsoft.Json.Linq;
 
 namespace BetterMods.Config
@@ -153,7 +154,12 @@ namespace BetterMods.Config
 
             try
             {
-                JObject root = ConfigJson.TryReadObject(json, keepComments: false, out _, out _, out string error);
+                JObject root = null;
+                string error = Tr.English(() => // for the log
+                {
+                    root = ConfigJson.TryReadObject(json, keepComments: false, out _, out _, out string reason);
+                    return reason;
+                });
                 if (root == null)
                 {
                     warnings?.Add(where + ": ignored, not valid JSON (" + error + ")");
@@ -165,7 +171,7 @@ namespace BetterMods.Config
 
                 if (file.Type != JTokenType.String)
                 {
-                    warnings?.Add(where + ": \"file\" ignored, it is " + ConfigJson.Describe(file.Type) + ", not a file name");
+                    warnings?.Add(where + ": \"file\" ignored, it is " + Tr.English(() => ConfigJson.Describe(file.Type)) + ", not a file name");
                     return null;
                 }
 

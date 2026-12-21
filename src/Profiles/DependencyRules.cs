@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using BetterMods.Localization;
 using ProperVersion;
 
 namespace BetterMods.Profiles
@@ -113,11 +114,11 @@ namespace BetterMods.Profiles
 
         public readonly List<DependencyDownload> Download = new List<DependencyDownload>();
 
-        /// <summary>Mod id to an ASCII reason it cannot be fixed from installed copies or the DB.</summary>
-        public readonly List<KeyValuePair<string, string>> Unfixable = new List<KeyValuePair<string, string>>();
+        /// <summary>Mod id to the reason it cannot be fixed from installed copies or the DB.</summary>
+        public readonly List<KeyValuePair<string, TrMessage>> Unfixable = new List<KeyValuePair<string, TrMessage>>();
 
         /// <summary>Game-provided requirements that are not met. Information only.</summary>
-        public readonly List<string> Notes = new List<string>();
+        public readonly List<TrMessage> Notes = new List<TrMessage>();
 
         public bool HasActions => Enable.Count > 0 || Download.Count > 0;
     }
@@ -323,10 +324,10 @@ namespace BetterMods.Profiles
                             DependencyIssue issue = Check(modId, required, mods, gameVersion);
                             if (issue != null)
                             {
-                                string note = issue.Problem == DependencyProblem.CoreModDisabled
-                                    ? owner + " needs " + modId + ", which is switched off"
-                                    : owner + " needs " + modId + " " + required + " (this is " + (issue.Installed ?? "?") + ")";
-                                if (notes.Add(note)) plan.Notes.Add(note);
+                                TrMessage note = Tr.Both(() => issue.Problem == DependencyProblem.CoreModDisabled
+                                    ? Tr.T("{0} needs {1}, which is switched off", owner, modId) // tr: two mod ids
+                                    : Tr.T("{0} needs {1} {2} (this is {3})", owner, modId, required, issue.Installed ?? "?")); // tr: mod id, mod id, version, version
+                                if (notes.Add(note.English)) plan.Notes.Add(note);
                             }
 
                             continue;
@@ -353,8 +354,8 @@ namespace BetterMods.Profiles
                         if (string.Equals(modId, rootModId, StringComparison.OrdinalIgnoreCase))
                         {
                             unfixable.Add(modId);
-                            plan.Unfixable.Add(new KeyValuePair<string, string>(modId,
-                                owner + " needs " + modId + " " + Display(required) + ", but this is the mod being fixed"));
+                            plan.Unfixable.Add(new KeyValuePair<string, TrMessage>(modId,
+                                Tr.Both(() => Tr.T("{0} needs {1} {2}, but this is the mod being fixed", owner, modId, Display(required))))); // tr: mod id, mod id, version
                             continue;
                         }
 
@@ -404,7 +405,7 @@ namespace BetterMods.Profiles
                 if (version.Dependencies.Count > 0 && !depthReported)
                 {
                     depthReported = true;
-                    plan.Notes.Add("dependencies deeper than " + maxDepth + " levels were not checked");
+                    plan.Notes.Add(Tr.Both(() => Tr.N(maxDepth, "dependencies deeper than {0} level were not checked", "dependencies deeper than {0} levels were not checked")));
                 }
 
                 return;
@@ -444,6 +445,6 @@ namespace BetterMods.Profiles
         }
 
         /// <summary>A requirement as words: "any version" or the version itself.</summary>
-        public static string Display(string required) => IsAny(required) ? "(any version)" : required;
+        public static string Display(string required) => IsAny(required) ? Tr.T("(any version)") : required;
     }
 }

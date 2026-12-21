@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Text;
 using BetterMods.Config;
 using BetterMods.Diagnostics;
+using BetterMods.Localization;
 using BetterMods.Profiles;
 using BetterMods.Startup;
 using BetterMods.Updates;
@@ -66,15 +67,17 @@ namespace BetterMods.Gui
     /// composed, and reads only cached state (the session's update check, the installed mod) - never
     /// a request.
     /// <para>
-    /// ASCII only throughout: the card and the tooltip both draw through Cairo's toy font API, which
-    /// does no glyph fallback. Third-party text is also VTML-escaped for the tooltip.
+    /// Our own wording is ASCII: the card and the tooltip both draw through Cairo's toy font API, which
+    /// does no glyph fallback. Third-party text keeps its script (<see cref="ModUpdateRules.DisplayLine"/>)
+    /// and is also VTML-escaped for the tooltip.
     /// </para>
     /// </summary>
     internal static class ModCardContent
     {
         /// <summary>On BetterMods' own card: what its switch and its version picker change.</summary>
-        private const string SharedStateNote =
-            "Every profile shares BetterMods' version and on/off switch. Changing either, including turning it off, applies to all profiles at once, without Apply Profile.";
+        private static string SharedStateNote =>
+            // tr: "Apply Profile" is a button
+            Tr.T("Every profile shares BetterMods' version and on/off switch. Changing either, including turning it off, applies to all profiles at once, without Apply Profile.");
 
         /// <summary>Longest a description may run in the tooltip, characters.</summary>
         private const int MaxDescriptionChars = 600;
@@ -158,14 +161,14 @@ namespace BetterMods.Gui
                 // The full string is in the tooltip header and, on a picker row, in the picker.
                 if (!string.IsNullOrEmpty(cell.RightTopText)) cell.RightTopText = ModCellLayout.ElideVersionLabel(cell.RightTopText, cell.DetailTextFont);
 
-                string target = offer?.TargetVersion != null ? ModUpdateRules.AsciiLine(offer.TargetVersion, 40) : null;
+                string target = offer?.TargetVersion != null ? ModUpdateRules.DisplayLine(offer.TargetVersion, 40) : null;
 
                 // Any offer, either tier; the tooltip tells them apart.
                 ModCard.SetUpdateMarker(cell, target != null && !offer.Installing);
 
                 // Top line, right after the version: the installed release was retracted. The reason
                 // is in the tooltip.
-                ModCard.SetVersionNote(cell, offer != null && offer.Retracted ? "(Retracted)" : null);
+                ModCard.SetVersionNote(cell, offer != null && offer.Retracted ? Tr.T("(Retracted)") : null);
 
                 // The button row is right-aligned in the order added below - Fix dependencies, Open mod
                 // page, the update action - so the update keeps the corner. On a card too narrow for
@@ -200,14 +203,16 @@ namespace BetterMods.Gui
                 if (configs != null)
                 {
                     Action<ConfigFileGroup> openConfig = actions.OpenConfig;
-                    ModCard.AddButton(cell, new ModCardButton("Settings", ModCardButtonPriority.Normal, ModCardButtonStyle.Button, () => openConfig(configs), ModCardActionKind.Settings));
+                    ModCard.AddButton(cell, new ModCardButton(Tr.T("Settings"), ModCardButtonPriority.Normal, ModCardButtonStyle.Button, () => openConfig(configs), ModCardActionKind.Settings));
                 }
 
                 if (fixable && actions.FixDependencies != null && group != null)
                 {
                     ModCard.AddButton(cell, string.Equals(DependencyFixService.RunningModId, group.ModId, StringComparison.OrdinalIgnoreCase)
-                        ? new ModCardButton("Fixing...", ModCardButtonPriority.Normal, ModCardButtonStyle.Info, null, ModCardActionKind.FixDependencies)
-                        : new ModCardButton("Fix dependencies", ModCardButtonPriority.Normal, ModCardButtonStyle.WarningButton, () => actions.FixDependencies(group), ModCardActionKind.FixDependencies));
+                        // tr: on a mod's card while its dependencies are being fixed
+                        ? new ModCardButton(Tr.T("Fixing..."), ModCardButtonPriority.Normal, ModCardButtonStyle.Info, null, ModCardActionKind.FixDependencies) { Busy = true }
+                        // tr: button; switches on or downloads the mods this one needs
+                        : new ModCardButton(Tr.T("Fix dependencies"), ModCardButtonPriority.Normal, ModCardButtonStyle.WarningButton, () => actions.FixDependencies(group), ModCardActionKind.FixDependencies));
                 }
 
                 // The mod's DB page. Only for mods the check found on the DB, which also rules out core
@@ -216,7 +221,7 @@ namespace BetterMods.Gui
                 if (actions.OpenPage != null && !string.IsNullOrEmpty(modId) && ModUpdateService.IsKnownToModDb(modId) && ModPageLinks.Available())
                 {
                     Action<string> openPage = actions.OpenPage;
-                    ModCard.AddButton(cell, new ModCardButton("Open mod page", ModCardButtonPriority.Optional, ModCardButtonStyle.Button, () => openPage(modId), ModCardActionKind.OpenPage));
+                    ModCard.AddButton(cell, new ModCardButton(Tr.T("Open mod page"), ModCardButtonPriority.Optional, ModCardButtonStyle.Button, () => openPage(modId), ModCardActionKind.OpenPage));
                 }
 
                 // Removes the installed versions nothing uses. Only ever in the "..." menu, where it
@@ -225,7 +230,8 @@ namespace BetterMods.Gui
                 if (actions.PurgeVersions != null && group != null)
                 {
                     Action<ModVersionGroup> purge = actions.PurgeVersions;
-                    ModCard.AddButton(cell, new ModCardButton("Purge unused versions", ModCardButtonPriority.Optional, ModCardButtonStyle.Button, () => purge(group), ModCardActionKind.PurgeVersions, menuOnly: true));
+                    // tr: button; deletes the installed versions of a mod that no profile uses
+                    ModCard.AddButton(cell, new ModCardButton(Tr.T("Purge unused versions"), ModCardButtonPriority.Optional, ModCardButtonStyle.Button, () => purge(group), ModCardActionKind.PurgeVersions, menuOnly: true));
                 }
 
                 // Last, so rightmost: the update action, or what there is to know about updates.
@@ -233,7 +239,7 @@ namespace BetterMods.Gui
 
                 if (offer.Installing)
                 {
-                    ModCard.AddButton(cell, new ModCardButton("Updating...", ModCardButtonPriority.Essential, ModCardButtonStyle.Info, null, ModCardActionKind.Update));
+                    ModCard.AddButton(cell, new ModCardButton(Tr.T("Updating..."), ModCardButtonPriority.Essential, ModCardButtonStyle.Info, null, ModCardActionKind.Update) { Busy = true });
                 }
                 else if (target != null && offer.IsOlderGameVersionOffer)
                 {
@@ -243,19 +249,22 @@ namespace BetterMods.Gui
                     // 1.23.x); within the running minor (1.23.0 on 1.23.1) only the full version
                     // tells the player it is not their own.
                     string olderShort = ModUpdateRules.GameVersionLabel(offer.OlderGameVersion, ModUpdateService.GameVersionChecked);
-                    string label = target + " (" + ModUpdateRules.AsciiLine(olderShort, 12) + ")";
-                    ModCard.SetUpdateBadge(cell, "Update " + label, warning: true);
+                    string label = target + " (" + ModUpdateRules.DisplayLine(olderShort, 12) + ")";
+                    // tr: a small label: there is an update to version {0}
+                    ModCard.SetUpdateBadge(cell, Tr.T("Update {0}", label), warning: true);
                     ModCard.AddButton(cell, canInstall && actions.InstallOlderRelease != null
-                        ? new ModCardButton("Update to " + label, ModCardButtonPriority.Essential, ModCardButtonStyle.WarningButton, () => actions.InstallOlderRelease(group), ModCardActionKind.Update)
-                        : new ModCardButton(label + " available", ModCardButtonPriority.Essential, ModCardButtonStyle.Warning, null, ModCardActionKind.Update));
+                        // tr: button; {0} is a version
+                        ? new ModCardButton(Tr.T("Update to {0}", label), ModCardButtonPriority.Essential, ModCardButtonStyle.WarningButton, () => actions.InstallOlderRelease(group), ModCardActionKind.Update) { UpdateVersion = label }
+                        // tr: {0} is a version
+                        : new ModCardButton(Tr.T("{0} available", label), ModCardButtonPriority.Essential, ModCardButtonStyle.Warning, null, ModCardActionKind.Update) { UpdateVersion = label });
                 }
                 else if (target != null)
                 {
                     Action<ModVersionGroup> install = actions.Install;
-                    ModCard.SetUpdateBadge(cell, "Update " + target, warning: false);
+                    ModCard.SetUpdateBadge(cell, Tr.T("Update {0}", target), warning: false);
                     ModCard.AddButton(cell, canInstall
-                        ? new ModCardButton("Update to " + target, ModCardButtonPriority.Essential, ModCardButtonStyle.Button, () => install(group), ModCardActionKind.Update)
-                        : new ModCardButton(target + " available", ModCardButtonPriority.Essential, ModCardButtonStyle.Info, null, ModCardActionKind.Update));
+                        ? new ModCardButton(Tr.T("Update to {0}", target), ModCardButtonPriority.Essential, ModCardButtonStyle.Button, () => install(group), ModCardActionKind.Update) { UpdateVersion = target }
+                        : new ModCardButton(Tr.T("{0} available", target), ModCardButtonPriority.Essential, ModCardButtonStyle.Info, null, ModCardActionKind.Update) { UpdateVersion = target });
                 }
             }
             catch (Exception e)
@@ -292,7 +301,7 @@ namespace BetterMods.Gui
 
         /// <summary>
         /// Adds a warning line to a card's tooltip after it was built - for what only the cell's own
-        /// constructor knows (vanilla's version-mismatch sentence). ASCII-cleaned and escaped like the
+        /// constructor knows (vanilla's version-mismatch sentence). Cleaned and escaped like the
         /// rest. Never throws.
         /// </summary>
         public static void AppendTooltipWarning(ModCellEntry cell, string text)
@@ -332,7 +341,7 @@ namespace BetterMods.Gui
             // A vanilla row has no buttons, so dependency problems are information only here.
             foreach (DependencyIssue issue in issues ?? new List<DependencyIssue>())
             {
-                notes.Add("Dependency " + IssueText(issue));
+                notes.Add(IssueText(issue));
             }
 
             if (offer == null)
@@ -341,22 +350,33 @@ namespace BetterMods.Gui
                 return;
             }
 
-            string target = offer.TargetVersion != null ? ModUpdateRules.AsciiLine(offer.TargetVersion, 40) : null;
+            string target = offer.TargetVersion != null ? ModUpdateRules.DisplayLine(offer.TargetVersion, 40) : null;
 
-            if (offer.Installing) notes.Add("Updating...");
-            else if (target != null && offer.IsOlderGameVersionOffer) notes.Add("Release for game " + ModUpdateRules.AsciiLine(offer.OlderGameVersion, 20) + " available: " + target + " (untested here, not part of Update all)");
-            else if (target != null) notes.Add(canInstall ? "Update available: " + target + " (Update all, above)" : "Update available: " + target);
+            if (offer.Installing) notes.Add(Tr.T("Updating..."));
+            else if (target != null && offer.IsOlderGameVersionOffer)
+            {
+                // tr: {0} is a game version, {1} the mod's version; "Update all" is a button
+                notes.Add(Tr.T("Release for game {0} available: {1} (untested here, not part of Update all)", ModUpdateRules.DisplayLine(offer.OlderGameVersion, 20), target));
+            }
+            else if (target != null)
+            {
+                notes.Add(canInstall
+                    // tr: {0} is a version; "Update all" is a button further up
+                    ? Tr.T("Update available: {0} (Update all, above)", target)
+                    : Tr.T("Update available: {0}", target));
+            }
 
             if (offer.Retracted)
             {
                 notes.Add(string.IsNullOrEmpty(offer.RetractionReason)
-                    ? "The installed release was retracted on the mod DB."
-                    : "The installed release was retracted on the mod DB: " + offer.RetractionReason);
+                    ? Tr.T("The installed release was retracted on the mod DB.")
+                    // tr: {0} is the reason, in the words of the mod DB
+                    : Tr.T("The installed release was retracted on the mod DB: {0}", offer.RetractionReason));
             }
 
             if (canInstall && !offer.Installing && offer.InstallError != null && target != null)
             {
-                notes.Add("Last update attempt failed: " + ModUpdateRules.AsciiLine(offer.InstallError, 120));
+                notes.Add(Tr.T("Last update attempt failed: {0}", ModUpdateRules.DisplayLine(offer.InstallError, 120)));
             }
 
             if (notes.Count == 0) return;
@@ -396,19 +416,20 @@ namespace BetterMods.Gui
             text.Append("<strong>").Append(Plain(name, 80)).Append("</strong>");
             if (!string.IsNullOrWhiteSpace(modId)) text.Append(" ").Append(Dim("(" + Plain(modId, 60) + ")"));
             if (!string.IsNullOrWhiteSpace(info?.Version)) text.Append(" ").Append(Dim("v" + Plain(info.Version, 40)));
-            if (info != null) text.Append(" ").Append(SmallDimOpen).Append("(" + info.Type + ", " + info.Side + " side)").Append("</font>");
+            // tr: {0} is the kind of mod (Code, Content, Theme), {1} where it runs (Client, Server, Universal)
+            if (info != null) text.Append(" ").Append(SmallDimOpen).Append(Tr.T("({0}, {1} side)", TypeName(info.Type), ModDbBrowserUi.SideDisplay(info.Side.ToString()))).Append("</font>");
 
             // Body.
             if (info != null)
             {
                 if (info.Authors != null && info.Authors.Count > 0)
                 {
-                    Line(text, Dim("Authors: ") + Plain(string.Join(", ", info.Authors), 200));
+                    Line(text, Dim(Tr.T("Authors:") + " ") + Plain(string.Join(", ", info.Authors), 200)); // tr: names follow
                 }
 
                 if (info.Contributors != null && info.Contributors.Count > 0)
                 {
-                    Line(text, Dim("Contributors: ") + Plain(string.Join(", ", info.Contributors), 200));
+                    Line(text, Dim(Tr.T("Contributors:") + " ") + Plain(string.Join(", ", info.Contributors), 200)); // tr: names follow
                 }
 
                 string description = Paragraph(info.Description);
@@ -436,7 +457,7 @@ namespace BetterMods.Gui
             }
 
             string dependencies = info != null ? Dependencies(info) : null;
-            if (dependencies != null) Note(Dim("Dependencies: ") + dependencies);
+            if (dependencies != null) Note(Dim(Tr.T("Dependencies:") + " ") + dependencies); // tr: a list of mods follows
 
             if (!string.IsNullOrWhiteSpace(status))
             {
@@ -455,29 +476,31 @@ namespace BetterMods.Gui
 
                     if (shown == MaxDependencies) continue;
                     shown++;
-                    Note(Color(issue.GameProvided ? WarningColorHex : ErrorColorHex, "Dependency " + Escape(IssueText(issue))));
+                    Note(Color(issue.GameProvided ? WarningColorHex : ErrorColorHex, Escape(IssueText(issue))));
                 }
 
-                if (issues.Count > shown) Note(Dim("and " + (issues.Count - shown) + " more dependency problems"));
+                if (issues.Count > shown) Note(Dim(Tr.N(issues.Count - shown, "and {0} more dependency problems", "and {0} more dependency problems")));
 
                 if (fixable)
                 {
                     Note(Dim(canDownload || !needsDownload
-                        ? "Fix dependencies switches on what is installed and downloads what is not, for this profile only (BetterMods itself is shared by every profile)."
-                        : "Fix dependencies switches on what is installed; anything that has to be downloaded is done from the Mods screen in the main menu."));
+                        // tr: "Fix dependencies" is a button
+                        ? Tr.T("Fix dependencies switches on what is installed and downloads what is not, for this profile only (BetterMods itself is shared by every profile).")
+                        // tr: "Fix dependencies" is a button
+                        : Tr.T("Fix dependencies switches on what is installed; anything that has to be downloaded is done from the Mods screen in the main menu.")));
                 }
             }
 
             IReadOnlyList<string> lastProblems = DependencyFixService.LastProblemsFor(modId);
             if (lastProblems.Count > 0)
             {
-                Note(Color(WarningColorHex, "Last dependency fix could not do everything:"));
+                Note(Color(WarningColorHex, Tr.T("Last dependency fix could not do everything:")));
                 int listed = 0;
                 foreach (string problem in lastProblems)
                 {
                     if (listed++ == 6)
                     {
-                        Note(Dim("and " + (lastProblems.Count - 6) + " more (see the log)"));
+                        Note(Dim(Tr.N(lastProblems.Count - 6, "and {0} more (see the log)", "and {0} more (see the log)")));
                         break;
                     }
 
@@ -491,54 +514,88 @@ namespace BetterMods.Gui
 
                 if (offer.Installing)
                 {
-                    Note(Color(SuccessColorHex, "Updating..."));
+                    Note(Color(SuccessColorHex, Tr.T("Updating...")));
                 }
                 else if (target != null && offer.IsOlderGameVersionOffer)
                 {
                     string older = Plain(offer.OlderGameVersion, 30);
-                    Note(Color(WarningColorHex, "Update available for an older game version: " + target) +
-                         Dim(" - tagged for " + older + ", untested on " + Plain(ModUpdateService.GameVersionChecked, 30) + "."));
+                    Note(Color(WarningColorHex, Tr.T("Update available for an older game version: {0}", target)) +
+                         // tr: end of "Update available for an older game version: 1.2 - ..."; {0} and {1} are game versions
+                         Dim(" - " + Tr.T("tagged for {0}, untested on {1}.", older, Plain(ModUpdateService.GameVersionChecked, 30))));
                 }
                 else if (target != null)
                 {
-                    Note(Color(SuccessColorHex, "Update available: " + target) +
-                         Dim(" - tagged for " + Plain(ModUpdateService.GameVersionChecked, 30) + "."));
+                    Note(Color(SuccessColorHex, Tr.T("Update available: {0}", target)) +
+                         // tr: end of "Update available: 1.2 - ..."; {0} is a game version
+                         Dim(" - " + Tr.T("tagged for {0}.", Plain(ModUpdateService.GameVersionChecked, 30))));
                 }
 
                 if (offer.Retracted)
                 {
                     string reason = Plain(offer.RetractionReason, 160);
-                    Note(Color(WarningColorHex, "The installed release was retracted on the mod DB" + (reason.Length > 0 ? ": " + reason : ".")));
+                    Note(Color(WarningColorHex, reason.Length > 0
+                        ? Tr.T("The installed release was retracted on the mod DB: {0}", reason)
+                        : Tr.T("The installed release was retracted on the mod DB.")));
                 }
 
                 if (canInstall && !offer.Installing && offer.InstallError != null && target != null)
                 {
-                    Note(Color(ErrorColorHex, "Last update attempt failed: " + Plain(offer.InstallError, 120)));
+                    Note(Color(ErrorColorHex, Tr.T("Last update attempt failed: {0}", Plain(offer.InstallError, 120))));
                 }
             }
 
             return text.ToString();
         }
 
+        /// <summary>The kind of a mod as the card and the tooltip name it.</summary>
+        internal static string TypeName(EnumModType type)
+        {
+            switch (type)
+            {
+                case EnumModType.Code: return Tr.T("Code"); // tr: a kind of mod: it has program code
+                case EnumModType.Content: return Tr.T("Content"); // tr: a kind of mod: it adds blocks, items... without code
+                case EnumModType.Theme: return Tr.T("Theme"); // tr: a kind of mod: it only changes textures and sounds
+                default: return type.ToString();
+            }
+        }
+
         /// <summary>
-        /// One unmet dependency as plain ASCII (not escaped): what is needed and what is wrong. The
+        /// One unmet dependency as plain text (not escaped): what is needed and what is wrong. The
         /// requirement is a minimum - <c>ModLoader.SatisfiesVersion</c> is <c>provided &gt;= requested</c>.
         /// </summary>
         private static string IssueText(DependencyIssue issue)
         {
-            string id = ModUpdateRules.AsciiLine(issue.ModId, 60);
-            string needed = DependencyRules.IsAny(issue.Required) ? id : id + " " + ModUpdateRules.AsciiLine(issue.Required, 40) + " or newer";
-            string installed = ModUpdateRules.AsciiLine(issue.Installed, 40);
+            string id = ModUpdateRules.DisplayLine(issue.ModId, 60);
+            // tr: {0} is a mod, {1} a version
+            string needed = DependencyRules.IsAny(issue.Required) ? id : Tr.T("{0} {1} or newer", id, ModUpdateRules.DisplayLine(issue.Required, 40));
+            string installed = ModUpdateRules.DisplayLine(issue.Installed, 40);
 
-            return issue.Problem switch
+            switch (issue.Problem)
             {
-                DependencyProblem.Missing => needed + ": not installed",
-                DependencyProblem.Disabled => needed + (SharedModRule.IsShared(issue.ModId) ? ": switched off in every profile" : ": switched off in this profile"),
-                DependencyProblem.TooOld => needed + ": " + (installed.Length > 0 ? installed : "the selected version") + " is too old",
-                DependencyProblem.GameTooOld => needed + ": this game provides " + (installed.Length > 0 ? installed : "an older version") + " (cannot be fixed here)",
-                DependencyProblem.CoreModDisabled => id + ": a core mod, switched off in this profile (not fixed here)",
-                _ => needed
-            };
+                case DependencyProblem.Missing:
+                    return Tr.T("Dependency {0}: not installed", needed); // tr: {0} is a mod another one needs, such as "configlib 1.2 or newer"
+
+                case DependencyProblem.Disabled:
+                    return SharedModRule.IsShared(issue.ModId)
+                        ? Tr.T("Dependency {0}: switched off in every profile", needed)
+                        : Tr.T("Dependency {0}: switched off in this profile", needed);
+
+                case DependencyProblem.TooOld:
+                    return installed.Length > 0
+                        ? Tr.T("Dependency {0}: {1} is too old", needed, installed) // tr: {1} is the installed version
+                        : Tr.T("Dependency {0}: the selected version is too old", needed);
+
+                case DependencyProblem.GameTooOld:
+                    return installed.Length > 0
+                        ? Tr.T("Dependency {0}: this game provides {1} (cannot be fixed here)", needed, installed) // tr: {1} is a version
+                        : Tr.T("Dependency {0}: this game provides an older version (cannot be fixed here)", needed);
+
+                case DependencyProblem.CoreModDisabled:
+                    return Tr.T("Dependency {0}: a core mod, switched off in this profile (not fixed here)", id); // tr: a core mod belongs to the game
+
+                default:
+                    return Tr.T("Dependency {0}", needed);
+            }
         }
 
         /// <summary>
@@ -556,12 +613,12 @@ namespace BetterMods.Gui
                 if (dependency == null || string.IsNullOrWhiteSpace(dependency.ModID)) continue;
                 if (parts.Count == MaxDependencies)
                 {
-                    parts.Add("and " + (dependencies.Count - MaxDependencies) + " more");
+                    parts.Add(Tr.N(dependencies.Count - MaxDependencies, "and {0} more", "and {0} more")); // tr: end of a list of mods
                     break;
                 }
 
                 string version = string.IsNullOrWhiteSpace(dependency.Version) || dependency.Version.Trim() == "*"
-                    ? "any"
+                    ? Tr.T("any") // tr: after a mod's name: any version of it will do
                     : dependency.Version.Trim();
 
                 parts.Add(Plain(dependency.ModID, 60) + " " + Plain(version, 40));
@@ -584,7 +641,7 @@ namespace BetterMods.Gui
 
             foreach (string raw in text.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n'))
             {
-                string line = ModUpdateRules.AsciiLine(raw, int.MaxValue);
+                string line = ModUpdateRules.DisplayLine(raw, int.MaxValue);
                 if (line.Length == 0) continue;
 
                 if (lines.Count == MaxDescriptionLines || used >= MaxDescriptionChars)
@@ -599,8 +656,8 @@ namespace BetterMods.Gui
                     truncated = true;
                     if (remaining < 10) break;
 
-                    // AsciiLine supplies the ellipsis.
-                    line = ModUpdateRules.AsciiLine(line, remaining);
+                    // DisplayLine supplies the ellipsis.
+                    line = ModUpdateRules.DisplayLine(line, remaining);
                 }
 
                 used += line.Length;
@@ -624,14 +681,14 @@ namespace BetterMods.Gui
         private static string Color(string hex, string vtml) => "<font color=\"" + hex + "\">" + vtml + "</font>";
 
         /// <summary>
-        /// Third-party text made safe for one tooltip line: ASCII-only and whitespace-collapsed via
-        /// <see cref="ModUpdateRules.AsciiLine"/>, then VTML-escaped - the parser decodes
+        /// Third-party text made safe for one tooltip line: cleaned and whitespace-collapsed via
+        /// <see cref="ModUpdateRules.DisplayLine"/>, then VTML-escaped - the parser decodes
         /// <c>&amp;lt;</c>/<c>&amp;gt;</c> in text tokens, so a mod name containing '&lt;' shows as
         /// written instead of opening a tag.
         /// </summary>
         private static string Plain(string text, int maxLength)
         {
-            return Escape(ModUpdateRules.AsciiLine(text, maxLength));
+            return Escape(ModUpdateRules.DisplayLine(text, maxLength));
         }
 
         private static string Escape(string text)

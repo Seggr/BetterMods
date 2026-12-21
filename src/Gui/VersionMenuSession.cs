@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using BetterMods.Localization;
 using BetterMods.Profiles;
 using BetterMods.Updates;
 
@@ -137,14 +138,15 @@ namespace BetterMods.Gui
                     VersionRowKind.Installed => new VersionMenuEntry
                     {
                         Text = row.Version,
-                        Hint = row.Retracted ? "(Retracted)" : null,
+                        // tr: after a version number: its author withdrew it
+                        Hint = row.Retracted ? Tr.T("(Retracted)") : null,
                         HintIsWarning = true
                     },
                     VersionRowKind.Available => AvailableEntry(row, installing),
-                    VersionRowKind.ShowAll => new VersionMenuEntry { Text = "Show all " + row.TotalCount + " versions", Muted = true },
-                    VersionRowKind.Loading => Status("Loading versions..."),
-                    VersionRowKind.NotOnDb => Status("Not on the mod DB"),
-                    _ => Status("Mod DB versions unavailable")
+                    VersionRowKind.ShowAll => new VersionMenuEntry { Text = Tr.N(row.TotalCount, "Show all {0} versions", "Show all {0} versions"), Muted = true },
+                    VersionRowKind.Loading => Status(Tr.T("Loading versions...")),
+                    VersionRowKind.NotOnDb => Status(Tr.T("Not on the mod DB")),
+                    _ => Status(Tr.T("Mod DB versions unavailable"))
                 };
             }
 
@@ -157,19 +159,19 @@ namespace BetterMods.Gui
 
             if (installing != null && string.Equals(installing, row.Version, StringComparison.OrdinalIgnoreCase))
             {
-                entry.Hint = "(installing...)";
+                entry.Hint = Tr.T("(installing...)"); // tr: after a version number
                 entry.Clickable = false;
             }
             else if (row.Blocked)
             {
-                entry.Hint = "(blocked)";
+                entry.Hint = Tr.T("(blocked)"); // tr: after a version number: this release may not be installed
                 entry.HintIsWarning = true;
                 entry.Download = false;
                 entry.Clickable = false;
             }
             else if (!canInstall && string.Equals(mainMenuOnlyNote, row.Version, StringComparison.OrdinalIgnoreCase))
             {
-                entry.Hint = "install from the main menu";
+                entry.Hint = Tr.T("install from the main menu"); // tr: after a version number
             }
             else if (!row.Compatible)
             {

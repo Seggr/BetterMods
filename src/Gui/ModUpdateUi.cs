@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using BetterMods.Localization;
 using BetterMods.Profiles;
 using BetterMods.Updates;
 using Vintagestory.API.Client;
@@ -10,7 +11,7 @@ namespace BetterMods.Gui
     /// <summary>
     /// The update check's surface-level words - the main-menu status line and the in-game hint - so the
     /// two surfaces say the same thing. What a single card shows is <see cref="ModCardContent"/>'s.
-    /// ASCII only throughout - Cairo's toy font API does no glyph fallback.
+    /// The English is ASCII only - Cairo's toy font API does no glyph fallback.
     /// </summary>
     internal static class ModUpdateUi
     {
@@ -44,7 +45,7 @@ namespace BetterMods.Gui
             int older = done ? ModUpdateService.CountOlderGameVersionOffers(groups) : 0;
             if (updates > 0)
             {
-                buttonLabel = "Update all";
+                buttonLabel = Tr.T("Update all"); // tr: button
                 buttonInstalls = true;
             }
 
@@ -52,46 +53,48 @@ namespace BetterMods.Gui
             {
                 bool restart = self != null && ModUpdateService.InstallSummaryIncludesSelf;
                 if (ModUpdateService.InstallSummaryIsError || restart) color = GuiStyle.WarningTextColor;
-                buttonLabel ??= "Check again";
+                buttonLabel ??= Tr.T("Check again"); // tr: button; looks for mod updates once more
                 return restart ? self.Headline + " " + ModUpdateService.InstallSummary : ModUpdateService.InstallSummary;
             }
 
             switch (ModUpdateService.State)
             {
                 case UpdateCheckState.Checking:
-                    return "Checking for updates...";
+                    return Tr.T("Checking for updates...");
 
                 case UpdateCheckState.Failed:
                     color = GuiStyle.WarningTextColor;
-                    buttonLabel = "Retry";
-                    return "Update check failed";
+                    buttonLabel = Tr.T("Retry"); // tr: button
+                    return Tr.T("Update check failed");
 
                 case UpdateCheckState.Done:
                     if (updates > 0)
                     {
-                        string line = updates == 1 ? "1 update available" : updates + " updates available";
-                        if (older > 0) line += ", " + older + " more for " + OlderLabel();
-                        return ModUpdateService.CheckIncomplete ? line + " (some mods unchecked)" : line;
+                        string line = older > 0
+                            // tr: {1} is the text "{0} more for {1}"
+                            ? Tr.N(updates, "{0} update available, {1}", "{0} updates available, {1}", MoreForOlder(older))
+                            : Tr.N(updates, "{0} update available", "{0} updates available");
+                        return WithUnchecked(line);
                     }
 
-                    buttonLabel = "Check again";
+                    buttonLabel = Tr.T("Check again");
                     if (older > 0)
                     {
                         color = GuiStyle.WarningTextColor;
-                        string line = (older == 1 ? "1 update" : older + " updates") + " only for " + OlderLabel() + " - confirm on the card";
-                        return ModUpdateService.CheckIncomplete ? line + " (some mods unchecked)" : line;
+                        // tr: {1} is "game 1.21.7" or "an older game version"; the card is the mod's row in the list
+                        return WithUnchecked(Tr.N(older, "{0} update only for {1} - confirm on the card", "{0} updates only for {1} - confirm on the card", OlderLabel()));
                     }
 
                     if (ModUpdateService.CheckIncomplete)
                     {
                         color = GuiStyle.WarningTextColor;
-                        return "Some mods could not be checked";
+                        return Tr.T("Some mods could not be checked");
                     }
 
-                    return "No newer releases for " + ModUpdateService.GameVersionChecked;
+                    return Tr.T("No newer releases for {0}", ModUpdateService.GameVersionChecked); // tr: {0} is the game version
 
                 default:
-                    buttonLabel = "Check for updates";
+                    buttonLabel = Tr.T("Check for updates"); // tr: button
                     return "";
             }
         }
@@ -107,13 +110,35 @@ namespace BetterMods.Gui
 
             if (updates <= 0)
             {
-                return (older == 1 ? "1 mod update" : older + " mod updates") + " for " + OlderLabel() + " available - install from the Mods screen in the main menu.";
+                // tr: {1} is "game 1.21.7" or "an older game version"
+                return Tr.N(older,
+                    "{0} mod update for {1} available - install from the Mods screen in the main menu.",
+                    "{0} mod updates for {1} available - install from the Mods screen in the main menu.", OlderLabel());
             }
 
-            string extra = older > 0 ? " (+" + older + " for " + OlderLabel() + ")" : "";
-            return updates == 1
-                ? "1 mod update available" + extra + " - install it from the Mods screen in the main menu."
-                : updates + " mod updates available" + extra + " - install them from the Mods screen in the main menu.";
+            if (older > 0)
+            {
+                // tr: {1} is a number, {2} is "game 1.21.7" or "an older game version"
+                return Tr.N(updates,
+                    "{0} mod update available (+{1} for {2}) - install it from the Mods screen in the main menu.",
+                    "{0} mod updates available (+{1} for {2}) - install them from the Mods screen in the main menu.", older, OlderLabel());
+            }
+
+            return Tr.N(updates,
+                "{0} mod update available - install it from the Mods screen in the main menu.",
+                "{0} mod updates available - install them from the Mods screen in the main menu.");
+        }
+
+        private static string MoreForOlder(int older)
+        {
+            // tr: end of "3 updates available, 2 more for game 1.21.7"
+            return Tr.N(older, "{0} more for {1}", "{0} more for {1}", OlderLabel());
+        }
+
+        private static string WithUnchecked(string line)
+        {
+            // tr: {0} is a whole sentence such as "3 updates available"
+            return ModUpdateService.CheckIncomplete ? Tr.T("{0} (some mods unchecked)", line) : line;
         }
 
         /// <summary>The font both surfaces draw the BetterMods restart notice in.</summary>
@@ -140,11 +165,11 @@ namespace BetterMods.Gui
             }
         }
 
-        /// <summary>The older game version tier 2 asked about, as words.</summary>
+        /// <summary>The older game version tier 2 asked about, as words that follow "for".</summary>
         private static string OlderLabel()
         {
             string older = ModUpdateService.OlderGameVersion;
-            return string.IsNullOrEmpty(older) ? "an older game version" : "game " + ModUpdateRules.AsciiLine(older, 20);
+            return string.IsNullOrEmpty(older) ? Tr.C("after: for", "an older game version") : Tr.C("after: for", "game {0}", ModUpdateRules.DisplayLine(older, 20));
         }
     }
 }

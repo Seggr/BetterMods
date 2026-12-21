@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using BetterMods.Localization;
 using Vintagestory.API.Client;
 using Vintagestory.API.Config;
 
@@ -165,9 +166,9 @@ namespace BetterMods.Gui
                 color[3] = 0.6;
                 font.Color = color;
 
-                string text = refused == 1
-                    ? "1 more row could not be shown: the list is too tall for one screen."
-                    : refused + " more rows could not be shown: the list is too tall for one screen.";
+                string text = Tr.N(refused,
+                    "{0} more row could not be shown: the list is too tall for one screen.",
+                    "{0} more rows could not be shown: the list is too tall for one screen.");
 
                 container.Add(new GuiElementStaticText(api, text, EnumTextOrientation.Left,
                     ElementBounds.Fixed(0.0, lowestBottom + 2.0, Math.Max(40.0, width), 18.0), font));

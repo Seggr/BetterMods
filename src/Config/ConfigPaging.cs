@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using BetterMods.Localization;
 
 namespace BetterMods.Config
 {
@@ -47,7 +48,7 @@ namespace BetterMods.Config
         public const int MaxSettingsPerPage = 100;
 
         /// <summary>The selector title of a page in a file without top-level headings.</summary>
-        public const string FallbackTitle = "Settings";
+        public static string FallbackTitle => Tr.T("Settings");
 
         /// <summary>
         /// The pages for <paramref name="items"/>. <paramref name="heightOf"/> gives an item's height in

@@ -1,4 +1,5 @@
 using System;
+using BetterMods.Localization;
 using Cairo;
 using Vintagestory.API.Client;
 using Vintagestory.API.Config;
@@ -15,8 +16,8 @@ namespace BetterMods.Gui
     /// reported exactly once; the caller decides where to go next.
     /// <para>
     /// The confirm button runs <c>validate</c> first; a non-null message is shown under the fields
-    /// and the prompt stays open. What is handed back is ASCII-cleaned and length-capped (Cairo's toy
-    /// font API does no glyph fallback).
+    /// and the prompt stays open. What is handed back is one clean line
+    /// (<c>ModUpdateRules.DisplayLine</c>: any script, no control or invisible characters), length-capped.
     /// </para>
     /// </summary>
     public class GuiScreenBetterModsTextPrompt : GuiScreen
@@ -46,6 +47,9 @@ namespace BetterMods.Gui
 
         public override bool ShouldDisposePreviousScreen => false;
 
+        /// <summary>What the prompt is about (<see cref="PopupKinds"/>); see <see cref="GuiScreenBetterModsConfirm.PopupKind"/>.</summary>
+        public string PopupKind { get; }
+
         /// <param name="introText">Plain text under the title; may be null.</param>
         /// <param name="descriptionLabel">Null for a name-only prompt.</param>
         /// <param name="validate">Name in, error message out (null = fine). May be null.</param>
@@ -63,9 +67,11 @@ namespace BetterMods.Gui
             Func<string, string> validate,
             Action<bool, string, string> onAnswer,
             ScreenManager screenManager,
-            GuiScreen parentScreen)
+            GuiScreen parentScreen,
+            string popupKind = PopupKinds.Other)
             : base(screenManager, parentScreen)
         {
+            PopupKind = popupKind ?? PopupKinds.Other;
             this.validate = validate;
             this.onAnswer = onAnswer;
             nameMax = Math.Max(1, nameMaxLength);
@@ -83,7 +89,7 @@ namespace BetterMods.Gui
                 - 2.0 * MenuLayout.UnscaledWindowMargin;
             double dialogWidth = Math.Max(MinDialogWidth, Math.Min(PreferredDialogWidth, maxDialogWidth));
 
-            string intro = Ascii(introText, 400);
+            string intro = Clean(introText, 700);
             CairoFont introFont = CairoFont.WhiteDetailText();
             double introHeight = 0.0;
             if (intro.Length > 0)
@@ -119,25 +125,25 @@ namespace BetterMods.Gui
             CairoFont labelFont = CairoFont.WhiteSmallText();
 
             GuiComposer composer = dialogBase("mainmenu-bettermods-prompt", dialogWidth, contentHeight)
-                .AddStaticText(Ascii(title, 80), CairoFont.WhiteSmallishText().WithWeight(FontWeight.Bold), titleBounds);
+                .AddStaticText(Clean(title, 80), CairoFont.WhiteSmallishText().WithWeight(FontWeight.Bold), titleBounds);
 
             if (intro.Length > 0) composer.AddStaticText(intro, introFont, introBounds);
 
             composer
-                .AddStaticText(Ascii(nameLabel, 80), labelFont, nameLabelBounds)
+                .AddStaticText(Clean(nameLabel, 80), labelFont, nameLabelBounds)
                 .AddTextInput(nameBounds, null, CairoFont.TextInput(), NameKey);
 
             if (hasDescription)
             {
                 composer
-                    .AddStaticText(Ascii(descriptionLabel, 80), CairoFont.WhiteSmallText(), descriptionLabelBounds)
+                    .AddStaticText(Clean(descriptionLabel, 80), CairoFont.WhiteSmallText(), descriptionLabelBounds)
                     .AddTextInput(descriptionBounds, null, CairoFont.TextInput(), DescriptionKey);
             }
 
             composer
                 .AddDynamicText("", CairoFont.WhiteDetailText().WithColor(GuiStyle.ErrorTextColor), errorBounds, ErrorKey)
-                .AddButton("Cancel", OnCancel, buttonBounds, EnumButtonStyle.Normal, CancelButtonKey)
-                .AddButton(string.IsNullOrEmpty(confirmLabel) ? "OK" : Ascii(confirmLabel, 40), OnConfirm,
+                .AddButton(Tr.T("Cancel"), OnCancel, buttonBounds, EnumButtonStyle.Normal, CancelButtonKey)
+                .AddButton(string.IsNullOrEmpty(confirmLabel) ? Tr.T("OK") : Clean(confirmLabel, 40), OnConfirm,
                     buttonBounds.FlatCopy().WithAlignment(EnumDialogArea.RightFixed), EnumButtonStyle.Normal, ConfirmButtonKey);
 
             composer.OnComposed += () => MenuLayout.Centre(this, composer);
@@ -149,13 +155,13 @@ namespace BetterMods.Gui
             {
                 GuiElementTextInput name = ElementComposer.GetTextInput(NameKey);
                 name.SetMaxLength(nameMax);
-                name.SetValue(Ascii(initialName, nameMax));
+                name.SetValue(Clean(initialName, nameMax));
 
                 if (hasDescription)
                 {
                     GuiElementTextInput description = ElementComposer.GetTextInput(DescriptionKey);
                     description.SetMaxLength(descriptionMax);
-                    description.SetValue(Ascii(initialDescription, descriptionMax));
+                    description.SetValue(Clean(initialDescription, descriptionMax));
                 }
             }
             catch (Exception e)
@@ -164,9 +170,9 @@ namespace BetterMods.Gui
             }
         }
 
-        private static string Ascii(string text, int max)
+        private static string Clean(string text, int max)
         {
-            return Updates.ModUpdateRules.AsciiLine(text ?? "", max);
+            return Updates.ModUpdateRules.DisplayLine(text ?? "", max);
         }
 
         /// <summary>Enter confirms. The text field leaves Enter unhandled, so it reaches us here.</summary>
@@ -199,7 +205,7 @@ namespace BetterMods.Gui
         {
             if (answered) return true;
 
-            string name = Ascii(ElementComposer?.GetTextInput(NameKey)?.GetText(), nameMax);
+            string name = Clean(ElementComposer?.GetTextInput(NameKey)?.GetText(), nameMax);
 
             string message = null;
             try
@@ -208,13 +214,13 @@ namespace BetterMods.Gui
             }
             catch (Exception e)
             {
-                message = "Could not check that name.";
+                message = Tr.T("Could not check that name.");
                 BetterModsModSystem.Logger?.Warning("[BetterMods] Validating a prompt answer failed: " + e.Message);
             }
 
             if (!string.IsNullOrEmpty(message))
             {
-                ElementComposer?.GetDynamicText(ErrorKey)?.SetNewText(Ascii(message, 120));
+                ElementComposer?.GetDynamicText(ErrorKey)?.SetNewText(Clean(message, 120));
                 return true;
             }
 
@@ -233,8 +239,8 @@ namespace BetterMods.Gui
 
             try
             {
-                name = Ascii(ElementComposer?.GetTextInput(NameKey)?.GetText(), nameMax);
-                if (hasDescription) description = Ascii(ElementComposer?.GetTextInput(DescriptionKey)?.GetText(), descriptionMax);
+                name = Clean(ElementComposer?.GetTextInput(NameKey)?.GetText(), nameMax);
+                if (hasDescription) description = Clean(ElementComposer?.GetTextInput(DescriptionKey)?.GetText(), descriptionMax);
 
                 if (ElementComposer?.GetButton(CancelButtonKey) is GuiElementTextButton cancel) cancel.Enabled = false;
                 if (ElementComposer?.GetButton(ConfirmButtonKey) is GuiElementTextButton confirm) confirm.Enabled = false;

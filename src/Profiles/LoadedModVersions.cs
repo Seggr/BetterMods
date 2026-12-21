@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using BetterMods.Localization;
 using Vintagestory.API.Common;
 
 namespace BetterMods.Profiles
@@ -44,22 +45,21 @@ namespace BetterMods.Profiles
         private static readonly ResidentVersionTable Resident = new ResidentVersionTable();
 
         /// <summary>
-        /// The tab-row form, for the main-menu screen where there is only a narrow slot. ASCII only -
-        /// Cairo's toy font API does no glyph fallback.
+        /// The tab-row form, for the main-menu screen where there is only a narrow slot.
         /// </summary>
-        public const string ShortNotice = "Restart needed - version changed";
+        public static string ShortNotice => Tr.T("Restart needed - version changed"); // tr: notice in a narrow slot
 
         /// <summary>
         /// <see cref="ShortNotice"/> when every mod needing a restart is an early-loaded mod being
         /// switched off, not a version change.
         /// </summary>
-        public const string ShortNoticeTurnedOff = "Restart needed - mod turned off";
+        public static string ShortNoticeTurnedOff => Tr.T("Restart needed - mod turned off"); // tr: notice in a narrow slot
 
         /// <summary>What the in-game dialog says once a profile has been applied.</summary>
-        public const string AppliedSuffix = " Restart the game to use the new version.";
+        public static string AppliedSuffix => " " + Tr.T("Restart the game to use the new version.");
 
         /// <summary><see cref="AppliedSuffix"/> when only early-loaded mods being switched off need the restart.</summary>
-        public const string AppliedSuffixTurnedOff = " Restart the game to finish switching mods off.";
+        public static string AppliedSuffixTurnedOff => " " + Tr.T("Restart the game to finish switching mods off.");
 
         /// <summary>
         /// Records the BetterMods version that is running. <c>PatchBootstrap</c> calls this before
@@ -222,8 +222,8 @@ namespace BetterMods.Profiles
             if (modIds == null || modIds.Count == 0) return null;
 
             return modIds.Count == 1
-                ? "Restart the game to use the new version of " + modIds[0] + "."
-                : "Restart the game to use the new versions of " + modIds.Count + " mods.";
+                ? Tr.T("Restart the game to use the new version of {0}.", modIds[0])
+                : Tr.N(modIds.Count, "Restart the game to use the new version of {0} mod.", "Restart the game to use the new versions of {0} mods.");
         }
 
         /// <summary>
@@ -236,8 +236,8 @@ namespace BetterMods.Profiles
             if (!OnlyTurnedOff(groups, modIds)) return Describe(modIds);
 
             return modIds.Count == 1
-                ? "Restart the game to finish switching off " + modIds[0] + " (it was loaded at startup)."
-                : "Restart the game to finish switching off " + modIds.Count + " mods (they were loaded at startup).";
+                ? Tr.T("Restart the game to finish switching off {0} (it was loaded at startup).", modIds[0])
+                : Tr.N(modIds.Count, "Restart the game to finish switching off {0} mod (it was loaded at startup).", "Restart the game to finish switching off {0} mods (they were loaded at startup).");
         }
     }
 }

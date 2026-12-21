@@ -1,5 +1,6 @@
 using System;
 using BetterMods.Config;
+using BetterMods.Localization;
 using Cairo;
 using Vintagestory.API.Client;
 using Vintagestory.API.Config;
@@ -76,7 +77,7 @@ namespace BetterMods.Gui
                 double contentHeight = Math.Clamp(Math.Max(300.0, windowHeight) / guiScale - 120.0, MinContentHeight, MaxContentHeight);
 
                 GuiComposer composer = dialogBase(ComposerName, width, contentHeight)
-                    .AddStaticText("Settings: " + editor.Title, CairoFont.WhiteSmallishText().WithWeight(FontWeight.Bold),
+                    .AddStaticText(Tr.T("Settings: {0}", editor.Title), CairoFont.WhiteSmallishText().WithWeight(FontWeight.Bold),
                         ElementBounds.Fixed(EnumDialogArea.LeftTop, 0.0, 0.0, width, TitleHeight));
 
                 editor.Compose(composer, TitleHeight + TitleGap, width, contentHeight - TitleHeight - TitleGap);
@@ -138,7 +139,7 @@ namespace BetterMods.Gui
             });
         }
 
-        /// <summary>The menu's yes/no screen over this one; the answer comes back after this screen is loaded again.</summary>
+        /// <summary>The menu's yes/no screen over this one, for the editor's only question (the file's comments); the answer comes back after this screen is loaded again.</summary>
         private void Ask(string title, string body, string confirmLabel, Action<bool> answer)
         {
             ScreenManager.EnqueueMainThreadTask(() =>
@@ -165,7 +166,7 @@ namespace BetterMods.Gui
                         }
 
                         answer?.Invoke(confirmed);
-                    }, manager, this));
+                    }, manager, this, PopupKinds.RemoveComments));
                 }
                 catch (Exception e)
                 {

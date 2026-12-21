@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using BetterMods.Localization;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 
@@ -237,7 +238,7 @@ namespace BetterMods.Config
                 default:
                     if (Value == null)
                     {
-                        error = "no value";
+                        error = Tr.T("no value");
                         return false;
                     }
 

@@ -114,7 +114,17 @@ namespace BetterMods.Gui
         /// <summary>What the button does - where it goes in a compact row's overflow menu (<see cref="ModManagerLayoutRules.MenuOrder"/>).</summary>
         public ModCardActionKind Kind { get; }
 
+        /// <summary>What the button says, translated: go by <see cref="Kind"/>, <see cref="Busy"/> and <see cref="UpdateVersion"/>.</summary>
         public string Label { get; }
+
+        /// <summary>It is running right now: "Updating..." (<see cref="ModCardActionKind.Update"/>) or "Fixing..." (<see cref="ModCardActionKind.FixDependencies"/>).</summary>
+        public bool Busy { get; init; }
+
+        /// <summary>
+        /// The version an <see cref="ModCardActionKind.Update"/> button or label names, as shown ("1.2.7", or "1.2.7 (1.22)"
+        /// for a release made for game 1.22). Null while <see cref="Busy"/> and on every other button.
+        /// </summary>
+        public string UpdateVersion { get; init; }
 
         public ModCardButtonPriority Priority { get; }
 
@@ -594,7 +604,7 @@ namespace BetterMods.Gui
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Error("[BetterMods] A mod card button failed (" + hit.Label + ").");
+                BetterModsModSystem.Logger?.Error("[BetterMods] A mod card button failed (" + hit.Kind + ").");
                 BetterModsModSystem.Logger?.Error(e);
             }
 

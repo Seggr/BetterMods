@@ -41,6 +41,12 @@ straight from the mod DB - and browse, install and update mods from the mod DB -
 | Open it | Main menu: **Mods** screen. In game: the **Mod Profiles** dialog - bind a key to it under **Settings > Controls** (none by default). |
 | Restart needed? | Only when a profile switches a mod you already used this session to a *different version*, or BetterMods' own version changes (no world or server loads until you restart). Enabling and disabling other mods never needs one. |
 
+BetterMods follows the game's language. Besides English it is translated into Belarusian, Chinese (Simplified and
+Traditional), Czech, French, German, Hungarian, Icelandic, Italian, Japanese, Korean, Polish, Portuguese (Brazil), Russian,
+Slovak, Spanish (Spain and Latin America), Turkish, Ukrainian and Vietnamese. Text without a translation shows in English.
+Found a wrong or clumsy one? Suggest a correction to your language's file in
+[src/Localization/lang](https://github.com/Seggr/BetterMods/tree/main/src/Localization/lang) on GitHub, as an issue or a pull request.
+
 ## Contents
 
 - [Lets be clear: this is a filthy Hack of a mod](#lets-be-clear-this-is-a-filthy-hack-of-a-mod)
@@ -1149,7 +1155,7 @@ Any mod (or player) can add playstyles to that list by writing files into one fo
 | Field | Meaning |
 |---|---|
 | `format` | Optional type marker, `"vsplaystyle"`. BetterMods writes it but never checks it - the `.vsplaystyle` extension is what counts. |
-| `name`, `description` | Shown in the list. ASCII; up to 60 and 200 characters. |
+| `name`, `description` | Shown in the list, any script; up to 60 and 200 characters. Characters beyond U+FFFF (emoji) show as `?`. |
 | `basePlaystyle` | Required. Code of a real playstyle (`surviveandbuild`, `exploration`, `wildernesssurvival`, `creativebuilding`, or one a mod defines). The world is created as this playstyle. |
 | `worldHeight` | Optional, default 256. Rounded to the Customize slider: 128-512 in steps of 64 (128-2048 for `creativebuilding`). |
 | `worldConfig` | Sparse overrides on top of the base playstyle, keyed by world-config attribute code - the same keys and values as a `worldconfig.json` playstyle. Strings, numbers or booleans. |
@@ -1274,7 +1280,8 @@ to its log, and the game starts normally.
   drop into the Mods folder by hand is on everywhere until you switch it off, and a profile that had
   an older version of it on moves to the newest. (Updates and dependencies BetterMods installs
   itself go only to the viewed profile. BetterMods' own version is shared by every profile.)
-- **ASCII only in mod rows** - the row font has no fallback, so non-ASCII characters show as `?`.
+- **No emoji, no font fallback** - names in any script are kept, but the game draws them with its one
+  font for your language: characters that font lacks show as boxes, and emoji show as `?`.
 - **Windows-only shortcut.** On Linux and macOS (Flatpak included) you add the launch script, and
   any menu entry, yourself - see [Linux and macOS](#linux-and-macos). The shortcut
   also cannot be made if a path contains `%` or `"`.

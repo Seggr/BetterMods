@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
+using BetterMods.Localization;
 
 namespace BetterMods.Config
 {
@@ -75,7 +76,14 @@ namespace BetterMods.Config
         /// <summary>Null for the "Other configs" group.</summary>
         public string ModId { get; init; }
 
-        public string Title { get; init; }
+        /// <summary>The mod's name; the "Other configs" title is looked up on every read, as the catalog outlives a language change.</summary>
+        public string Title
+        {
+            get => IsOther ? ConfigFileMatcher.OtherGroupTitle : title;
+            init => title = value;
+        }
+
+        private readonly string title;
 
         public bool IsOther => ModId == null;
 
@@ -108,7 +116,7 @@ namespace BetterMods.Config
     /// </summary>
     public static class ConfigFileMatcher
     {
-        public const string OtherGroupTitle = "Other configs";
+        public static string OtherGroupTitle => Tr.T("Other configs");
 
         public static List<ConfigFileGroup> Group(IEnumerable<string> configFilePaths, IEnumerable<ModConfigSource> mods, ICollection<string> warnings)
         {
@@ -230,7 +238,7 @@ namespace BetterMods.Config
             if (other.Count > 0)
             {
                 other.Sort(ByFileName);
-                groups.Add(new ConfigFileGroup { ModId = null, Title = OtherGroupTitle, Files = other });
+                groups.Add(new ConfigFileGroup { ModId = null, Files = other });
             }
 
             return groups;

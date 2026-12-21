@@ -411,7 +411,8 @@ namespace BetterMods.Updates
                 choice => OnRestartChoice(screenManager, backTo, choice),
                 screenManager,
                 backTo,
-                RestartGateRule.BackLabel));
+                RestartGateRule.BackLabel,
+                popupKind: PopupKinds.Restart));
 
             if (!opened)
             {
@@ -438,7 +439,8 @@ namespace BetterMods.Updates
                 screenManager,
                 backTo,
                 RestartGateRule.BackLabel,
-                onlyCancel: true));
+                onlyCancel: true,
+                popupKind: PopupKinds.Wait));
         }
 
         /// <summary>

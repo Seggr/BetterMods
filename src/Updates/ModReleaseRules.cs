@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using BetterMods.Localization;
 using Newtonsoft.Json.Linq;
 
 namespace BetterMods.Updates
@@ -499,8 +500,8 @@ namespace BetterMods.Updates
             {
                 row.TaggedFor = NewestTag(release);
                 row.GameVersionHint = row.TaggedFor == null
-                    ? "no game version"
-                    : ModUpdateRules.AsciiLine(ModUpdateRules.GameVersionLabel(row.TaggedFor, runningGameVersion), 20);
+                    ? Tr.T("no game version") // tr: hint after a mod version that names no game version
+                    : ModUpdateRules.DisplayLine(ModUpdateRules.GameVersionLabel(row.TaggedFor, runningGameVersion), 20);
             }
 
             try

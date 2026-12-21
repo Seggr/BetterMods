@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
+using BetterMods.Localization;
 using Newtonsoft.Json.Linq;
 
 namespace BetterMods.Updates
@@ -1061,7 +1062,7 @@ namespace BetterMods.Updates
             }
 
             // Disallowed host: a clickable placeholder, never an auto-fetch.
-            return "\n<a href=\"" + safe + "\">[image: " + VtmlEscape(uri.IdnHost) + "]</a>\n";
+            return "\n<a href=\"" + safe + "\">" + Tr.T("[image: {0}]", VtmlEscape(uri.IdnHost)) + "</a>\n"; // tr: link to a picture; {0} is a web site
         }
 
         /// <summary>
@@ -1086,7 +1087,7 @@ namespace BetterMods.Updates
                 if (safe.IndexOfAny(new[] { '"', '<', '>' }) >= 0) continue;
                 if (!ModLogoRules.IsAllowedImageHost(safe)) continue;
 
-                if (sb.Length == 0) sb.Append("<strong>Screenshots</strong>\n");
+                if (sb.Length == 0) sb.Append("<strong>").Append(Tr.T("Screenshots")).Append("</strong>\n");
                 sb.Append('\n').Append('<').Append(BmImgTag).Append(" src=\"").Append(safe).Append("\" />\n");
             }
 
@@ -1186,7 +1187,7 @@ namespace BetterMods.Updates
                     return " ";
                 }
 
-                return code >= 0x20 && code < 0xD800 ? ((char)code).ToString() : " ";
+                return ModUpdateRules.EntityText(code);
             });
 
             return text
@@ -1359,14 +1360,14 @@ namespace BetterMods.Updates
         /// </summary>
         public static string AuthorLabel(int userId, IReadOnlyDictionary<int, string> knownNames)
         {
-            if (userId <= 0) return "Unknown user";
+            if (userId <= 0) return Tr.T("Unknown user");
 
             if (knownNames != null && knownNames.TryGetValue(userId, out string name) && !string.IsNullOrWhiteSpace(name))
             {
                 return name.Trim();
             }
 
-            return "User #" + userId.ToString(CultureInfo.InvariantCulture);
+            return Tr.T("User #{0}", userId.ToString(CultureInfo.InvariantCulture));
         }
 
         /// <summary>How many body lines a collapsed comment shows before its "[more]" link.</summary>
@@ -1418,7 +1419,7 @@ namespace BetterMods.Updates
         /// </summary>
         private static string CommentHeading(ModComment comment, string authorLabel)
         {
-            string who = VtmlEscape(string.IsNullOrWhiteSpace(authorLabel) ? "Unknown user" : authorLabel.Trim());
+            string who = VtmlEscape(string.IsNullOrWhiteSpace(authorLabel) ? Tr.T("Unknown user") : authorLabel.Trim());
             string when = VtmlEscape(string.IsNullOrWhiteSpace(comment?.Created) ? "" : comment.Created.Trim());
 
             string author = "<font color=\"" + CommentAuthorColor + "\"><strong>" + who + "</strong></font>";
@@ -1437,7 +1438,7 @@ namespace BetterMods.Updates
             if (comment == null) return "";
 
             string body = HtmlToVtml(comment.BodyHtml);
-            if (string.IsNullOrWhiteSpace(body)) body = "(no text)";
+            if (string.IsNullOrWhiteSpace(body)) body = Tr.T("(no text)"); // tr: a comment without text
 
             return CommentHeading(comment, authorLabel) + "\n" + body;
         }
@@ -1455,7 +1456,7 @@ namespace BetterMods.Updates
             string heading = CommentHeading(comment, authorLabel);
 
             string body = HtmlToVtml(comment.BodyHtml);
-            if (string.IsNullOrWhiteSpace(body)) body = "(no text)";
+            if (string.IsNullOrWhiteSpace(body)) body = Tr.T("(no text)"); // tr: a comment without text
 
             string[] lines = body.Split('\n');
             bool collapsible = comment.CommentId > 0 && previewLines > 0 && lines.Length > previewLines;
@@ -1467,11 +1468,11 @@ namespace BetterMods.Updates
 
             if (expanded)
             {
-                return heading + "\n" + body + "  " + ToggleLink(comment.CommentId, "[less]");
+                return heading + "\n" + body + "  " + ToggleLink(comment.CommentId, Tr.T("[less]")); // tr: link: show less of a comment
             }
 
             string preview = CloseOpenTags(string.Join("\n", lines, 0, previewLines)).TrimEnd();
-            return heading + "\n" + preview + "  " + ToggleLink(comment.CommentId, "[more]");
+            return heading + "\n" + preview + "  " + ToggleLink(comment.CommentId, Tr.T("[more]")); // tr: link: show all of a comment
         }
 
         private static string ToggleLink(int commentId, string text)

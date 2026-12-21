@@ -1,4 +1,5 @@
 using System.Text;
+using BetterMods.Localization;
 using BetterMods.Updates;
 
 namespace BetterMods.Gui
@@ -12,7 +13,8 @@ namespace BetterMods.Gui
     /// reuses them unchanged - the same split as <see cref="ModsScreenProfileUi"/> and
     /// <see cref="GuiDialogModProfiles"/>. No GUI or I/O dependency; safe to unit-test.
     /// </para>
-    /// <para>ASCII only - Cairo's toy font API does no glyph fallback.</para>
+    /// <para>Our own wording is ASCII (Cairo's toy font API does no glyph fallback); text from outside goes through <c>ModUpdateRules.DisplayLine</c>.</para>
+    /// <para>The builders neither surface uses any more (<see cref="SortLabel"/> and the comments panel's) are English only.</para>
     /// </summary>
     internal static class ModDbBrowserUi
     {
@@ -71,62 +73,63 @@ namespace BetterMods.Gui
 
         // ---- text builders ------------------------------------------------------
 
-        /// <summary>A list row's heading line: name, author and download count, ASCII and elided.</summary>
+        /// <summary>A list row's heading line: name, author and download count, made safe to show and elided.</summary>
         public static string RowTitle(ModListItem item)
         {
             if (item == null) return "";
 
             StringBuilder sb = new StringBuilder();
-            sb.Append(item.Name ?? "(unnamed)");
-            if (!string.IsNullOrWhiteSpace(item.Author)) sb.Append("  -  by ").Append(item.Author);
-            sb.Append("   (").Append(Count(item.Downloads)).Append(" downloads)");
-            return ModUpdateRules.AsciiLine(sb.ToString(), 120);
+            sb.Append(item.Name ?? Tr.T("(unnamed)"));
+            if (!string.IsNullOrWhiteSpace(item.Author)) sb.Append("  -  ").Append(ByAuthor(item.Author));
+            sb.Append("   (").Append(Downloads(item.Downloads)).Append(')');
+            return ModUpdateRules.DisplayLine(sb.ToString(), 120);
         }
 
-        /// <summary>A list row's second line: the summary, ASCII and elided; empty when there is none.</summary>
+        /// <summary>A list row's second line: the summary, made safe to show and elided; empty when there is none.</summary>
         public static string RowSummary(ModListItem item)
         {
             if (item == null || string.IsNullOrWhiteSpace(item.Summary)) return "";
-            return ModUpdateRules.AsciiLine(item.Summary, 160);
+            return ModUpdateRules.DisplayLine(item.Summary, 160);
         }
 
         // ---- custom row element pieces (GuiElementModRow) -----------------------
         // The row element pixel-elides each piece to the space it has, so these stay generously capped:
-        // the char cap is only a safety fold to ASCII, not the display width.
+        // the char cap only bounds the work, it is not the display width.
 
-        /// <summary>The row's bold title line: an "[installed]" marker then the mod name, ASCII.</summary>
+        /// <summary>The row's bold title line: an "[installed]" marker then the mod name.</summary>
         public static string RowName(ModListItem item, bool installed)
         {
             string name = item?.Name;
-            string line = ModUpdateRules.AsciiLine(string.IsNullOrWhiteSpace(name) ? "(unnamed)" : name, 200);
-            return installed ? "[installed]  " + line : line;
+            string line = ModUpdateRules.DisplayLine(name, 200);
+            if (line.Length == 0) line = Tr.T("(unnamed)"); // tr: a mod without a name
+            return installed ? Tr.T("[installed]") + "  " + line : line; // tr: in front of the name of a mod the player has
         }
 
-        /// <summary>The row's right-aligned meta: the download count. ASCII.</summary>
+        /// <summary>The row's right-aligned meta: the download count.</summary>
         public static string RowMeta(ModListItem item)
         {
             if (item == null) return "";
-            return Count(item.Downloads) + " downloads";
+            return Downloads(item.Downloads);
         }
 
-        /// <summary>The row's second line: the author and the summary, ASCII. Empty when it has neither.</summary>
+        /// <summary>The row's second line: the author and the summary. Empty when it has neither.</summary>
         public static string RowSubline(ModListItem item)
         {
             if (item == null) return "";
 
-            string author = string.IsNullOrWhiteSpace(item.Author) ? null : "by " + item.Author;
+            string author = string.IsNullOrWhiteSpace(item.Author) ? null : ByAuthor(item.Author);
             string summary = string.IsNullOrWhiteSpace(item.Summary) ? null : item.Summary;
             string joined = author != null && summary != null
                 ? author + "  -  " + summary
                 : author ?? summary ?? "";
-            return ModUpdateRules.AsciiLine(joined, 300);
+            return ModUpdateRules.DisplayLine(joined, 300);
         }
 
         /// <summary>
         /// Splits the row subline into its three draw spans so the row can make the author name its own
-        /// clickable hit-target: the literal <c>"by "</c> prefix, the author name (the clickable span,
-        /// ASCII-folded for display), and the <c>" - summary"</c> remainder (empty when there is no
-        /// summary). The three pieces concatenated read the same as <see cref="RowSubline"/>; the row
+        /// clickable hit-target: what stands before the name (<c>"by "</c>), the author name (the clickable
+        /// span, made safe to show), and the remainder: what a translation puts after the name, then
+        /// <c>" - summary"</c> when there is one. The three pieces concatenated read the same as <see cref="RowSubline"/>; the row
         /// pixel-elides each piece to the width it has. Returns false (and leaves the outs empty) when the
         /// item carries no author, in which case the row draws the summary-only subline as a single
         /// non-clickable run. Pure; never throws.
@@ -138,14 +141,35 @@ namespace BetterMods.Gui
             summary = "";
             if (item == null || string.IsNullOrWhiteSpace(item.Author)) return false;
 
-            author = ModUpdateRules.AsciiLine(item.Author, 120);
+            author = ModUpdateRules.DisplayLine(item.Author, 120);
             if (author.Length == 0) return false;
 
-            prefix = "by ";
-            string sum = string.IsNullOrWhiteSpace(item.Summary) ? null : ModUpdateRules.AsciiLine(item.Summary, 300);
-            summary = string.IsNullOrEmpty(sum) ? "" : " - " + sum;
+            // A control character marks where the translation puts the name; DisplayLine left none in it.
+            string[] around = ByAuthor("\u0001").Split('\u0001');
+            prefix = around[0];
+            string suffix = around.Length > 1 ? around[1] : "";
+
+            string sum = string.IsNullOrWhiteSpace(item.Summary) ? null : ModUpdateRules.DisplayLine(item.Summary, 300);
+            summary = string.IsNullOrEmpty(sum) ? suffix : suffix + " - " + sum;
             return true;
         }
+
+        private static string ByAuthor(string author) => Tr.T("by {0}", author); // tr: {0} is the mod's author
+
+        private static string Downloads(int value)
+        {
+            // tr: {1} is the number, shortened from 1000 on: 12.3k
+            return Tr.N(PluralCount(value), "{1} downloads", "{1} downloads", Count(value));
+        }
+
+        private static string Follows(int value)
+        {
+            // tr: how many people follow the mod on the mod DB; {1} is the number, shortened from 1000 on: 12.3k
+            return Tr.N(PluralCount(value), "{1} follows", "{1} follows", Count(value));
+        }
+
+        /// <summary>The number whose plural form fits what <see cref="Count"/> shows: "1k" is a thousand, also for 1001.</summary>
+        private static int PluralCount(int value) => value >= 1_000 ? 1_000 : value;
 
         /// <summary>
         /// The install-version dropdown's parallel value/name arrays for <paramref name="sortedNewestFirst"/>
@@ -163,13 +187,15 @@ namespace BetterMods.Gui
                 ModRelease r = sortedNewestFirst[i];
                 values[i] = r.Version;
 
-                string label = ModUpdateRules.AsciiLine(r.Version, 28);
+                string label = ModUpdateRules.DisplayLine(r.Version, 28);
                 if (!ModReleaseRules.IsTaggedFor(r, running))
                 {
                     string tag = ModReleaseRules.NewestTag(r);
                     label += tag == null
-                        ? "  (untested)"
-                        : "  (for " + ModUpdateRules.AsciiLine(ModUpdateRules.GameVersionLabel(tag, running), 16) + ")";
+                        // tr: after a mod version that names no game version
+                        ? "  " + Tr.T("(untested)")
+                        // tr: after a mod version; {0} is a game version
+                        : "  " + Tr.T("(for {0})", ModUpdateRules.DisplayLine(ModUpdateRules.GameVersionLabel(tag, running), 16));
                 }
 
                 names[i] = label;
@@ -184,9 +210,9 @@ namespace BetterMods.Gui
             int follows = detail?.Follows > 0 ? detail.Follows : item?.Follows ?? 0;
 
             StringBuilder sb = new StringBuilder();
-            if (!string.IsNullOrWhiteSpace(author)) sb.Append("by ").Append(author).Append("   ");
-            sb.Append(Count(downloads)).Append(" downloads   ").Append(Count(follows)).Append(" follows");
-            return ModUpdateRules.AsciiLine(sb.ToString(), 160);
+            if (!string.IsNullOrWhiteSpace(author)) sb.Append(ByAuthor(author)).Append("   ");
+            sb.Append(Downloads(downloads)).Append("   ").Append(Follows(follows));
+            return ModUpdateRules.DisplayLine(sb.ToString(), 160);
         }
 
         /// <summary>
@@ -194,7 +220,7 @@ namespace BetterMods.Gui
         /// list to that exact author (<see cref="ModBrowseRules.AuthorFilterHref"/>), the download/follow
         /// counts, and the "Engage In Mod Drama" link that opens the mod's page on the website
         /// (<see cref="ModBrowseRules.DramaLinkHref"/>) - which is where the in-game comments used to be.
-        /// The author text is ASCII-folded and VTML-escaped; the hrefs are private schemes the surfaces
+        /// The author text is made safe to show and VTML-escaped; the hrefs are private schemes the surfaces
         /// intercept before any browser-open. Pure; never throws.
         /// </summary>
         public static string DetailHeaderVtml(ModListItem item, ModDetail detail)
@@ -206,20 +232,22 @@ namespace BetterMods.Gui
             StringBuilder sb = new StringBuilder();
             if (!string.IsNullOrWhiteSpace(author))
             {
-                string safe = ModUpdateRules.AsciiLine(author, 60).Replace("<", "&lt;").Replace(">", "&gt;");
-                sb.Append("by <a href=\"").Append(ModBrowseRules.AuthorFilterHref(author)).Append("\">").Append(safe).Append("</a>   ");
+                string safe = ModUpdateRules.DisplayLine(author, 60).Replace("<", "&lt;").Replace(">", "&gt;");
+                sb.Append(ByAuthor("<a href=\"" + ModBrowseRules.AuthorFilterHref(author) + "\">" + safe + "</a>")).Append("   ");
             }
 
-            sb.Append(Count(downloads)).Append(" downloads   ").Append(Count(follows)).Append(" follows");
-            sb.Append("      <a href=\"").Append(ModBrowseRules.DramaLinkHref).Append("\">Engage In Mod Drama</a>");
+            sb.Append(Downloads(downloads)).Append("   ").Append(Follows(follows));
+            // tr: a joke; the link opens the comments on the mod's web page
+            sb.Append("      <a href=\"").Append(ModBrowseRules.DramaLinkHref).Append("\">").Append(Tr.T("Engage In Mod Drama")).Append("</a>");
             return sb.ToString();
         }
 
         /// <summary>The count line under the search box ("N mods" / "N of M mods").</summary>
         public static string CountText(int shown, int total, bool filtering)
         {
-            if (filtering) return shown + " of " + total + (total == 1 ? " mod" : " mods");
-            return total + (total == 1 ? " mod" : " mods");
+            // tr: {0} is how many there are, {1} how many the filters leave
+            if (filtering) return Tr.N(total, "{1} of {0} mod", "{1} of {0} mods", shown);
+            return Tr.N(total, "{0} mod", "{0} mods");
         }
 
         /// <summary>The sort button's label for the current order.</summary>
@@ -244,18 +272,32 @@ namespace BetterMods.Gui
         }
 
         /// <summary>
-        /// The sort dropdown's options, in display order: each a (sort, direction) pair folded into one
-        /// readable label. The dropdown's value is the option's index as a string; its name is the label.
+        /// The sort dropdown's options, in display order: each a (sort, direction) pair. The dropdown's
+        /// value is the option's index as a string; its name is <see cref="SortOptionLabel"/>.
         /// </summary>
-        public static readonly (ModBrowseSort Sort, ModBrowseSortDirection Dir, string Label)[] SortOptions =
+        public static readonly (ModBrowseSort Sort, ModBrowseSortDirection Dir)[] SortOptions =
         {
-            (ModBrowseSort.Downloads, ModBrowseSortDirection.Descending, "Downloads (most)"),
-            (ModBrowseSort.Follows, ModBrowseSortDirection.Descending, "Follows (most)"),
-            (ModBrowseSort.TrendingPoints, ModBrowseSortDirection.Descending, "Trending"),
-            (ModBrowseSort.LastReleased, ModBrowseSortDirection.Descending, "Updated (newest)"),
-            (ModBrowseSort.Comments, ModBrowseSortDirection.Descending, "Comments (most)"),
-            (ModBrowseSort.Name, ModBrowseSortDirection.Ascending, "Name A-Z")
+            (ModBrowseSort.Downloads, ModBrowseSortDirection.Descending),
+            (ModBrowseSort.Follows, ModBrowseSortDirection.Descending),
+            (ModBrowseSort.TrendingPoints, ModBrowseSortDirection.Descending),
+            (ModBrowseSort.LastReleased, ModBrowseSortDirection.Descending),
+            (ModBrowseSort.Comments, ModBrowseSortDirection.Descending),
+            (ModBrowseSort.Name, ModBrowseSortDirection.Ascending)
         };
+
+        /// <summary>What the sort dropdown calls the option for <paramref name="sort"/>, its direction included.</summary>
+        public static string SortOptionLabel(ModBrowseSort sort)
+        {
+            switch (sort)
+            {
+                case ModBrowseSort.Follows: return Tr.T("Follows (most)"); // tr: sort order; max 20
+                case ModBrowseSort.TrendingPoints: return Tr.T("Trending"); // tr: sort order; max 20
+                case ModBrowseSort.LastReleased: return Tr.T("Updated (newest)"); // tr: sort order; max 20
+                case ModBrowseSort.Comments: return Tr.T("Comments (most)"); // tr: sort order; max 20
+                case ModBrowseSort.Name: return Tr.T("Name A-Z"); // tr: sort order; max 20
+                default: return Tr.T("Downloads (most)"); // tr: sort order; max 20
+            }
+        }
 
         /// <summary>
         /// Index into <see cref="SortOptions"/> of the order the browser opens on. Trending
@@ -277,13 +319,13 @@ namespace BetterMods.Gui
         /// <summary>The friendly label for a mod DB <c>side</c> value (<c>both</c> reads as "Universal"); unknowns are capitalised.</summary>
         public static string SideDisplay(string side)
         {
-            if (string.IsNullOrWhiteSpace(side)) return "Unknown";
+            if (string.IsNullOrWhiteSpace(side)) return Tr.T("Unknown");
             switch (side.Trim().ToLowerInvariant())
             {
-                case "client": return "Client";
-                case "server": return "Server";
+                case "client": return Tr.T("Client"); // tr: where a mod runs; max 12
+                case "server": return Tr.T("Server"); // tr: where a mod runs; max 12
                 case "both":
-                case "universal": return "Universal";
+                case "universal": return Tr.T("Universal"); // tr: a mod that runs on client and server; max 12
                 default: return Capitalise(side.Trim());
             }
         }
@@ -291,12 +333,12 @@ namespace BetterMods.Gui
         /// <summary>The friendly label for a mod DB <c>type</c> value (<c>externaltool</c> reads as "External tool"); unknowns are capitalised.</summary>
         public static string TypeDisplay(string type)
         {
-            if (string.IsNullOrWhiteSpace(type)) return "Unknown";
+            if (string.IsNullOrWhiteSpace(type)) return Tr.T("Unknown");
             switch (type.Trim().ToLowerInvariant())
             {
-                case "mod": return "Mod";
-                case "externaltool": return "External tool";
-                case "theme": return "Theme";
+                case "mod": return Tr.T("Mod"); // tr: a kind of download on the mod DB; max 15
+                case "externaltool": return Tr.T("External tool"); // tr: a kind of download on the mod DB; max 15
+                case "theme": return Tr.T("Theme"); // tr: a kind of download on the mod DB; max 15
                 default: return Capitalise(type.Trim());
             }
         }
@@ -306,10 +348,10 @@ namespace BetterMods.Gui
         {
             switch (mode)
             {
-                case ModBrowseRules.ModInstalledFilter.InstalledOnly: return "Installed only";
-                case ModBrowseRules.ModInstalledFilter.HasUpdateOnly: return "Has update only";
-                case ModBrowseRules.ModInstalledFilter.NotInstalledOnly: return "Not installed";
-                default: return "All mods";
+                case ModBrowseRules.ModInstalledFilter.InstalledOnly: return Tr.T("Installed only"); // tr: which mods to show; max 16
+                case ModBrowseRules.ModInstalledFilter.HasUpdateOnly: return Tr.T("Has update only"); // tr: which mods to show; max 16
+                case ModBrowseRules.ModInstalledFilter.NotInstalledOnly: return Tr.T("Not installed"); // tr: which mods to show; max 16
+                default: return Tr.T("All mods"); // tr: which mods to show; max 16
             }
         }
 
@@ -322,7 +364,7 @@ namespace BetterMods.Gui
         /// <summary>"Page i of n", one-based.</summary>
         public static string PageText(int pageZeroBased, int pageCount)
         {
-            return "Page " + (pageZeroBased + 1) + " of " + (pageCount < 1 ? 1 : pageCount);
+            return Tr.T("Page {0} of {1}", pageZeroBased + 1, pageCount < 1 ? 1 : pageCount); // tr: max 24
         }
 
         /// <summary>The comments panel's heading line, including the count once it is known.</summary>
@@ -356,40 +398,6 @@ namespace BetterMods.Gui
                 default:
                     return "No comments yet.";
             }
-        }
-
-        /// <summary>
-        /// Folds a VTML string to ASCII without touching its markup: every character past the printable
-        /// ASCII range becomes '?', control characters other than newline become spaces, and the tags
-        /// (which are ASCII) are left intact. The game's toy-font richtext has no glyph fallback, so the
-        /// description text must be ASCII before it reaches Cairo.
-        /// </summary>
-        public static string AsciiVtml(string vtml)
-        {
-            if (string.IsNullOrEmpty(vtml)) return "";
-
-            StringBuilder sb = new StringBuilder(vtml.Length);
-            foreach (char c in vtml)
-            {
-                if (c == '\n')
-                {
-                    sb.Append(c);
-                }
-                else if (c < 0x20 || c == 0x7f)
-                {
-                    sb.Append(' ');
-                }
-                else if (c > 0x7e)
-                {
-                    sb.Append('?');
-                }
-                else
-                {
-                    sb.Append(c);
-                }
-            }
-
-            return sb.ToString();
         }
 
         private static string Count(int value)

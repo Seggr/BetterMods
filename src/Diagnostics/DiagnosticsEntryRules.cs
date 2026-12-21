@@ -1,4 +1,5 @@
 using System.Globalization;
+using BetterMods.Localization;
 
 namespace BetterMods.Diagnostics
 {
@@ -30,17 +31,17 @@ namespace BetterMods.Diagnostics
 
     /// <summary>
     /// Pure, test-linkable: the main-menu Mods screen's Diagnostics button - which action a click takes and
-    /// what its tooltip says. ASCII only (the game's toy font API does no glyph fallback).
+    /// what its tooltip says.
     /// </summary>
     public static class DiagnosticsEntryRules
     {
-        public const string ButtonLabel = "Diagnostics";
+        public static string ButtonLabel => Tr.T("Diagnostics"); // tr: button; opens the report of what was recorded
 
-        public const string EnableTitle = "Diagnostics recording";
+        public static string EnableTitle => Tr.T("Diagnostics recording"); // tr: window title
 
-        public const string EnableQuestion = "Diagnostics recording is off. Turn it on? It starts with the next game launch.";
+        public static string EnableQuestion => Tr.T("Diagnostics recording is off. Turn it on? It starts with the next game launch.");
 
-        public const string EnableConfirm = "Turn on";
+        public static string EnableConfirm => Tr.T("Turn on"); // tr: button; answers "Turn it on?"
 
         public static DiagnosticsEntryState State(bool recording, bool enabledInSettings, bool folderExists)
         {
@@ -65,29 +66,30 @@ namespace BetterMods.Diagnostics
             switch (state)
             {
                 case DiagnosticsEntryState.Recording:
-                    first = "Diagnostics recording is ON for this launch. Click to open the report in your browser.";
+                    first = Tr.T("Diagnostics recording is ON for this launch. Click to open the report in your browser.");
                     break;
                 case DiagnosticsEntryState.NextLaunch:
-                    first = "Diagnostics recording starts with the next game launch. Click to open the report of what is recorded so far.";
+                    first = Tr.T("Diagnostics recording starts with the next game launch. Click to open the report of what is recorded so far.");
                     break;
                 case DiagnosticsEntryState.OffWithData:
-                    first = "Diagnostics recording is off. Click to open the report of earlier recordings.";
+                    first = Tr.T("Diagnostics recording is off. Click to open the report of earlier recordings.");
                     break;
                 default:
-                    first = "Diagnostics recording is off. Click to turn it on (it starts with the next game launch).";
+                    first = Tr.T("Diagnostics recording is off. Click to turn it on (it starts with the next game launch).");
                     break;
             }
 
-            string text = first +
-                          "\n\nThe report shows per-mod tick times, slow calls, errors, frame rates, world joins and the game log, " +
-                          "to find what slows the game down or breaks it. Nothing leaves this computer.";
+            string text = first + "\n\n" +
+                          Tr.T("The report shows per-mod tick times, slow calls, errors, frame rates, world joins and the game log, " +
+                               "to find what slows the game down or breaks it. Nothing leaves this computer.");
 
-            if (!string.IsNullOrEmpty(folder)) text += "\n\nData folder: " + folder;
+            if (!string.IsNullOrEmpty(folder)) text += "\n\n" + Tr.T("Data folder: {0}", folder);
 
-            text += "\nUp to " + maxDiskMB.ToString(CultureInfo.InvariantCulture) + " MB on disk, oldest first out " +
-                    "(Diagnostics.MaxDiskMB in ModConfig\\bettermods.json, " +
-                    DiagnosticsSettings.MinMaxDiskMB.ToString(CultureInfo.InvariantCulture) + " to " +
-                    DiagnosticsSettings.MaxMaxDiskMB.ToString(CultureInfo.InvariantCulture) + ").";
+            // tr: "oldest first out": the oldest recordings are deleted first. Diagnostics.MaxDiskMB is a setting's name; {1} to {2} is its range.
+            text += "\n" + Tr.T("Up to {0} MB on disk, oldest first out (Diagnostics.MaxDiskMB in ModConfig\\bettermods.json, {1} to {2}).",
+                maxDiskMB.ToString(CultureInfo.InvariantCulture),
+                DiagnosticsSettings.MinMaxDiskMB.ToString(CultureInfo.InvariantCulture),
+                DiagnosticsSettings.MaxMaxDiskMB.ToString(CultureInfo.InvariantCulture));
 
             return text;
         }

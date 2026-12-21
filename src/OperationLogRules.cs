@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Text;
+using BetterMods.Localization;
 
 namespace BetterMods
 {
@@ -208,7 +209,7 @@ namespace BetterMods
         /// </summary>
         public static string ToVtml(IReadOnlyList<OperationLogLine> lines, string errorColorHex, string warningColorHex)
         {
-            if (lines == null || lines.Count == 0) return Escape("(nothing was logged)");
+            if (lines == null || lines.Count == 0) return Escape(Tr.T("(nothing was logged)"));
 
             StringBuilder vtml = new StringBuilder();
             for (int i = 0; i < lines.Count; i++)
@@ -235,9 +236,9 @@ namespace BetterMods
         public static string CountsText(int errors, int warnings)
         {
             List<string> parts = new List<string>();
-            if (errors > 0) parts.Add(errors + (errors == 1 ? " error" : " errors"));
-            if (warnings > 0) parts.Add(warnings + (warnings == 1 ? " warning" : " warnings"));
-            return parts.Count == 0 ? "No errors" : string.Join(", ", parts);
+            if (errors > 0) parts.Add(Tr.N(errors, "{0} error", "{0} errors"));
+            if (warnings > 0) parts.Add(Tr.N(warnings, "{0} warning", "{0} warnings"));
+            return parts.Count == 0 ? Tr.T("No errors") : string.Join(", ", parts);
         }
 
         /// <summary>"#rrggbb" for an RGB(A) colour in 0..1 (alpha ignored, components clamped); null for anything shorter than RGB.</summary>

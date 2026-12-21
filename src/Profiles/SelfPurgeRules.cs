@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using BetterMods.Localization;
 
 namespace BetterMods.Profiles
 {
@@ -54,10 +55,10 @@ namespace BetterMods.Profiles
     public static class SelfPurgeRules
     {
         /// <summary>What keeps the running copy, in the confirm text ("1.2.7 - running now, ...").</summary>
-        public const string RunningReason = "running now";
+        public static string RunningReason => Tr.T("running now"); // tr: why a version is kept, in a list
 
         /// <summary>What keeps the copy the next start loads.</summary>
-        public const string NextStartReason = "loads at the next start";
+        public static string NextStartReason => Tr.T("loads at the next start"); // tr: why a version is kept, in a list
 
         /// <summary>
         /// Why the copies to keep cannot be told, or null when they can: the running copy needs a path or
@@ -66,13 +67,13 @@ namespace BetterMods.Profiles
         /// </summary>
         public static string MissingSignal(SelfCopies self)
         {
-            if (self == null) return "the copy BetterMods is running from is unknown";
+            if (self == null) return Tr.T("the copy BetterMods is running from is unknown");
             if (string.IsNullOrWhiteSpace(self.RunningDirectory) && string.IsNullOrWhiteSpace(self.RunningVersion))
             {
-                return "the copy BetterMods is running from could not be identified";
+                return Tr.T("the copy BetterMods is running from could not be identified");
             }
 
-            if (!self.NextKnown) return "the copy the next start would load could not be worked out";
+            if (!self.NextKnown) return Tr.T("the copy the next start would load could not be worked out");
             return null;
         }
 
@@ -219,7 +220,7 @@ namespace BetterMods.Profiles
         public static string Refusal(PurgePlan plan)
         {
             if (plan == null || !plan.HasWork || plan.Kept.Count > 0) return null;
-            return "it would remove every copy of BetterMods, and BetterMods never uninstalls itself";
+            return Tr.T("it would remove every copy of BetterMods, and BetterMods never uninstalls itself");
         }
     }
 }

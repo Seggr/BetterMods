@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
+using BetterMods.Localization;
 using BetterMods.Updates;
 
 namespace BetterMods.Profiles
@@ -27,7 +28,7 @@ namespace BetterMods.Profiles
     /// "Purge unused versions" no longer keeps a version just because a world's recorded mod list names
     /// it (<see cref="VersionPurgeRules"/>): this offer is what brings it back when that world is played.
     /// </para>
-    /// <para>ASCII only - Cairo's toy font API does no glyph fallback.</para>
+    /// <para>Text from outside goes through <c>ModUpdateRules.DisplayLine</c>.</para>
     /// </summary>
     public static class WorldRestoreRules
     {
@@ -35,10 +36,10 @@ namespace BetterMods.Profiles
         public const int ListLimit = 12;
 
         /// <summary>The second line of the error toast.</summary>
-        public const string ToastDetail = "Click for details";
+        public static string ToastDetail => Tr.T("Click for details");
 
         /// <summary>What the progress screen and the log window are titled.</summary>
-        public const string OperationTitle = "Restoring mods for a world";
+        public static string OperationTitle => Tr.T("Restoring mods for a world");
 
         /// <summary>
         /// Splits one recorded entry. True only for <c>modid@version</c> that the mod DB can be asked for
@@ -210,7 +211,7 @@ namespace BetterMods.Profiles
         /// <summary>The restore prompt's title.</summary>
         public static string PromptTitle(int count)
         {
-            return count == 1 ? "1 mod this world uses is not installed" : count + " mods this world uses are not installed";
+            return Tr.N(count, "{0} mod this world uses is not installed", "{0} mods this world uses are not installed");
         }
 
         /// <summary>
@@ -224,32 +225,43 @@ namespace BetterMods.Profiles
             StringBuilder sb = new StringBuilder();
             string world = Vtml(worldName, 80);
 
-            sb.Append(world.Length == 0 ? "This world" : "The world <strong>" + world + "</strong>")
-              .Append(" last loaded with ")
-              .Append(mods != null && mods.Count == 1 ? "this mod, which is" : "these mods, which are")
-              .Append(" not installed any more:\n");
+            bool one = mods != null && mods.Count == 1;
+
+            if (world.Length == 0)
+            {
+                sb.Append(one
+                    ? Tr.T("This world last loaded with this mod, which is not installed any more:")
+                    : Tr.T("This world last loaded with these mods, which are not installed any more:"));
+            }
+            else
+            {
+                sb.Append(one
+                    ? Tr.T("The world <strong>{0}</strong> last loaded with this mod, which is not installed any more:", world)
+                    : Tr.T("The world <strong>{0}</strong> last loaded with these mods, which are not installed any more:", world));
+            }
+
+            sb.Append('\n');
             Bullets(sb, (mods ?? new List<RestoreMod>()).Select(Display).ToList());
 
-            sb.Append("\n<strong>Download and play</strong> fetches exactly ")
-              .Append(mods != null && mods.Count == 1 ? "this version" : "these versions")
-              .Append(" from the mod DB, switches ")
-              .Append(mods != null && mods.Count == 1 ? "it" : "them")
-              .Append(" on in the profile <strong>").Append(Vtml(profileName, 60)).Append("</strong> and starts the world.\n")
-              .Append("<strong>Play anyway</strong> starts the world without ")
-              .Append(mods != null && mods.Count == 1 ? "it" : "them")
-              .Append(".");
+            string profile = Vtml(profileName, 60);
+            sb.Append('\n').Append(one
+                  ? Tr.T("<strong>Download and play</strong> fetches exactly this version from the mod DB, switches it on in the profile <strong>{0}</strong> and starts the world.", profile)
+                  : Tr.T("<strong>Download and play</strong> fetches exactly these versions from the mod DB, switches them on in the profile <strong>{0}</strong> and starts the world.", profile))
+              .Append('\n').Append(one
+                  ? Tr.T("<strong>Play anyway</strong> starts the world without it.")
+                  : Tr.T("<strong>Play anyway</strong> starts the world without them."));
 
             if (!string.IsNullOrWhiteSpace(restartNotice))
             {
                 sb.Append("\n\n").Append(Vtml(restartNotice, 200))
-                  .Append(" This session already loaded another version, so until then the world loads without it.");
+                  .Append(' ').Append(Tr.T("This session already loaded another version, so until then the world loads without it."));
             }
 
             return sb.ToString();
         }
 
         /// <summary>The failure prompt's title.</summary>
-        public const string FailureTitle = "Not every mod could be restored";
+        public static string FailureTitle => Tr.T("Not every mod could be restored");
 
         /// <summary>
         /// The failure prompt's body, VTML. <paramref name="failed"/> is each mod that could not be
@@ -265,27 +277,27 @@ namespace BetterMods.Profiles
 
             if (failed != null && failed.Count > 0)
             {
-                sb.Append("Not restored:\n");
-                Bullets(sb, failed.Select(f => (f.Key ?? "") + ": " + (string.IsNullOrWhiteSpace(f.Value) ? "unexpected error" : f.Value)).ToList());
+                sb.Append(Tr.T("Not restored:")).Append('\n');
+                Bullets(sb, failed.Select(f => (f.Key ?? "") + ": " + (string.IsNullOrWhiteSpace(f.Value) ? Tr.T("unexpected error") : f.Value)).ToList());
             }
 
             if (dependencyProblems != null && dependencyProblems.Count > 0)
             {
                 if (sb.Length > 0) sb.Append('\n');
-                sb.Append("Dependencies not fixed:\n");
+                sb.Append(Tr.T("Dependencies not fixed:")).Append('\n');
                 Bullets(sb, dependencyProblems.ToList());
             }
 
             if (restored != null && restored.Count > 0)
             {
                 if (sb.Length > 0) sb.Append('\n');
-                sb.Append("Restored and switched on in <strong>").Append(Vtml(profileName, 60)).Append("</strong>:\n");
+                sb.Append(Tr.T("Restored and switched on in <strong>{0}</strong>:", Vtml(profileName, 60))).Append('\n');
                 Bullets(sb, restored.ToList());
             }
 
             if (sb.Length > 0) sb.Append('\n');
-            sb.Append("The world has not been started. <strong>Play anyway</strong> starts it without what is missing; ")
-              .Append("the details are in the BetterMods log (click the red notice).");
+            sb.Append(Tr.T("The world has not been started. <strong>Play anyway</strong> starts it without what is missing; "
+                           + "the details are in the BetterMods log (click the red notice)."));
 
             return sb.ToString();
         }
@@ -297,18 +309,18 @@ namespace BetterMods.Profiles
             if (total >= 1) left = Math.Min(left, total);
 
             return total >= 1
-                ? "Restoring mods: " + left + " of " + total + " could not be restored"
-                : "Restoring mods for this world failed";
+                ? Tr.N(total, "Restoring mods: {1} of {0} could not be restored", "Restoring mods: {1} of {0} could not be restored", left)
+                : Tr.T("Restoring mods for this world failed");
         }
 
         /// <summary>The info toast after a restore that worked.</summary>
         public static string SuccessToastText(int restored)
         {
-            return restored == 1 ? "Restored 1 mod for this world" : "Restored " + Math.Max(0, restored) + " mods for this world";
+            return Tr.N(Math.Max(0, restored), "Restored {0} mod for this world", "Restored {0} mods for this world");
         }
 
         /// <summary>The restart prompt's title, after a restore whose versions cannot load until a restart.</summary>
-        public const string RestartTitle = "Restart needed";
+        public static string RestartTitle => Tr.T("Restart needed");
 
         /// <summary>
         /// The restart prompt's body, VTML: what was restored, <paramref name="restartNotice"/>
@@ -317,11 +329,11 @@ namespace BetterMods.Profiles
         public static string RestartBody(IReadOnlyList<string> restored, string restartNotice)
         {
             StringBuilder sb = new StringBuilder();
-            sb.Append("Restored and switched on:\n");
+            sb.Append(Tr.T("Restored and switched on:")).Append('\n');
             Bullets(sb, (restored ?? new List<string>()).ToList());
             sb.Append('\n').Append(Vtml(restartNotice, 200))
-              .Append(" This session already loaded another version, so the world would load without it now.\n")
-              .Append("<strong>Play anyway</strong> starts it regardless.");
+              .Append(' ').Append(Tr.T("This session already loaded another version, so the world would load without it now.")).Append('\n')
+              .Append(Tr.T("<strong>Play anyway</strong> starts it regardless."));
             return sb.ToString();
         }
 
@@ -333,18 +345,18 @@ namespace BetterMods.Profiles
 
             int shown = total > 0 ? Math.Min(total, Math.Max(0, finished) + 1) : 0;
             return total > 0
-                ? "Downloading " + shown + " of " + total + " from the mod DB: " + list
-                : "Looking up on the mod DB: " + list;
+                ? Tr.T("Downloading {0} of {1} from the mod DB: {2}", shown, total, list)
+                : Tr.T("Looking up on the mod DB: {0}", list);
         }
 
         /// <summary>
-        /// Third-party text for a VTML body: ASCII, one line, <c>&lt;</c> and <c>&gt;</c> escaped. VTML
+        /// Third-party text for a VTML body: made safe to show, one line, <c>&lt;</c> and <c>&gt;</c> escaped. VTML
         /// decodes only <c>&amp;gt;</c>, <c>&amp;lt;</c> and <c>&amp;nbsp;</c> (1.22.7 <c>VtmlParser</c>), so
         /// a plain <c>&amp;</c> stays as it is.
         /// </summary>
         public static string Vtml(string text, int maxLength)
         {
-            return ModUpdateRules.AsciiLine(text, maxLength).Replace("<", "&lt;").Replace(">", "&gt;");
+            return ModUpdateRules.DisplayLine(text, maxLength).Replace("<", "&lt;").Replace(">", "&gt;");
         }
 
         private static void Bullets(StringBuilder sb, List<string> items)
@@ -353,7 +365,7 @@ namespace BetterMods.Profiles
             for (int i = 0; i < shown; i++) sb.Append("  - ").Append(Vtml(items[i], 160)).Append('\n');
 
             int rest = items.Count - shown;
-            if (rest > 0) sb.Append("  ... and ").Append(rest).Append(" more\n");
+            if (rest > 0) sb.Append("  ").Append(Tr.N(rest, "... and {0} more", "... and {0} more")).Append('\n');
         }
     }
 }

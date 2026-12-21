@@ -66,7 +66,7 @@ namespace BetterMods.Tests
         [Fact]
         public void RowTitle_Name_Author_And_CompactDownloads()
         {
-            // AsciiLine collapses the padding runs to single spaces; 64378 -> "64.4k".
+            // DisplayLine collapses the padding runs to single spaces; 64378 -> "64.4k".
             Assert.Equal("ConfigLib - by Maltiez (64.4k downloads)",
                 ModDbBrowserUi.RowTitle(Item("ConfigLib", author: "Maltiez", downloads: 64378)));
         }
@@ -84,9 +84,9 @@ namespace BetterMods.Tests
         }
 
         [Fact]
-        public void RowTitle_FoldsNonAsciiNameToQuestionMark()
+        public void RowTitle_KeepsNonLatinName()
         {
-            Assert.Equal("Caf? (0 downloads)", ModDbBrowserUi.RowTitle(Item("Café")));
+            Assert.Equal("Café (0 downloads)", ModDbBrowserUi.RowTitle(Item("Café")));
         }
 
         // ---------------------------------------------------------------- RowSummary
@@ -187,29 +187,29 @@ namespace BetterMods.Tests
             Assert.Equal(expected, ModDbBrowserUi.PageText(pageZeroBased, pageCount));
         }
 
-        // ---------------------------------------------------------------- AsciiVtml
+        // ---------------------------------------------------------------- DisplayVtml
 
         [Fact]
-        public void AsciiVtml_FoldsNonAscii_KeepsNewlinesAndMarkup()
+        public void DisplayVtml_KeepsUnicode_NewlinesAndMarkup()
         {
-            Assert.Equal("<strong>Caf?</strong>\nLine",
-                ModDbBrowserUi.AsciiVtml("<strong>Café</strong>\nLine"));
+            Assert.Equal("<strong>Café 太郎</strong>\nLine ?",
+                ModUpdateRules.DisplayVtml("<strong>Ca\u200bfé 太郎</strong>\nLine\u00a0\U0001F600"));
         }
 
         [Fact]
-        public void AsciiVtml_ControlCharsBecomeSpaces_SpacesNotCollapsed()
+        public void DisplayVtml_ControlCharsBecomeSpaces_SpacesNotCollapsed()
         {
-            Assert.Equal("a b", ModDbBrowserUi.AsciiVtml("a\tb"));
-            // Unlike AsciiLine, AsciiVtml preserves runs of spaces (markup layout matters).
-            Assert.Equal("a    b", ModDbBrowserUi.AsciiVtml("a    b"));
+            Assert.Equal("a b", ModUpdateRules.DisplayVtml("a\tb"));
+            // Unlike DisplayLine, DisplayVtml preserves runs of spaces (markup layout matters).
+            Assert.Equal("a    b", ModUpdateRules.DisplayVtml("a    b"));
         }
 
         [Theory]
         [InlineData(null)]
         [InlineData("")]
-        public void AsciiVtml_NullOrEmpty_IsEmpty(string vtml)
+        public void DisplayVtml_NullOrEmpty_IsEmpty(string vtml)
         {
-            Assert.Equal("", ModDbBrowserUi.AsciiVtml(vtml));
+            Assert.Equal("", ModUpdateRules.DisplayVtml(vtml));
         }
 
         // ---------------------------------------------------------------- CommentsLabel
@@ -280,11 +280,11 @@ namespace BetterMods.Tests
         }
 
         [Fact]
-        public void RowName_FoldsNonAsciiToQuestionMark()
+        public void RowName_KeepsNonLatinName()
         {
-            Assert.Equal("Caf?", ModDbBrowserUi.RowName(Item("Café"), installed: false));
-            // The "[installed]" marker is prepended after the ASCII fold, so it is untouched.
-            Assert.Equal("[installed]  Caf?", ModDbBrowserUi.RowName(Item("Café"), installed: true));
+            Assert.Equal("Café", ModDbBrowserUi.RowName(Item("Café"), installed: false));
+            Assert.Equal("[installed]  Café", ModDbBrowserUi.RowName(Item("Café"), installed: true));
+            Assert.Equal("(unnamed)", ModDbBrowserUi.RowName(Item("\u200b"), installed: false));
         }
 
         // ---------------------------------------------------------------- RowMeta
@@ -311,7 +311,7 @@ namespace BetterMods.Tests
         [Fact]
         public void RowSubline_AuthorAndSummary_JoinedAndCollapsed()
         {
-            // The "  -  " join survives AsciiLine as a single-spaced " - " (runs collapse).
+            // The "  -  " join survives DisplayLine as a single-spaced " - " (runs collapse).
             Assert.Equal("by Bob - A handy mod",
                 ModDbBrowserUi.RowSubline(Item("x", author: "Bob", summary: "A handy mod")));
         }
@@ -343,9 +343,9 @@ namespace BetterMods.Tests
         }
 
         [Fact]
-        public void RowSubline_FoldsNonAsciiToQuestionMark()
+        public void RowSubline_KeepsNonLatinText()
         {
-            Assert.Equal("by Jos? - D?j?",
+            Assert.Equal("by José - Déjà",
                 ModDbBrowserUi.RowSubline(Item("x", author: "José", summary: "Déjà")));
         }
 
@@ -400,7 +400,7 @@ namespace BetterMods.Tests
         [Fact]
         public void RowSublineSpans_AuthorFoldsToEmpty_ReturnsFalse()
         {
-            // Control chars pass IsNullOrWhiteSpace but AsciiLine maps them to spaces and trims them
+            // Control chars pass IsNullOrWhiteSpace but DisplayLine maps them to spaces and trims them
             // away, leaving an empty author span -> no clickable target, so no spans.
             bool has = ModDbBrowserUi.RowSublineSpans(Item("x", author: "\u0001\u0002", summary: "A handy mod"),
                 out string prefix, out string author, out string summary);
@@ -411,12 +411,12 @@ namespace BetterMods.Tests
         }
 
         [Fact]
-        public void RowSublineSpans_FoldsNonAsciiAuthorToQuestionMark()
+        public void RowSublineSpans_KeepsNonLatinAuthor()
         {
             bool has = ModDbBrowserUi.RowSublineSpans(Item("x", author: "José"),
                 out _, out string author, out _);
             Assert.True(has);
-            Assert.Equal("Jos?", author);
+            Assert.Equal("José", author);
         }
 
         [Theory]

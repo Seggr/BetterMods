@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using BetterMods.Localization;
 
 namespace BetterMods.Profiles
 {
@@ -110,17 +111,17 @@ namespace BetterMods.Profiles
             return Enum.IsDefined(typeof(ModListChip), clicked) ? clicked : current;
         }
 
-        /// <summary>A chip's label. ASCII.</summary>
+        /// <summary>A chip's label.</summary>
         public static string Label(ModListChip chip)
         {
             switch (chip)
             {
-                case ModListChip.Enabled: return "Enabled";
-                case ModListChip.Disabled: return "Disabled";
-                case ModListChip.Updates: return "Updates";
-                case ModListChip.Code: return "Code";
-                case ModListChip.Content: return "Content";
-                default: return "All";
+                case ModListChip.Enabled: return Tr.T("Enabled"); // tr: filter chip, short: mods that are switched on
+                case ModListChip.Disabled: return Tr.T("Disabled"); // tr: filter chip, short: mods that are switched off
+                case ModListChip.Updates: return Tr.T("Updates"); // tr: filter chip, short: mods with an update
+                case ModListChip.Code: return Tr.T("Code"); // tr: filter chip, short: mods with code
+                case ModListChip.Content: return Tr.T("Content"); // tr: filter chip, short: mods with items, blocks... but no code
+                default: return Tr.T("All"); // tr: filter chip: every mod
             }
         }
 

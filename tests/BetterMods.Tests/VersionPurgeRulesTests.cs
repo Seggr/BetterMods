@@ -1102,11 +1102,13 @@ namespace BetterMods.Tests
         }
 
         [Fact]
-        public void ConfirmBody_IsAscii()
+        public void ConfirmBody_KeepsNonLatinNames()
         {
             PurgePlan plan = VersionPurgeRules.Plan(new List<PurgeCopy> { Copy(K3), Copy(K1, path: @"C:\Data\Mods\caf\u00e9.zip") }, new HashSet<string>(new[] { K3 }));
             string body = VersionPurgeRules.ConfirmBody("Caf\u00e9 \u2603", plan, recycle: true) + VersionPurgeRules.ConfirmTitle("\u2603");
-            Assert.All(body, c => Assert.True(c == '\n' || (c >= 0x20 && c < 0x7f), "non-ASCII " + (int)c));
+            Assert.Contains("these copies of Caf\u00e9 \u2603:", body);
+            Assert.DoesNotContain("Caf?", body);
+            Assert.All(body, c => Assert.True(c == '\n' || !char.IsControl(c), "control char " + (int)c));
         }
 
         [Fact]
@@ -1191,11 +1193,11 @@ namespace BetterMods.Tests
         [InlineData("Café — über 中文", 1)]
         [InlineData("Café — über 中文", 3)]
         [InlineData(null, 2)]
-        public void NothingToPurgeBody_IsAscii(string name, int kept)
+        public void NothingToPurgeBody_KeepsTheName(string name, int kept)
         {
             string body = VersionPurgeRules.NothingToPurgeBody(name, kept);
 
-            Assert.All(body, c => Assert.True(c < 128, "non-ASCII char U+" + ((int)c).ToString("X4")));
+            Assert.Contains(name ?? "this mod", body);
         }
 
         // ---------------------------------------------------------------- toasts
@@ -1356,11 +1358,11 @@ namespace BetterMods.Tests
         }
 
         [Fact]
-        public void KeptReasonsText_IsAscii()
+        public void KeptReasonsText_KeepsNonLatinNames()
         {
             string text = VersionPurgeRules.KeptReasonsText(new[] { Copy(K3) }, Why((K3, new[] { "savegame 'Café ☃'" })));
 
-            Assert.Equal("3.0.0 - savegame 'Caf? ?'", text);
+            Assert.Equal("3.0.0 - savegame 'Café ☃'", text);
         }
 
         [Fact]
@@ -1524,7 +1526,7 @@ namespace BetterMods.Tests
         [Theory]
         [InlineData(true, 0)]
         [InlineData(false, 2)]
-        public void UninstallTitleAndBody_AreAscii(bool recycle, int otherCopies)
+        public void UninstallTitleAndBody_KeepNonLatinNames(bool recycle, int otherCopies)
         {
             // Regular (not verbatim) strings, so the \u escapes really are non-ASCII characters.
             PurgePlan plan = UnusedPlan(
@@ -1534,7 +1536,9 @@ namespace BetterMods.Tests
             string text = VersionPurgeRules.UninstallTitle("Caf\u00e9 \u2014 \u00fcber \u4e2d\u6587")
                           + VersionPurgeRules.UninstallBody("Caf\u00e9 \u2014 \u00fcber \u4e2d\u6587", plan, recycle, otherCopies);
 
-            Assert.All(text, c => Assert.True(c == '\n' || (c >= 0x20 && c < 0x7f), "non-ASCII char U+" + ((int)c).ToString("X4")));
+            Assert.Contains("\u00fcber \u4e2d\u6587", text);
+            Assert.Contains("1.0.0-\u03b2", text);
+            Assert.DoesNotContain("Caf?", text);
             Assert.Contains("all 2", text);
         }
 
@@ -2012,13 +2016,13 @@ namespace BetterMods.Tests
         // ---------------------------------------------------------------- log text
 
         // Changed intentionally with the bare-id cleanup: the line now also says how many bare ids were
-        // replaced and ends "N profile(s) changed" (was "... from the game settings and N profile(s).").
+        // replaced and ends "N profiles changed" (was "... from the game settings and N profile(s).").
 
         [Fact]
         public void StaleCleanupLogText_Singular()
         {
             Assert.Equal(
-                "[BetterMods] Purge: 'carryon' - removed 1 stale disabled entry from the game settings, replaced 1 bare id by the remaining versions' keys, 2 profile(s) changed.",
+                "[BetterMods] Purge: 'carryon' - removed 1 stale disabled entry from the game settings, replaced 1 bare id by the remaining versions' keys, 2 profiles changed.",
                 VersionPurgeRules.StaleCleanupLogText(Id, new PurgeKeyCleanup { LiveRemoved = 1, BareIdsReplaced = 1, ProfilesChanged = 2 }));
         }
 
@@ -2030,7 +2034,7 @@ namespace BetterMods.Tests
         {
             Assert.Equal(
                 "[BetterMods] Purge: 'carryon' - removed " + live + " stale disabled entries from the game settings, replaced " + live
-                + " bare ids by the remaining versions' keys, 1 profile(s) changed.",
+                + " bare ids by the remaining versions' keys, 1 profile changed.",
                 VersionPurgeRules.StaleCleanupLogText(Id, new PurgeKeyCleanup { LiveRemoved = live, BareIdsReplaced = live, ProfilesChanged = 1 }));
         }
 
@@ -2038,7 +2042,7 @@ namespace BetterMods.Tests
         public void StaleCleanupLogText_BareIdCountIsItsOwn()
         {
             Assert.Equal(
-                "[BetterMods] Purge: 'carryon' - removed 0 stale disabled entries from the game settings, replaced 3 bare ids by the remaining versions' keys, 2 profile(s) changed.",
+                "[BetterMods] Purge: 'carryon' - removed 0 stale disabled entries from the game settings, replaced 3 bare ids by the remaining versions' keys, 2 profiles changed.",
                 VersionPurgeRules.StaleCleanupLogText(Id, new PurgeKeyCleanup { BareIdsReplaced = 3, ProfilesChanged = 2 }));
         }
 
@@ -2046,7 +2050,7 @@ namespace BetterMods.Tests
         public void StaleCleanupLogText_OtherGameVersionOnlyWhenPositive()
         {
             Assert.Equal(
-                "[BetterMods] Purge: 'carryon' - removed 2 stale disabled entries from the game settings, replaced 0 bare ids by the remaining versions' keys, 3 profile(s) changed (1 of them for another game version).",
+                "[BetterMods] Purge: 'carryon' - removed 2 stale disabled entries from the game settings, replaced 0 bare ids by the remaining versions' keys, 3 profiles changed (1 of them for another game version).",
                 VersionPurgeRules.StaleCleanupLogText(Id, new PurgeKeyCleanup { LiveRemoved = 2, ProfilesChanged = 3, OtherVersionProfilesChanged = 1 }));
 
             Assert.DoesNotContain("another game version",
@@ -2059,7 +2063,7 @@ namespace BetterMods.Tests
         public void StaleCleanupLogText_NullCleanup_ReadsAsZeros()
         {
             Assert.Equal(
-                "[BetterMods] Purge: 'carryon' - removed 0 stale disabled entries from the game settings, replaced 0 bare ids by the remaining versions' keys, 0 profile(s) changed.",
+                "[BetterMods] Purge: 'carryon' - removed 0 stale disabled entries from the game settings, replaced 0 bare ids by the remaining versions' keys, 0 profiles changed.",
                 VersionPurgeRules.StaleCleanupLogText(Id, null));
         }
 

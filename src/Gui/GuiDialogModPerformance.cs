@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
 using BetterMods.Diagnostics;
+using BetterMods.Localization;
 using BetterMods.Profiling;
 using Vintagestory.API.Client;
 using Vintagestory.API.Config;
@@ -55,9 +56,9 @@ namespace BetterMods.Gui
         /// <summary>How long the "Open report" outcome stays in the status line.</summary>
         private const double ReportNoteSeconds = 6.0;
 
-        private const string NoteText =
+        private static string NoteText => Tr.T(
             "Time spent inside another mod's Harmony patch is counted under the method it patches. " +
-            "Delayed callbacks are timed only when registered while this window is open.";
+            "Delayed callbacks are timed only when registered while this window is open.");
 
         private enum View
         {
@@ -146,7 +147,8 @@ namespace BetterMods.Gui
                 tableChars = CharsThatFit(tableFont, bodyWidth - 8.0, guiScale);
 
                 CairoFont noteFont = CairoFont.WhiteDetailText().WithColor(GuiStyle.DialogDefaultTextColor);
-                double noteHeight = capi.Gui.Text.GetMultilineTextHeight(noteFont, NoteText, GuiElement.scaled(width)) / guiScale;
+                string note = NoteText;
+                double noteHeight = capi.Gui.Text.GetMultilineTextHeight(noteFont, note, GuiElement.scaled(width)) / guiScale;
 
                 ElementBounds ticksBounds = ElementBounds.Fixed(0.0, GuiStyle.TitleBarHeight + 4.0, ViewButtonWidth, ButtonRowHeight);
                 ElementBounds startupBounds = ticksBounds.RightCopy(6.0);
@@ -179,23 +181,28 @@ namespace BetterMods.Gui
                 SingleComposer?.Dispose();
                 SingleComposer = capi.Gui.CreateCompo(ComposerName, ElementStdBounds.AutosizedMainDialog)
                     .AddShadedDialogBG(bgBounds)
-                    .AddDialogTitleBar("Mod Performance", () => TryClose())
+                    .AddDialogTitleBar(Tr.T("Mod Performance"), () => TryClose())
                     .BeginChildElements(bgBounds)
-                        .AddToggleButton("Ticks", toggleFont, on => OnViewToggled(View.Ticks), ticksBounds, TicksKey)
-                        .AddToggleButton("Startup", toggleFont, on => OnViewToggled(View.Startup), startupBounds, StartupKey)
-                        .AddToggleButton("Systems", toggleFont, on => OnViewToggled(View.Systems), systemsBounds, SystemsKey)
-                        .AddSmallButton("Reset ticks", OnReset, resetBounds)
+                        // tr: button; shows what mods cost per game tick; max 11
+                        .AddToggleButton(Tr.T("Ticks"), toggleFont, on => OnViewToggled(View.Ticks), ticksBounds, TicksKey)
+                        // tr: button; shows what mods cost while a world starts; max 11
+                        .AddToggleButton(Tr.T("Startup"), toggleFont, on => OnViewToggled(View.Startup), startupBounds, StartupKey)
+                        // tr: button; the same per mod system (a part of a mod's code); max 11
+                        .AddToggleButton(Tr.T("Systems"), toggleFont, on => OnViewToggled(View.Systems), systemsBounds, SystemsKey)
+                        // tr: button; starts counting again
+                        .AddSmallButton(Tr.T("Reset ticks"), OnReset, resetBounds)
                         .AddDynamicText("", CairoFont.WhiteDetailText(), statusBounds, StatusKey)
                         .AddInset(insetBounds)
                         .AddVerticalScrollbar(OnNewScrollbarValue, ElementStdBounds.VerticalScrollbar(insetBounds), ScrollbarKey)
                         .BeginClip(clipBounds)
                             .AddDynamicText("", tableFont, bodyBounds, BodyKey)
                         .EndClip()
-                        .AddStaticText(NoteText, noteFont, noteBounds)
+                        .AddStaticText(note, noteFont, noteBounds)
                         .AddIf(reportAvailable)
-                            .AddSmallButton("Open report", OnOpenReport, reportBounds)
+                            // tr: button; opens the diagnostics report in the browser
+                            .AddSmallButton(Tr.T("Open report"), OnOpenReport, reportBounds)
                         .EndIf()
-                        .AddSmallButton("Close", () => TryClose(), closeBounds)
+                        .AddSmallButton(Tr.T("Close"), () => TryClose(), closeBounds)
                     .EndChildElements()
                     .Compose();
 
@@ -290,7 +297,7 @@ namespace BetterMods.Gui
                 case View.Startup:
                 {
                     List<StartupModRow> rows = ProfilerReport.AggregateStartup(startup, ModProfiler.TicksPerSecond, ModProfiler.Label);
-                    body = ProfilerReport.StartupTable(rows, tableChars, MaxStartupRows);
+                    body = Table(() => ProfilerReport.StartupTable(rows, tableChars, MaxStartupRows));
                     status = StartupStatus(startup);
                     return;
                 }
@@ -298,8 +305,9 @@ namespace BetterMods.Gui
                 case View.Systems:
                 {
                     List<StartupDetailRow> rows = ProfilerReport.StartupDetail(startup, ModProfiler.TicksPerSecond, ModProfiler.Label);
-                    body = ProfilerReport.StartupDetailTable(rows, tableChars, MaxSystemRows);
-                    status = StartupStatus(startup) + "  C = client, S = server, ! = failed.";
+                    body = Table(() => ProfilerReport.StartupDetailTable(rows, tableChars, MaxSystemRows));
+                    // tr: explains the letters C, S and ! in the table above; keep them
+                    status = StartupStatus(startup) + "  " + Tr.T("C = client, S = server, ! = failed.");
                     return;
                 }
 
@@ -307,21 +315,31 @@ namespace BetterMods.Gui
                 {
                     List<TickRow> rows = ModProfiler.TickRows(out bool anyServer);
                     bool showServer = anyServer || startupHasServer;
-                    body = ProfilerReport.TicksTable(rows, tableChars, showServer, MaxTickRows);
+                    body = Table(() => ProfilerReport.TicksTable(rows, tableChars, showServer, MaxTickRows));
 
                     double seconds = (Stopwatch.GetTimestamp() - profilingSince) / (double)Stopwatch.Frequency;
                     int window = (int)Math.Clamp(Math.Floor(seconds), 1, TickAccumulator.WindowSeconds);
-                    status = "Timing tick listeners and delayed callbacks for " + ((int)seconds).ToString(CultureInfo.InvariantCulture) +
-                             " s; ms/s is the average over the last " + window.ToString(CultureInfo.InvariantCulture) + " s." +
-                             (showServer ? "" : " Client only (no server in this process).");
+                    // tr: {0} and {1} are seconds; "ms/s" is a column of the table
+                    status = Tr.T("Timing tick listeners and delayed callbacks for {0} s; ms/s is the average over the last {1} s.",
+                                 ((int)seconds).ToString(CultureInfo.InvariantCulture), window.ToString(CultureInfo.InvariantCulture)) +
+                             (showServer ? "" : " " + Tr.T("Client only (no server in this process)."));
                     return;
                 }
             }
         }
 
+        /// <summary>
+        /// A table's text. Its columns need the monospaced font, so its few translated lines stay English in a
+        /// language that font has no characters for.
+        /// </summary>
+        private static string Table(Func<string> build)
+        {
+            return MonospaceFontRules.CanShow(Lang.CurrentLocale) ? build() : Tr.English(build);
+        }
+
         private static string StartupStatus(List<StartupRecord> startup)
         {
-            if (startup.Count == 0) return "No world start recorded in this session.";
+            if (startup.Count == 0) return Tr.T("No world start recorded in this session.");
 
             int failed = 0;
             double clientMs = 0.0;
@@ -337,8 +355,16 @@ namespace BetterMods.Gui
                 if (record.Failed) failed++;
             }
 
-            return "Last world start: client " + ProfilerReport.Ms(clientMs) + " ms, server " + ProfilerReport.Ms(serverMs) +
-                   " ms in mod systems" + (failed > 0 ? ", " + failed.ToString(CultureInfo.InvariantCulture) + " failed" : "") + ".";
+            if (failed == 0)
+            {
+                // tr: {0} and {1} are milliseconds
+                return Tr.T("Last world start: client {0} ms, server {1} ms in mod systems.", ProfilerReport.Ms(clientMs), ProfilerReport.Ms(serverMs));
+            }
+
+            // tr: {1} and {2} are milliseconds, {0} counts the mod systems that failed
+            return Tr.N(failed,
+                "Last world start: client {1} ms, server {2} ms in mod systems, {0} failed.",
+                "Last world start: client {1} ms, server {2} ms in mod systems, {0} failed.", ProfilerReport.Ms(clientMs), ProfilerReport.Ms(serverMs));
         }
 
         // ---------------------------------------------------------------- input
@@ -381,8 +407,8 @@ namespace BetterMods.Gui
         {
             bool opened = DiagnosticsReport.OpenReport();
             reportNote = opened
-                ? "Opening the diagnostics report in your browser (it loads the recorded data by itself)."
-                : "Could not open the diagnostics report (see the client log).";
+                ? Tr.T("Opening the diagnostics report in your browser (it loads the recorded data by itself).")
+                : Tr.T("Could not open the diagnostics report (see the client log).");
             reportNoteUntil = Stopwatch.GetTimestamp() + (long)(ReportNoteSeconds * Stopwatch.Frequency);
             Refresh(resetScroll: false);
             return true;

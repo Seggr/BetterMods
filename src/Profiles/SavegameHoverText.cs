@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Text;
+using BetterMods.Localization;
+using BetterMods.Updates;
 using Vintagestory.Client;
 using Vintagestory.Common;
 
@@ -101,7 +103,7 @@ namespace BetterMods.Profiles
                 string profileName = bound?.Name;
                 if (!string.IsNullOrWhiteSpace(profileName))
                 {
-                    text.Append(Dim("BetterMods profile:")).Append(' ').Append(Plain(profileName));
+                    text.Append(Dim(Tr.T("BetterMods profile:"))).Append(' ').Append(Plain(profileName));
 
                     // Bound to a profile hidden here: say which game version it is for.
                     if (!ProfileStore.IsForThisClient(bound))
@@ -112,14 +114,14 @@ namespace BetterMods.Profiles
                 }
 
                 text.Append(Dim(mods.Count == 0
-                    ? "Last loaded with no mods"
-                    : "Last loaded with " + mods.Count + (mods.Count == 1 ? " mod:" : " mods:")));
+                    ? Tr.T("Last loaded with no mods")
+                    : Tr.N(mods.Count, "Last loaded with {0} mod:", "Last loaded with {0} mods:")));
 
                 int shown = Math.Min(mods.Count, MaxListedMods);
                 for (int i = 0; i < shown; i++) text.Append('\n').Append(Plain(mods[i]));
 
                 int rest = mods.Count - shown;
-                if (rest > 0) text.Append('\n').Append(Dim("+" + rest + " more"));
+                if (rest > 0) text.Append('\n').Append(Dim(Tr.N(rest, "+{0} more", "+{0} more")));
 
                 string summary = CompareSummary(screenManager, mods);
                 if (summary != null) text.Append('\n').Append(Dim(summary));
@@ -156,7 +158,7 @@ namespace BetterMods.Profiles
             int missing = WorldModList.Compare(world, answer.Keys).Missing.Count;
             if (missing == 0) return null;
 
-            return missing + (missing == 1 ? " mod" : " mods") + " not enabled by the active profile";
+            return Tr.N(missing, "{0} mod not enabled by the active profile", "{0} mods not enabled by the active profile");
         }
 
         /// <summary>
@@ -193,21 +195,12 @@ namespace BetterMods.Profiles
         /// <summary>
         /// Makes third-party text safe to drop into a tooltip. Profile names, mod ids and versions are
         /// all attacker-adjacent input: the tooltip is VTML, so an unescaped <c>&lt;</c> would be
-        /// parsed as markup, and <c>CairoFont.SetupContext</c> uses Cairo's toy font API, which has no
-        /// glyph fallback — a non-ASCII character renders as a box. Both become '?'.
+        /// parsed as markup. Both angle brackets become '?'; everything else is what
+        /// <see cref="ModUpdateRules.DisplayLine"/> makes of it.
         /// </summary>
         private static string Plain(string value)
         {
-            if (string.IsNullOrEmpty(value)) return "";
-
-            StringBuilder safe = new StringBuilder(value.Length);
-            foreach (char c in value)
-            {
-                if (c < ' ' || c > '~' || c == '<' || c == '>') safe.Append('?');
-                else safe.Append(c);
-            }
-
-            return safe.ToString();
+            return ModUpdateRules.DisplayLine(value, int.MaxValue).Replace('<', '?').Replace('>', '?');
         }
     }
 }

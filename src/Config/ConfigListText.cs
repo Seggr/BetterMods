@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Globalization;
 using System.Numerics;
+using BetterMods.Localization;
 using Newtonsoft.Json.Linq;
 
 namespace BetterMods.Config
@@ -93,7 +94,7 @@ namespace BetterMods.Config
             if (elementType != JTokenType.String && elementType != JTokenType.Integer
                 && elementType != JTokenType.Float && elementType != JTokenType.Boolean)
             {
-                error = "this list cannot be edited as comma-separated text";
+                error = Tr.T("this list cannot be edited as comma-separated text");
                 return false;
             }
 
@@ -231,7 +232,7 @@ namespace BetterMods.Config
                     else if (string.Equals(item, "false", System.StringComparison.OrdinalIgnoreCase)) token = new JValue(false);
                     else
                     {
-                        error = "\"" + item + "\" is not true or false";
+                        error = Tr.T("\"{0}\" is not true or false", item); // tr: true and false are typed exactly so, keep them
                         return false;
                     }
 
@@ -255,12 +256,12 @@ namespace BetterMods.Config
                         }
 
                         error = number == System.Math.Floor(number)
-                            ? "\"" + item + "\" is too large"
-                            : "\"" + item + "\" is not a whole number";
+                            ? Tr.T("\"{0}\" is too large", item)
+                            : Tr.T("\"{0}\" is not a whole number", item);
                         return false;
                     }
 
-                    error = "\"" + item + "\" is not a number";
+                    error = Tr.T("\"{0}\" is not a number", item);
                     return false;
 
                 case JTokenType.Float:
@@ -276,11 +277,11 @@ namespace BetterMods.Config
                         return true;
                     }
 
-                    error = "\"" + item + "\" is not a number";
+                    error = Tr.T("\"{0}\" is not a number", item);
                     return false;
 
                 default:
-                    error = "this list cannot be edited as comma-separated text";
+                    error = Tr.T("this list cannot be edited as comma-separated text");
                     return false;
             }
         }

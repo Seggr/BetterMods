@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using BetterMods.Localization;
 using BetterMods.Profiles;
 using BetterMods.Updates;
 using Cairo;
@@ -22,7 +23,7 @@ namespace BetterMods.Gui
     /// <c>RuntimeEnv.GUIScale</c>, body scrolls (the credits-screen idiom), sidebar hidden, centred on the
     /// window, the screen underneath kept (<see cref="ShouldDisposePreviousScreen"/> false). Close or
     /// Escape goes back to it, the mods screen keeping its tab and scroll. Opened by
-    /// <see cref="Open"/>. ASCII only - Cairo's toy font API does no glyph fallback. Never throws.
+    /// <see cref="Open"/>. Our English is ASCII only - Cairo's toy font API does no glyph fallback. Never throws.
     /// </para>
     /// </summary>
     public class GuiScreenBetterModsLog : GuiScreen
@@ -47,8 +48,9 @@ namespace BetterMods.Gui
         private const double ButtonPadX = 10.0;
         private const double ButtonSpacing = 12.0;
 
-        private const string CopyLabel = "Copy error";
-        private const string OpenFileLabel = "Open log file";
+        // tr: button; copies the errors in the log to the clipboard
+        private static string CopyLabel => Tr.T("Copy error");
+        private static string OpenFileLabel => Tr.T("Open log file"); // tr: button
 
         private readonly OperationLog log;
         private ElementBounds bodyBounds;
@@ -113,7 +115,7 @@ namespace BetterMods.Gui
                 if (!(guiScale > 0.01)) guiScale = 1.0;
 
                 double maxDialogWidth = windowWidth / guiScale - 2.0 * GuiStyle.ElementToDialogPadding - 2.0 * MenuLayout.UnscaledWindowMargin;
-                double rowWidth = ButtonWidth("Close") + ButtonSpacing + ButtonWidth(OpenFileLabel) + ButtonSpacing + ButtonWidth(CopyLabel);
+                double rowWidth = ButtonWidth(Tr.T("Close")) + ButtonSpacing + ButtonWidth(OpenFileLabel) + ButtonSpacing + ButtonWidth(CopyLabel);
                 double dialogWidth = Math.Max(MinDialogWidth, Math.Min(Math.Max(PreferredDialogWidth, rowWidth), maxDialogWidth));
                 double bodyWidth = Math.Max(200.0, dialogWidth - ScrollbarGutter);
 
@@ -123,7 +125,9 @@ namespace BetterMods.Gui
 
                 if ((log?.DroppedCount ?? 0) > 0)
                 {
-                    body = "(" + log.DroppedCount + " earlier line(s) not kept - the log file has everything)\n" + body;
+                    body = Tr.N(log.DroppedCount,
+                        "({0} earlier line not kept - the log file has everything)",
+                        "({0} earlier lines not kept - the log file has everything)") + "\n" + body;
                 }
 
                 CairoFont font = LogFont();
@@ -148,7 +152,7 @@ namespace BetterMods.Gui
                 double contentHeight = TitleHeight + TitleGap + insetBounds.fixedHeight + StatusGap + StatusHeight + ButtonGap + ButtonRowHeight;
                 double copyWidth = ButtonWidth(CopyLabel);
 
-                string title = ModUpdateRules.AsciiLine(log?.Title ?? "BetterMods", 80);
+                string title = ModUpdateRules.DisplayLine(log?.Title.Local ?? "BetterMods", 80);
 
                 GuiComposer composer = dialogBase("mainmenu-bettermods-log", dialogWidth, contentHeight)
                     .AddStaticText(title, CairoFont.WhiteSmallishText().WithWeight(FontWeight.Bold), titleBounds)
@@ -158,7 +162,7 @@ namespace BetterMods.Gui
                     .AddRichtext(body, font, bodyBounds, BodyKey)
                     .EndClip()
                     .AddDynamicText(CountsLine(), StatusFont(false), statusBounds, StatusKey)
-                    .AddButton("Close", OnClose, buttonBounds, EnumButtonStyle.Normal, CloseButtonKey)
+                    .AddButton(Tr.T("Close"), OnClose, buttonBounds, EnumButtonStyle.Normal, CloseButtonKey)
                     .AddButton(CopyLabel, OnCopy,
                         buttonBounds.FlatCopy().WithAlignment(EnumDialogArea.RightFixed), EnumButtonStyle.Normal, CopyButtonKey)
                     .AddButton(OpenFileLabel, OnOpenFile,
@@ -180,11 +184,16 @@ namespace BetterMods.Gui
             }
         }
 
-        /// <summary>A monospaced face where the platform has a well-known one (Consolas on Windows); Cairo falls back to its default otherwise.</summary>
+        /// <summary>
+        /// A monospaced face where the platform has a well-known one (Consolas on Windows); Cairo falls back to its
+        /// default otherwise. The game's own font in a language that face has no characters for.
+        /// </summary>
         private static CairoFont LogFont()
         {
             CairoFont font = CairoFont.WhiteDetailText().WithLineHeightMultiplier(1.15);
             font.Color = (double[])GuiStyle.DialogDefaultTextColor.Clone();
+            if (!MonospaceFontRules.CanShow(Lang.CurrentLocale)) return font;
+
             return font.WithFont(OperatingSystem.IsWindows() ? "Consolas" : OperatingSystem.IsMacOS() ? "Menlo" : "monospace");
         }
 
@@ -198,8 +207,9 @@ namespace BetterMods.Gui
         private string CountsLine()
         {
             string counts = OperationLogRules.CountsText(log?.ErrorCount ?? 0, log?.WarningCount ?? 0);
-            string started = log == null ? "" : " - started " + log.Started.ToString("HH:mm:ss");
-            return ModUpdateRules.AsciiLine(counts + started, 200);
+            // tr: {0} is "No errors" or "2 errors, 1 warning", {1} a time of day
+            string line = log == null ? counts : Tr.T("{0} - started {1}", counts, log.Started.ToString("HH:mm:ss"));
+            return ModUpdateRules.DisplayLine(line, 200);
         }
 
         private void SetStatus(string text, bool isError)
@@ -210,7 +220,7 @@ namespace BetterMods.Gui
                 if (status == null) return;
 
                 status.Font = StatusFont(isError);
-                status.SetNewText(ModUpdateRules.AsciiLine(text, 200), forceRedraw: true);
+                status.SetNewText(ModUpdateRules.DisplayLine(text, 200), forceRedraw: true);
             }
             catch (Exception e)
             {
@@ -266,14 +276,14 @@ namespace BetterMods.Gui
         {
             try
             {
-                string report = OperationLogRules.ErrorReport(log?.Title, log?.Snapshot(), OperationLogRules.DefaultContextLines, Environment.NewLine);
+                string report = OperationLogRules.ErrorReport(log?.Title.English, log?.SnapshotEnglish(), OperationLogRules.DefaultContextLines, Environment.NewLine);
                 bool copied = ProfileExports.TrySetClipboard(report);
-                SetStatus(copied ? "Copied" : "Could not copy to the clipboard (see the log file)", !copied);
+                SetStatus(copied ? Tr.T("Copied") : Tr.T("Could not copy to the clipboard (see the log file)"), !copied);
             }
             catch (Exception e)
             {
                 BetterModsModSystem.Logger?.Warning("[BetterMods] Copy error failed: " + e.Message);
-                SetStatus("Could not copy to the clipboard", true);
+                SetStatus(Tr.T("Could not copy to the clipboard"), true);
             }
 
             return true;
@@ -306,12 +316,12 @@ namespace BetterMods.Gui
                     NetUtil.OpenUrlInBrowser(target);
                 }
 
-                SetStatus(ReferenceEquals(target, folder) ? "Opened the Logs folder (no client-main.log in it)" : "Opened client-main.log", false);
+                SetStatus(ReferenceEquals(target, folder) ? Tr.T("Opened the Logs folder (no client-main.log in it)") : Tr.T("Opened client-main.log"), false);
             }
             catch (Exception e)
             {
                 BetterModsModSystem.Logger?.Warning("[BetterMods] Could not open the log file '" + target + "': " + e.Message);
-                SetStatus("Could not open the log file: " + (target ?? "no path"), true);
+                SetStatus(target == null ? Tr.T("Could not open the log file: no path") : Tr.T("Could not open the log file: {0}", target), true);
             }
 
             return true;

@@ -84,6 +84,9 @@ namespace BetterMods
         {
             lock (Lock)
             {
+                // First, so nothing below - or shown because of it - runs without translations. Once per process.
+                Localization.TrGame.Install();
+
                 // This assembly is resident from here on, whatever happens below. After a hooked
                 // launch no world has loaded yet, so nothing else would have recorded it. Unknown
                 // (null) records nothing, and a later call cannot replace the first version.

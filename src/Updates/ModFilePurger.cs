@@ -4,6 +4,7 @@ using System.IO;
 using System.Runtime.CompilerServices;
 using System.Threading;
 using System.Threading.Tasks;
+using BetterMods.Localization;
 using BetterMods.Profiles;
 using Microsoft.VisualBasic.FileIO;
 using Vintagestory.Client;
@@ -34,7 +35,7 @@ namespace BetterMods.Updates
     {
         public PurgeCopy Copy;
         public PurgeOutcome Outcome;
-        public string Error;
+        public TrMessage Error;
     }
 
     /// <summary>
@@ -89,7 +90,7 @@ namespace BetterMods.Updates
                     }
                     catch (Exception e)
                     {
-                        log.Error("[BetterMods] Purging mod files failed.", e);
+                        log.Error(Tr.Both(() => "[BetterMods] " + Tr.T("Purging mod files failed.")), e);
                     }
 
                     Finish(results, done, log);
@@ -99,7 +100,7 @@ namespace BetterMods.Updates
             catch (Exception e)
             {
                 Interlocked.Exchange(ref running, 0);
-                log.Error("[BetterMods] Could not start purging mod files.", e);
+                log.Error(Tr.Both(() => "[BetterMods] " + Tr.T("Could not start purging mod files.")), e);
                 return false;
             }
         }
@@ -115,7 +116,7 @@ namespace BetterMods.Updates
                 }
                 catch (Exception e)
                 {
-                    log.Error("[BetterMods] Reporting a purge failed.", e);
+                    log.Error(Tr.Both(() => "[BetterMods] " + Tr.T("Reporting a purge failed.")), e);
                 }
             });
         }
@@ -129,7 +130,7 @@ namespace BetterMods.Updates
             {
                 if (string.IsNullOrWhiteSpace(path))
                 {
-                    result.Error = "no path";
+                    result.Error = Tr.Both(() => Tr.T("no path")); // tr: a file cannot be deleted: its path is missing
                     return result;
                 }
 
@@ -145,8 +146,8 @@ namespace BetterMods.Updates
                 if (busy != null)
                 {
                     result.Outcome = PurgeOutcome.InUse;
-                    result.Error = busy;
-                    log.Warning("[BetterMods] Not purging '" + path + "': " + busy + " is in use. Restart the game and try again.");
+                    result.Error = TrMessage.Raw(busy);
+                    log.Warning(Tr.Both(() => "[BetterMods] " + Tr.T("Not purging '{0}': {1} is in use. Restart the game and try again.", path, busy))); // tr: two files
                     return result;
                 }
 
@@ -159,8 +160,8 @@ namespace BetterMods.Updates
                     catch (Exception e) when (e is PlatformNotSupportedException || e is DllNotFoundException || e is EntryPointNotFoundException || e is TypeLoadException || e is FileNotFoundException missing && (missing.FileName ?? "").Contains("Microsoft.VisualBasic", StringComparison.OrdinalIgnoreCase))
                     {
                         result.Outcome = PurgeOutcome.RecycleUnavailable;
-                        result.Error = e.Message;
-                        log.Warning("[BetterMods] The Recycle Bin is not available (" + e.GetType().Name + ": " + e.Message + "); '" + path + "' was not deleted.");
+                        result.Error = TrMessage.Raw(e.Message);
+                        log.Warning(Tr.Both(() => "[BetterMods] " + Tr.T("The Recycle Bin is not available ({0}); '{1}' was not deleted.", e.GetType().Name + ": " + e.Message, path)));
                         return result;
                     }
                 }
@@ -174,27 +175,27 @@ namespace BetterMods.Updates
                 }
 
                 result.Outcome = File.Exists(path) || Directory.Exists(path) ? PurgeOutcome.Failed : PurgeOutcome.Removed;
-                if (result.Outcome == PurgeOutcome.Failed) result.Error = "it is still there";
-                else log.Info("[BetterMods] Purged '" + path + "'" + (recycle ? " to the Recycle Bin." : " (deleted)."));
+                if (result.Outcome == PurgeOutcome.Failed) result.Error = Tr.Both(() => Tr.T("it is still there")); // tr: a file cannot be deleted
+                else log.Info(Tr.Both(() => "[BetterMods] " + (recycle ? Tr.T("Purged '{0}' to the Recycle Bin.", path) : Tr.T("Purged '{0}' (deleted).", path))));
             }
             catch (OperationCanceledException e)
             {
-                result.Error = "cancelled: " + e.Message;
+                result.Error = Tr.Both(() => Tr.T("cancelled: {0}", e.Message));
             }
             catch (Exception e) when (e is IOException || e is UnauthorizedAccessException || e is System.Security.SecurityException)
             {
                 // The shell's message for a locked file can be misleading ("The specified path is
                 // invalid." for a mapped dll), so say what happened, not why.
-                result.Error = e.Message;
+                result.Error = TrMessage.Raw(e.Message);
             }
             catch (Exception e)
             {
-                result.Error = e.Message;
+                result.Error = TrMessage.Raw(e.Message);
             }
 
             if (result.Outcome == PurgeOutcome.Failed)
             {
-                log.Error("[BetterMods] Could not purge '" + path + "': " + result.Error);
+                log.Error(Tr.Both(() => "[BetterMods] " + Tr.T("Could not purge '{0}': {1}", path, result.Error)));
             }
 
             return result;

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
+using BetterMods.Localization;
 using BetterMods.Updates;
 using Newtonsoft.Json;
 using Vintagestory.API.Config;
@@ -444,7 +445,7 @@ namespace BetterMods.Profiles
             {
                 BetterModsModSystem.Logger?.Notification(
                     "[BetterMods] " + adopted + " profile(s) had no game version; they are now profiles for " +
-                    ProfileGameVersionRules.Label(ClientGameVersion) + ".");
+                    ProfileGameVersionRules.LogLabel(ClientGameVersion) + ".");
             }
 
             return listed;
@@ -1218,8 +1219,8 @@ namespace BetterMods.Profiles
                 if (created != null)
                 {
                     BetterModsModSystem.Logger?.Notification(
-                        "[BetterMods] Migrated a copy of profile '" + source.Name + "' (" + ProfileGameVersionRules.Label(source.GameVersion) +
-                        ") to " + ProfileGameVersionRules.Label(ClientGameVersion) + ": " + plan.Installed.Count + " mods on, " +
+                        "[BetterMods] Migrated a copy of profile '" + source.Name + "' (" + ProfileGameVersionRules.LogLabel(source.GameVersion) +
+                        ") to " + ProfileGameVersionRules.LogLabel(ClientGameVersion) + ": " + plan.Installed.Count + " mods on, " +
                         plan.TurnedOff.Count + " off. The original is unchanged.");
                 }
 
@@ -1385,7 +1386,7 @@ namespace BetterMods.Profiles
                 {
                     BetterModsModSystem.Logger?.Warning(
                         "[BetterMods] Not applying profile '" + profile.Name + "': it is for " +
-                        ProfileGameVersionRules.Label(profile.GameVersion) + ".");
+                        ProfileGameVersionRules.LogLabel(profile.GameVersion) + ".");
                     NoteProblem(OtherVersionProfile);
                     return false;
                 }
@@ -1899,7 +1900,7 @@ namespace BetterMods.Profiles
                 {
                     BetterModsModSystem.Logger?.Notification(
                         "[BetterMods] Mod enable/disable changes made outside BetterMods were not adopted into profile '" + active.Name +
-                        "': it is for " + ProfileGameVersionRules.Label(active.GameVersion) + ".");
+                        "': it is for " + ProfileGameVersionRules.LogLabel(active.GameVersion) + ".");
                 }
 
                 SetBaseline(current);
@@ -1989,7 +1990,7 @@ namespace BetterMods.Profiles
                 bool liveHolds = true;
                 if (stale.Count > 0 || replaced.Count > 0)
                 {
-                    string earlier = writeProblem;
+                    TrMessage earlier = writeProblem;
                     liveHolds = WriteClientSetting(updated);
                     writeProblem = earlier;
 
@@ -2040,7 +2041,7 @@ namespace BetterMods.Profiles
 
                         profile.DisabledMods = migrated;
                         LogEscaped("[BetterMods] Profile '" + profile.Name + "'" +
-                                   (own ? "" : " (" + ProfileGameVersionRules.Label(profile.GameVersion) + ")") +
+                                   (own ? "" : " (" + ProfileGameVersionRules.LogLabel(profile.GameVersion) + ")") +
                                    ": replaced the bare mod id(s) " + Quote(inProfile) + " by the key of each installed copy.");
                     }
                 }
@@ -2222,7 +2223,7 @@ namespace BetterMods.Profiles
 
             lock (Lock)
             {
-                string earlier = writeProblem;
+                TrMessage earlier = writeProblem;
                 try
                 {
                     EnsureLoaded();
@@ -2231,7 +2232,7 @@ namespace BetterMods.Profiles
 
                     if (!TryReadClientDisabledMods(out List<string> live))
                     {
-                        result.Problem = "the game's own mod settings could not be read, so they keep the stale entries";
+                        result.Problem = Tr.Both(() => Tr.T("the game's own mod settings could not be read, so they keep the stale entries"));
                     }
                     else
                     {
@@ -2244,8 +2245,8 @@ namespace BetterMods.Profiles
                             writeProblem = null;
                             liveHolds = WriteClientSetting(cleaned);
 
-                            if (!liveHolds) result.Problem = "the game's own mod settings could not be changed";
-                            else if (writeProblem != null) result.Problem = "the game could not save its settings file";
+                            if (!liveHolds) result.Problem = Tr.Both(() => Tr.T("the game's own mod settings could not be changed"));
+                            else if (writeProblem != null) result.Problem = Tr.Both(() => Tr.T("the game could not save its settings file"));
 
                             if (liveHolds)
                             {
@@ -2294,14 +2295,14 @@ namespace BetterMods.Profiles
 
                     if (changed && !Save() && !PersistenceSuspended)
                     {
-                        result.Problem ??= "the profiles could not be saved";
+                        result.Problem ??= Tr.Both(() => Tr.T("the profiles could not be saved"));
                     }
                 }
                 catch (Exception e)
                 {
                     BetterModsModSystem.Logger?.Error("[BetterMods] Cleaning the disabled lists after a purge failed.");
                     BetterModsModSystem.Logger?.Error(e);
-                    result.Problem ??= "removing them failed (" + e.GetType().Name + ")";
+                    result.Problem ??= Tr.Both(() => Tr.T("removing them failed ({0})", e.GetType().Name));
                 }
                 finally
                 {
@@ -2835,16 +2836,16 @@ namespace BetterMods.Profiles
             }
         }
 
-        private const string SettingsUnreadable = "Nothing changed - the game settings could not be read";
-        private const string SettingsUnwritable = "Nothing changed - the game settings could not be changed";
-        private const string SettingsNotUpdated = "Profile changed, but not the game settings - press Apply Profile to retry";
-        private const string SettingsUnsaved = "Changed, but the game could not save its settings file yet";
-        private const string ProfilesUnsaved = "Changed, but the profile file could not be saved";
-        private const string ProfileNotSaved = "Nothing changed - the profile file could not be saved";
-        private const string NoProfile = "Nothing changed - there is no profile to save it in";
-        private const string OtherVersionProfile = "Nothing changed - that profile is for another game version";
-        private const string ProfileFileNotRetired = "Deleted, but its file could not be renamed - it returns after a restart";
-        private const string InstalledListUnreadable = "Nothing changed - the installed mods could not be listed, so nothing can be switched off safely";
+        private static TrMessage SettingsUnreadable => Tr.Both(() => Tr.T("Nothing changed - the game settings could not be read"));
+        private static TrMessage SettingsUnwritable => Tr.Both(() => Tr.T("Nothing changed - the game settings could not be changed"));
+        private static TrMessage SettingsNotUpdated => Tr.Both(() => Tr.T("Profile changed, but not the game settings - press Apply Profile to retry"));
+        private static TrMessage SettingsUnsaved => Tr.Both(() => Tr.T("Changed, but the game could not save its settings file yet"));
+        private static TrMessage ProfilesUnsaved => Tr.Both(() => Tr.T("Changed, but the profile file could not be saved"));
+        private static TrMessage ProfileNotSaved => Tr.Both(() => Tr.T("Nothing changed - the profile file could not be saved"));
+        private static TrMessage NoProfile => Tr.Both(() => Tr.T("Nothing changed - there is no profile to save it in"));
+        private static TrMessage OtherVersionProfile => Tr.Both(() => Tr.T("Nothing changed - that profile is for another game version"));
+        private static TrMessage ProfileFileNotRetired => Tr.Both(() => Tr.T("Deleted, but its file could not be renamed - it returns after a restart"));
+        private static TrMessage InstalledListUnreadable => Tr.Both(() => Tr.T("Nothing changed - the installed mods could not be listed, so nothing can be switched off safely"));
 
         /// <summary>
         /// Whether the menu's list of installed mods (<c>ScreenManager.allMods</c>) can be read - i.e.
@@ -2857,25 +2858,25 @@ namespace BetterMods.Profiles
             return reliable;
         }
 
-        private static string writeProblem;
+        private static TrMessage writeProblem;
 
         /// <summary>
-        /// What went wrong with the changes made since the last call, as one ASCII line for a status
+        /// What went wrong with the changes made since the last call, as one line for a status
         /// slot, or null. The first problem wins. Already logged.
         /// </summary>
-        public static string TakeWriteProblem()
+        public static TrMessage TakeWriteProblem()
         {
             lock (Lock)
             {
-                string problem = writeProblem;
+                TrMessage problem = writeProblem;
                 writeProblem = null;
                 return problem;
             }
         }
 
-        private static void NoteProblem(string problem)
+        private static void NoteProblem(TrMessage problem)
         {
-            BetterModsModSystem.Logger?.Warning("[BetterMods] " + problem + ".");
+            BetterModsModSystem.Logger?.Warning("[BetterMods] " + problem.English + ".");
             writeProblem ??= problem;
         }
 
@@ -2915,7 +2916,7 @@ namespace BetterMods.Profiles
             }
         }
 
-        private static bool WriteClientDisabledMods(List<string> entries, string problem = SettingsUnwritable)
+        private static bool WriteClientDisabledMods(List<string> entries, TrMessage problem = null)
         {
             if (!WriteClientSetting(entries, problem)) return false;
 
@@ -2929,14 +2930,14 @@ namespace BetterMods.Profiles
 
         /// <summary>
         /// Writes the live setting and nothing else. True when the live value is now
-        /// <paramref name="entries"/>; otherwise <paramref name="problem"/> is noted.
+        /// <paramref name="entries"/>; otherwise <paramref name="problem"/> (default: it could not be changed) is noted.
         /// <para>
         /// Setting the value and saving the file are separate: the value is in effect as soon as it is
         /// set. <c>SettingsBase.Save</c> returns false on an <c>IOException</c> and throws anything
         /// else; either way the change is live but not on disk, which is noted too.
         /// </para>
         /// </summary>
-        private static bool WriteClientSetting(List<string> entries, string problem = SettingsUnwritable)
+        private static bool WriteClientSetting(List<string> entries, TrMessage problem = null)
         {
             // Every change BetterMods makes to its own selection comes through here.
             if (!TryReadClientDisabledMods(out List<string> before) || !SharedModRule.InStep(before, entries))
@@ -2961,7 +2962,7 @@ namespace BetterMods.Profiles
                 // A settings watcher can throw after the value was stored.
                 if (!TryReadClientDisabledMods(out List<string> now) || !now.SequenceEqual(entries, StringComparer.Ordinal))
                 {
-                    NoteProblem(problem);
+                    NoteProblem(problem ?? SettingsUnwritable);
                     return false;
                 }
             }

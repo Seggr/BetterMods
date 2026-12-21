@@ -1,4 +1,5 @@
 using System;
+using BetterMods.Localization;
 using BetterMods.Profiles;
 using Cairo;
 using Vintagestory.API.Client;
@@ -73,11 +74,11 @@ namespace BetterMods.Gui
         /// </summary>
         public Func<double> LeftLimit { get; set; }
 
-        private const string HintText = "Enter saves, Esc cancels";
-        private const string BlankNameText = "Name cannot be empty";
-        private const string ArmedText = "Click again to delete";
-        private const string DeleteLabel = "Delete";
-        private const string ConfirmLabel = "Confirm";
+        private static string HintText => Tr.T("Enter saves, Esc cancels"); // tr: hint beside the Delete button; Enter and Esc are keys; max 45
+        private static string BlankNameText => Tr.T("Name cannot be empty"); // tr: hint beside the Delete button; max 45
+        private static string ArmedText => Tr.T("Click again to delete"); // tr: hint beside the Delete button after the first click; max 45
+        private static string DeleteLabel => Tr.T("Delete"); // tr: button
+        private static string ConfirmLabel => Tr.T("Confirm"); // tr: button
 
         private readonly GuiComposer composer;
         private readonly GuiElementRenameInput input;
@@ -519,6 +520,9 @@ namespace BetterMods.Gui
 
             double right = panelWidth - GuiElement.scaled(UnscaledFramePad);
             double left = buttonX - panelX + buttonWidth + (showDelete ? GuiElement.scaled(UnscaledStatusGap) : 0.0);
+
+            // The panel stops growing at its maximum width; a longer translation is cut there.
+            if (textWidth > right - left + 1.0) text = ModCellLayout.Elide(text, font, right - left);
 
             DrawCentredLine(ctx, font, text, Math.Max(left, right - textWidth), buttonY - panelY, buttonHeight);
         }

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using BetterMods.Localization;
 using BetterMods.Profiles;
 using BetterMods.Startup;
 using BetterMods.Updates;
@@ -41,8 +42,8 @@ namespace BetterMods.Gui
         public const string CountKey = "bettermods-modcount";
         public const string ToggleKey = "bettermods-bulktoggle";
 
-        /// <summary>The filter box's placeholder. ASCII only.</summary>
-        public const string FilterPlaceholder = "Filter mods";
+        /// <summary>The filter box's placeholder.</summary>
+        public static string FilterPlaceholder => Tr.T("Filter mods"); // tr: placeholder in a narrow search box; max 24
 
         private const double Gap = 6.0;
         private const double CountGap = 8.0;

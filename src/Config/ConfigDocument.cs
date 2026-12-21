@@ -1,3 +1,4 @@
+using BetterMods.Localization;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 
@@ -62,14 +63,14 @@ namespace BetterMods.Config
 
             if (path == null || path.IsRoot)
             {
-                error = "no setting path";
+                error = Tr.T("no setting path");
                 return false;
             }
 
             JToken existing = path.Resolve(Root);
             if (existing == null)
             {
-                error = "\"" + path + "\" is not in the file";
+                error = Tr.T("\"{0}\" is not in the file", path); // tr: {0} is a setting name
                 return false;
             }
 
