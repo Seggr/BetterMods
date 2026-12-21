@@ -1,4 +1,5 @@
 using System;
+using BetterMods.Localization;
 using BetterMods.Profiles;
 
 namespace BetterMods.Diagnostics
@@ -15,8 +16,7 @@ namespace BetterMods.Diagnostics
 
     /// <summary>
     /// Pure, test-linkable: the diagnostics on/off toggle on BetterMods' own mod card (main-menu Mods screen only) -
-    /// which card gets it, which icon it shows, what its tooltip says and what a click logs. ASCII only (the game's
-    /// toy font API does no glyph fallback).
+    /// which card gets it, which icon it shows, what its tooltip says and what a click logs.
     /// <para>
     /// The toggle flips <c>Diagnostics.Enabled</c> in <c>bettermods.json</c>. The recorder reads that setting once per
     /// process (<c>DiagnosticsRecorder.Start</c>, from <c>PatchBootstrap</c>), so a click never starts or stops recording
@@ -26,7 +26,7 @@ namespace BetterMods.Diagnostics
     /// </summary>
     public static class DiagnosticsToggleRules
     {
-        /// <summary>The button's label: never drawn (the button is an icon), but named in logs.</summary>
+        /// <summary>The button's label: never drawn (the button is an icon), but named in logs, so English in every language.</summary>
         public const string ButtonLabel = "Diagnostics on/off";
 
         /// <summary>Only BetterMods' own card (mod id <c>bettermods</c>, any case) gets the toggle.</summary>
@@ -55,13 +55,13 @@ namespace BetterMods.Diagnostics
             if (enabledInSettings)
             {
                 return recordingNow
-                    ? "Diagnostics: on - recording this launch. Click to disable: recording stops from the next game launch. Recorded data is kept."
-                    : "Diagnostics: on - recording starts with the next game launch. Click to disable.";
+                    ? Tr.T("Diagnostics: on - recording this launch. Click to disable: recording stops from the next game launch. Recorded data is kept.")
+                    : Tr.T("Diagnostics: on - recording starts with the next game launch. Click to disable.");
             }
 
             return recordingNow
-                ? "Diagnostics: off - this launch keeps recording until the game is closed, then it stops. Click to enable again."
-                : "Diagnostics: off - click to enable. Recording starts with the next game launch.";
+                ? Tr.T("Diagnostics: off - this launch keeps recording until the game is closed, then it stops. Click to enable again.")
+                : Tr.T("Diagnostics: off - click to enable. Recording starts with the next game launch.");
         }
 
         /// <summary>The log line after a click set the setting to <paramref name="nowEnabled"/> (<paramref name="saved"/>: written to disk).</summary>

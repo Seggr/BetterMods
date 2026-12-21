@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Numerics;
+using BetterMods.Localization;
 using Newtonsoft.Json.Linq;
 
 namespace BetterMods.Config
@@ -83,7 +84,7 @@ namespace BetterMods.Config
 
             if (!TryParseNumber(text, out double number))
             {
-                error = "not a number (use a dot for decimals)";
+                error = Tr.T("not a number (use a dot for decimals)");
                 return false;
             }
 
@@ -115,7 +116,7 @@ namespace BetterMods.Config
 
             if (input == null)
             {
-                error = "no value";
+                error = Tr.T("no value");
                 return false;
             }
 
@@ -158,7 +159,7 @@ namespace BetterMods.Config
                             return true;
                         }
 
-                        error = "must be a whole number";
+                        error = Tr.T("must be a whole number");
                         return false;
                     }
 
@@ -170,7 +171,7 @@ namespace BetterMods.Config
                         double d = ToDouble(input);
                         if (double.IsNaN(d) || double.IsInfinity(d))
                         {
-                            error = "not a finite number";
+                            error = Tr.T("not a finite number");
                             return false;
                         }
 
@@ -181,7 +182,8 @@ namespace BetterMods.Config
                     break;
             }
 
-            error = "must be " + ConfigJson.Describe(target) + ", not " + ConfigJson.Describe(input.Type);
+            // tr: {0} is the kind of value needed and {1} the kind given: "a list", "text", "true/false"...
+            error = Tr.T("must be {0}, not {1}", ConfigJson.Describe(target), ConfigJson.Describe(input.Type));
             return false;
         }
 
@@ -197,7 +199,7 @@ namespace BetterMods.Config
 
             if (expected != JTokenType.None && token.Type != expected)
             {
-                error = "must be " + ConfigJson.Describe(expected) + ", not " + ConfigJson.Describe(token.Type);
+                error = Tr.T("must be {0}, not {1}", ConfigJson.Describe(expected), ConfigJson.Describe(token.Type));
                 return false;
             }
 
@@ -240,9 +242,9 @@ namespace BetterMods.Config
         /// <summary>"must be between 1 and 10" / "must be at least 1" / "must be at most 10".</summary>
         public static string RangeText(double? min, double? max)
         {
-            if (min.HasValue && max.HasValue) return "must be between " + Format(min.Value) + " and " + Format(max.Value);
-            if (min.HasValue) return "must be at least " + Format(min.Value);
-            if (max.HasValue) return "must be at most " + Format(max.Value);
+            if (min.HasValue && max.HasValue) return Tr.T("must be between {0} and {1}", Format(min.Value), Format(max.Value));
+            if (min.HasValue) return Tr.T("must be at least {0}", Format(min.Value));
+            if (max.HasValue) return Tr.T("must be at most {0}", Format(max.Value));
             return "";
         }
 

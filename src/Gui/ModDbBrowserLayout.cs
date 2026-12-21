@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Text;
+using BetterMods.Localization;
 using BetterMods.Updates;
 using Vintagestory.API.Client;
 using Vintagestory.API.Common;
@@ -122,22 +123,22 @@ namespace BetterMods.Gui
             string body;
             if (state == ModDetailState.Loading || state == ModDetailState.NotRequested)
             {
-                body = "Loading the description...";
+                body = Tr.T("Loading the description...");
             }
             else if (state == ModDetailState.NotOnDb)
             {
-                body = "The mod DB has no page for this mod.";
+                body = Tr.T("The mod DB has no page for this mod.");
             }
             else if (state == ModDetailState.Failed || detail == null)
             {
-                body = "Could not load this mod's description from the mod DB.";
+                body = Tr.T("Could not load this mod's description from the mod DB.");
             }
             else
             {
-                // Screenshots-at-top + description, rendered once and cached per mod id; AsciiVtml is a
-                // cheap no-op on the ascii tags/urls the cached VTML carries.
-                body = ModDbBrowserUi.AsciiVtml(ModDetailCatalog.DescriptionVtmlOf(modId));
-                if (string.IsNullOrWhiteSpace(body)) body = "This mod has no description.";
+                // Screenshots-at-top + description, rendered once and cached per mod id; DisplayVtml
+                // leaves the (ASCII) tags and urls the cached VTML carries alone.
+                body = ModUpdateRules.DisplayVtml(ModDetailCatalog.DescriptionVtmlOf(modId));
+                if (string.IsNullOrWhiteSpace(body)) body = Tr.T("This mod has no description.");
             }
 
             AddScrollPanel(composer, left, width, top, visibleHeight, body,
@@ -159,7 +160,7 @@ namespace BetterMods.Gui
 
             try
             {
-                string vtml = ModDbBrowserUi.AsciiVtml(ModDbBrowserUi.DetailHeaderVtml(item, detail));
+                string vtml = ModUpdateRules.DisplayVtml(ModDbBrowserUi.DetailHeaderVtml(item, detail));
                 composer.AddRichtext(vtml, CairoFont.WhiteDetailText(),
                     ElementBounds.Fixed(EnumDialogArea.LeftTop, left, top, Math.Max(120.0, width), 20.0),
                     onLink, ModDbBrowserUi.DetailHeaderKey);
@@ -200,7 +201,7 @@ namespace BetterMods.Gui
             {
                 // The "Contents" title: a flush-left, top-anchored static label (NOT inside the clip, so it
                 // never scrolls and sits at the very top of the column, level with the description panel).
-                composer.AddStaticText("Contents",
+                composer.AddStaticText(Tr.T("Contents"), // tr: heading over the list of a description's sections; max 14
                     CairoFont.WhiteSmallText().WithFontSize(15f).WithWeight(Cairo.FontWeight.Bold),
                     ElementBounds.Fixed(EnumDialogArea.LeftTop, left, top, Math.Max(60.0, width), TocTitleHeight));
 
@@ -210,7 +211,7 @@ namespace BetterMods.Gui
                 StringBuilder plain = new StringBuilder();
                 for (int i = 0; i < headers.Count; i++)
                 {
-                    string label = ModDbBrowserUi.AsciiVtml(ModUpdateRules.AsciiLine(headers[i]?.PlainText ?? "", 40))
+                    string label = ModUpdateRules.DisplayVtml(ModUpdateRules.DisplayLine(headers[i]?.PlainText ?? "", 40))
                         .Replace("<", "&lt;").Replace(">", "&gt;");
                     if (label.Length == 0) continue;
                     if (sb.Length > 0) { sb.Append('\n'); plain.Append('\n'); }
@@ -359,6 +360,7 @@ namespace BetterMods.Gui
         /// "[less]" toggle unless in <paramref name="expandedCommentIds"/>. Authors are named from the
         /// per-mod scrape (<see cref="ModCommentAuthorCatalog"/>), falling back to "User #&lt;id&gt;".
         /// Keyed on the item's asset id. Never throws.
+        /// <para>Neither surface shows it any more, so its words are English only.</para>
         /// </summary>
         public static void AddCommentsPanel(
             GuiComposer composer, double left, double width, double top, double columnHeight,
@@ -376,7 +378,7 @@ namespace BetterMods.Gui
             // card can collapse and expand through the same onLink path the comments use.
             string label = assetId > 0 ? ModDbBrowserUi.CommentsLabel(state, loaded, serverTotal) : "Comments";
             string toggle = panelExpanded ? "[hide]" : "[show]";
-            string headerVtml = EscapeVtml(ModDbBrowserUi.AsciiVtml(label))
+            string headerVtml = EscapeVtml(ModUpdateRules.DisplayVtml(label))
                                 + "  <a href=\"" + ModBrowseRules.PanelToggleHref + "\">" + toggle + "</a>";
 
             composer.AddRichtext(headerVtml, CairoFont.WhiteSmallishText().WithWeight(Cairo.FontWeight.Bold),
@@ -403,7 +405,7 @@ namespace BetterMods.Gui
             else if (state == ModCommentsState.Loaded && loaded > 0)
             {
                 IReadOnlyDictionary<int, string> names = ModCommentAuthorCatalog.NamesOf(assetId);
-                body = ModDbBrowserUi.AsciiVtml(ModBrowseRules.BuildCommentsVtml(comments, names, expandedCommentIds));
+                body = ModUpdateRules.DisplayVtml(ModBrowseRules.BuildCommentsVtml(comments, names, expandedCommentIds));
                 if (string.IsNullOrWhiteSpace(body)) body = ModDbBrowserUi.CommentsPlaceholder(state);
             }
             else
@@ -574,7 +576,8 @@ namespace BetterMods.Gui
                     s.OnSearch, CairoFont.TextInput(), ModDbBrowserUi.SearchKey);
 
                 double sortLabelX = s.Left + searchWidth + 12.0;
-                composer.AddStaticText("Sort", labelFont,
+                // tr: label before a dropdown; max 7
+                composer.AddStaticText(BarLabel(Tr.T("Sort"), labelFont, 42.0), labelFont,
                     ElementBounds.Fixed(EnumDialogArea.LeftTop, sortLabelX, row1 + 6.0, 42.0, 18.0));
 
                 double sortX = sortLabelX + 46.0;
@@ -584,7 +587,7 @@ namespace BetterMods.Gui
                 for (int i = 0; i < ModDbBrowserUi.SortOptions.Length; i++)
                 {
                     sortVals[i] = i.ToString(System.Globalization.CultureInfo.InvariantCulture);
-                    sortNames[i] = ModDbBrowserUi.SortOptions[i].Label;
+                    sortNames[i] = ModDbBrowserUi.SortOptionLabel(ModDbBrowserUi.SortOptions[i].Sort);
                 }
 
                 int sortIdx = Math.Clamp(s.SortIndex, 0, sortVals.Length - 1);
@@ -603,19 +606,22 @@ namespace BetterMods.Gui
 
                 // Side.
                 BuildFacet(s.Items, true, s.Side, out string[] sideVals, out string[] sideNames, out int sideIdx);
-                AddLabeledDropDown(composer, labelFont, "Side", 44.0, sideVals, sideNames, sideIdx, s.OnSide,
+                // tr: label before a dropdown: mods for the client, the server or both; max 7
+                AddLabeledDropDown(composer, labelFont, Tr.T("Side"), 44.0, sideVals, sideNames, sideIdx, s.OnSide,
                     ModDbBrowserUi.SideKey, 120.0, ref x, ref y, right, s.Left);
 
                 // Type.
                 BuildFacet(s.Items, false, s.Type, out string[] typeVals, out string[] typeNames, out int typeIdx);
-                AddLabeledDropDown(composer, labelFont, "Type", 44.0, typeVals, typeNames, typeIdx, s.OnType,
+                // tr: label before a dropdown: mod, external tool, theme; max 7
+                AddLabeledDropDown(composer, labelFont, Tr.T("Type"), 44.0, typeVals, typeNames, typeIdx, s.OnType,
                     ModDbBrowserUi.TypeKey, 140.0, ref x, ref y, right, s.Left);
 
                 // Tags (multi-select, OR). -1 selects nothing; the surface re-applies the live selection
                 // after compose via ApplyTagSelection.
                 List<string> tagList = ModBrowseRules.DistinctTags(s.Items);
                 string[] tagVals = tagList.ToArray();
-                AddLabeledMultiDropDown(composer, labelFont, "Tags", 44.0, tagVals, tagVals, s.OnTags,
+                // tr: label before a dropdown; max 7
+                AddLabeledMultiDropDown(composer, labelFont, Tr.T("Tags"), 44.0, tagVals, tagVals, s.OnTags,
                     ModDbBrowserUi.TagsKey, 150.0, ref x, ref y, right, s.Left);
 
                 // Installed / has update / not installed.
@@ -630,7 +636,8 @@ namespace BetterMods.Gui
                 int instIdx = s.Installed == ModBrowseRules.ModInstalledFilter.InstalledOnly ? 1
                             : s.Installed == ModBrowseRules.ModInstalledFilter.HasUpdateOnly ? 2
                             : s.Installed == ModBrowseRules.ModInstalledFilter.NotInstalledOnly ? 3 : 0;
-                AddLabeledDropDown(composer, labelFont, "Show", 48.0, instVals, instNames, instIdx, s.OnInstalled,
+                // tr: label before a dropdown: all mods, installed only...; max 8
+                AddLabeledDropDown(composer, labelFont, Tr.T("Show"), 48.0, instVals, instNames, instIdx, s.OnInstalled,
                     ModDbBrowserUi.InstalledKey, 150.0, ref x, ref y, right, s.Left);
 
                 // Compatible with my game version. When the game-version query failed, the toggle is
@@ -638,15 +645,21 @@ namespace BetterMods.Gui
                 if (s.CompatEnabled)
                 {
                     string[] cmpVals = { "all", "compat" };
-                    string[] cmpNames = { "Any game version", "Compatible only" };
+                    string[] cmpNames =
+                    {
+                        Tr.T("Any game version"), // tr: which mods to show; max 18
+                        Tr.T("Compatible only") // tr: only mods for the player's game version; max 18
+                    };
                     int cmpIdx = s.CompatOn ? 1 : 0;
-                    AddLabeledDropDown(composer, labelFont, "Game", 48.0, cmpVals, cmpNames, cmpIdx, s.OnCompat,
+                    // tr: label before a dropdown: any game version, compatible only; max 8
+                    AddLabeledDropDown(composer, labelFont, Tr.T("Game"), 48.0, cmpVals, cmpNames, cmpIdx, s.OnCompat,
                         ModDbBrowserUi.CompatKey, 160.0, ref x, ref y, right, s.Left);
                 }
                 else
                 {
                     WrapIfNeeded(ref x, ref y, right, s.Left, 160.0);
-                    composer.AddStaticText("Compat: n/a", labelFont,
+                    // tr: the filter for compatible mods is not available; max 24
+                    composer.AddStaticText(Tr.T("Compat: n/a"), labelFont,
                         ElementBounds.Fixed(EnumDialogArea.LeftTop, x, y + 6.0, 160.0, 18.0));
                     x += 160.0 + 14.0;
                 }
@@ -654,7 +667,8 @@ namespace BetterMods.Gui
                 // Clear filters.
                 double clearW = 110.0;
                 WrapIfNeeded(ref x, ref y, right, s.Left, clearW);
-                composer.AddSmallButton("Clear filters", s.OnClear,
+                // tr: button; max 15
+                composer.AddSmallButton(Tr.T("Clear filters"), s.OnClear,
                     ElementBounds.Fixed(EnumDialogArea.LeftTop, x, y, clearW, BarRowHeight).WithFixedPadding(6.0, 2.0),
                     EnumButtonStyle.Normal, ModDbBrowserUi.ClearKey);
 
@@ -675,7 +689,9 @@ namespace BetterMods.Gui
             values = new string[distinct.Count + 1];
             names = new string[distinct.Count + 1];
             values[0] = "";
-            names[0] = side ? "All sides" : "All types";
+            names[0] = side
+                ? Tr.T("All sides") // tr: mods for the client, the server or both; max 12
+                : Tr.T("All types"); // tr: mods, external tools, themes; max 15
 
             selectedIndex = 0;
             for (int i = 0; i < distinct.Count; i++)
@@ -689,6 +705,15 @@ namespace BetterMods.Gui
             }
         }
 
+        /// <summary>
+        /// A label in front of a control, cut to its fixed room of <paramref name="width"/> (unscaled) plus the
+        /// 4 before the control: a longer one, which only a translation is, would be drawn under it.
+        /// </summary>
+        internal static string BarLabel(string label, CairoFont font, double width)
+        {
+            return ModCellLayout.Elide(label, font, GuiElement.scaled(width + 4.0));
+        }
+
         private static void AddLabeledDropDown(
             GuiComposer composer, CairoFont labelFont, string label, double labelWidth,
             string[] values, string[] names, int selectedIndex, SelectionChangedDelegate onSel,
@@ -697,7 +722,7 @@ namespace BetterMods.Gui
             double unitWidth = labelWidth + 4.0 + ddWidth;
             WrapIfNeeded(ref x, ref y, right, left, unitWidth);
 
-            composer.AddStaticText(label, labelFont,
+            composer.AddStaticText(BarLabel(label, labelFont, labelWidth), labelFont,
                 ElementBounds.Fixed(EnumDialogArea.LeftTop, x, y + 6.0, labelWidth, 18.0));
             composer.AddDropDown(values, names, Math.Clamp(selectedIndex, 0, Math.Max(0, values.Length - 1)), onSel,
                 ElementBounds.Fixed(EnumDialogArea.LeftTop, x + labelWidth + 4.0, y, ddWidth, BarRowHeight), key);
@@ -713,7 +738,7 @@ namespace BetterMods.Gui
             double unitWidth = labelWidth + 4.0 + ddWidth;
             WrapIfNeeded(ref x, ref y, right, left, unitWidth);
 
-            composer.AddStaticText(label, labelFont,
+            composer.AddStaticText(BarLabel(label, labelFont, labelWidth), labelFont,
                 ElementBounds.Fixed(EnumDialogArea.LeftTop, x, y + 6.0, labelWidth, 18.0));
             composer.AddMultiSelectDropDown(values, names, -1, onSel,
                 ElementBounds.Fixed(EnumDialogArea.LeftTop, x + labelWidth + 4.0, y, ddWidth, BarRowHeight), key);

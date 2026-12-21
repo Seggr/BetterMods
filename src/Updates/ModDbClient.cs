@@ -6,15 +6,37 @@ using System.Net.Http;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
+using BetterMods.Localization;
 
 namespace BetterMods.Updates
 {
-    /// <summary>A mod DB request that failed in a way worth telling the player about, ASCII only.</summary>
+    /// <summary>A mod DB request that failed in a way worth telling the player about.</summary>
     public sealed class ModDbException : Exception
     {
-        public ModDbException(string message)
-            : base(message)
+        /// <summary>What went wrong, for the player; <see cref="Exception.Message"/> is its English.</summary>
+        public readonly TrMessage Text;
+
+        public ModDbException(Func<string> build)
+            : this(Tr.Both(build))
         {
+        }
+
+        /// <summary>English only: for a request whose failures are logged and never shown (logos, images, comment authors).</summary>
+        public ModDbException(string logged)
+            : this(TrMessage.Raw(logged))
+        {
+        }
+
+        private ModDbException(TrMessage text)
+            : base(text.English)
+        {
+            Text = text;
+        }
+
+        /// <summary>Why a request failed: a <see cref="ModDbException"/>'s own text, else "unexpected error".</summary>
+        public static TrMessage Reason(Exception e)
+        {
+            return e?.GetBaseException() is ModDbException known ? known.Text : Tr.Both(() => Tr.T("unexpected error"));
         }
     }
 
@@ -94,19 +116,19 @@ namespace BetterMods.Updates
                 using HttpResponseMessage response = await Http.Value.GetAsync(uri, HttpCompletionOption.ResponseContentRead, timeout.Token).ConfigureAwait(false);
                 if (!response.IsSuccessStatusCode)
                 {
-                    throw new ModDbException("the mod DB answered HTTP " + (int)response.StatusCode);
+                    throw new ModDbException(() => Tr.T("the mod DB answered HTTP {0}", (int)response.StatusCode));
                 }
 
                 string body = await response.Content.ReadAsStringAsync(timeout.Token).ConfigureAwait(false);
-                return ModUpdateRules.ParseInstallInformation(body) ?? throw new ModDbException("the mod DB answer could not be read");
+                return ModUpdateRules.ParseInstallInformation(body) ?? throw new ModDbException(() => Tr.T("the mod DB answer could not be read"));
             }
             catch (OperationCanceledException) when (!cancel.IsCancellationRequested)
             {
-                throw new ModDbException("the mod DB did not answer in time");
+                throw new ModDbException(() => Tr.T("the mod DB did not answer in time"));
             }
             catch (HttpRequestException e)
             {
-                throw new ModDbException("the mod DB could not be reached (" + ModUpdateRules.AsciiLine(e.Message, 80) + ")");
+                throw new ModDbException(() => Tr.T("the mod DB could not be reached ({0})", ModUpdateRules.DisplayLine(e.Message, 80)));
             }
         }
 
@@ -128,18 +150,18 @@ namespace BetterMods.Updates
                 if (response.StatusCode == HttpStatusCode.NotFound) return null;
                 if (!response.IsSuccessStatusCode)
                 {
-                    throw new ModDbException("the mod DB answered HTTP " + (int)response.StatusCode);
+                    throw new ModDbException(() => Tr.T("the mod DB answered HTTP {0}", (int)response.StatusCode));
                 }
 
                 return await response.Content.ReadAsStringAsync(timeout.Token).ConfigureAwait(false);
             }
             catch (OperationCanceledException) when (!cancel.IsCancellationRequested)
             {
-                throw new ModDbException("the mod DB did not answer in time");
+                throw new ModDbException(() => Tr.T("the mod DB did not answer in time"));
             }
             catch (HttpRequestException e)
             {
-                throw new ModDbException("the mod DB could not be reached (" + ModUpdateRules.AsciiLine(e.Message, 80) + ")");
+                throw new ModDbException(() => Tr.T("the mod DB could not be reached ({0})", ModUpdateRules.DisplayLine(e.Message, 80)));
             }
         }
 
@@ -167,18 +189,18 @@ namespace BetterMods.Updates
                 using HttpResponseMessage response = await Http.Value.GetAsync(uri, HttpCompletionOption.ResponseContentRead, timeout.Token).ConfigureAwait(false);
                 if (!response.IsSuccessStatusCode)
                 {
-                    throw new ModDbException("the mod DB answered HTTP " + (int)response.StatusCode);
+                    throw new ModDbException(() => Tr.T("the mod DB answered HTTP {0}", (int)response.StatusCode));
                 }
 
                 return await response.Content.ReadAsStringAsync(timeout.Token).ConfigureAwait(false);
             }
             catch (OperationCanceledException) when (!cancel.IsCancellationRequested)
             {
-                throw new ModDbException("the mod DB did not answer in time");
+                throw new ModDbException(() => Tr.T("the mod DB did not answer in time"));
             }
             catch (HttpRequestException e)
             {
-                throw new ModDbException("the mod DB could not be reached (" + ModUpdateRules.AsciiLine(e.Message, 80) + ")");
+                throw new ModDbException(() => Tr.T("the mod DB could not be reached ({0})", ModUpdateRules.DisplayLine(e.Message, 80)));
             }
         }
 
@@ -202,18 +224,18 @@ namespace BetterMods.Updates
                 if (response.StatusCode == HttpStatusCode.NotFound) return null;
                 if (!response.IsSuccessStatusCode)
                 {
-                    throw new ModDbException("the mod DB answered HTTP " + (int)response.StatusCode);
+                    throw new ModDbException(() => Tr.T("the mod DB answered HTTP {0}", (int)response.StatusCode));
                 }
 
                 return await response.Content.ReadAsStringAsync(timeout.Token).ConfigureAwait(false);
             }
             catch (OperationCanceledException) when (!cancel.IsCancellationRequested)
             {
-                throw new ModDbException("the mod DB did not answer in time");
+                throw new ModDbException(() => Tr.T("the mod DB did not answer in time"));
             }
             catch (HttpRequestException e)
             {
-                throw new ModDbException("the mod DB could not be reached (" + ModUpdateRules.AsciiLine(e.Message, 80) + ")");
+                throw new ModDbException(() => Tr.T("the mod DB could not be reached ({0})", ModUpdateRules.DisplayLine(e.Message, 80)));
             }
         }
 
@@ -230,7 +252,7 @@ namespace BetterMods.Updates
         public static async Task<string> FetchModPageHtmlAsync(string modDbUrl, string pageUrl, CancellationToken cancel)
         {
             string root = ModUpdateRules.HttpsModDbRoot(modDbUrl);
-            if (root == null) throw new ModDbException("the configured mod DB address is not https");
+            if (root == null) throw new ModDbException(() => Tr.T("the configured mod DB address is not https"));
             if (!Uri.TryCreate(pageUrl, UriKind.Absolute, out Uri uri) || uri.Scheme != Uri.UriSchemeHttps)
             {
                 throw new ModDbException("the mod page address is not https");
@@ -283,7 +305,7 @@ namespace BetterMods.Updates
             }
             catch (HttpRequestException e)
             {
-                throw new ModDbException("the mod page could not be reached (" + ModUpdateRules.AsciiLine(e.Message, 80) + ")");
+                throw new ModDbException("the mod page could not be reached (" + ModUpdateRules.DisplayLine(e.Message, 80) + ")");
             }
         }
 
@@ -303,18 +325,18 @@ namespace BetterMods.Updates
                 using HttpResponseMessage response = await Http.Value.GetAsync(uri, HttpCompletionOption.ResponseContentRead, timeout.Token).ConfigureAwait(false);
                 if (!response.IsSuccessStatusCode)
                 {
-                    throw new ModDbException("the mod DB answered HTTP " + (int)response.StatusCode);
+                    throw new ModDbException(() => Tr.T("the mod DB answered HTTP {0}", (int)response.StatusCode));
                 }
 
                 return await response.Content.ReadAsStringAsync(timeout.Token).ConfigureAwait(false);
             }
             catch (OperationCanceledException) when (!cancel.IsCancellationRequested)
             {
-                throw new ModDbException("the mod DB did not answer in time");
+                throw new ModDbException(() => Tr.T("the mod DB did not answer in time"));
             }
             catch (HttpRequestException e)
             {
-                throw new ModDbException("the mod DB could not be reached (" + ModUpdateRules.AsciiLine(e.Message, 80) + ")");
+                throw new ModDbException(() => Tr.T("the mod DB could not be reached ({0})", ModUpdateRules.DisplayLine(e.Message, 80)));
             }
         }
 
@@ -376,7 +398,7 @@ namespace BetterMods.Updates
             }
             catch (HttpRequestException e)
             {
-                throw new ModDbException("the logo could not be reached (" + ModUpdateRules.AsciiLine(e.Message, 80) + ")");
+                throw new ModDbException("the logo could not be reached (" + ModUpdateRules.DisplayLine(e.Message, 80) + ")");
             }
         }
 
@@ -444,7 +466,7 @@ namespace BetterMods.Updates
             }
             catch (HttpRequestException e)
             {
-                throw new ModDbException("the image could not be reached (" + ModUpdateRules.AsciiLine(e.Message, 80) + ")");
+                throw new ModDbException("the image could not be reached (" + ModUpdateRules.DisplayLine(e.Message, 80) + ")");
             }
         }
 
@@ -466,18 +488,18 @@ namespace BetterMods.Updates
 
                 if (!response.IsSuccessStatusCode)
                 {
-                    throw new ModDbException("the download answered HTTP " + (int)response.StatusCode);
+                    throw new ModDbException(() => Tr.T("the download answered HTTP {0}", (int)response.StatusCode));
                 }
 
                 // The /download/... address redirects to the CDN; verified live, but it is the FINAL
                 // address that decides who we actually took bytes from.
                 if (!ModUpdateRules.IsAllowedDownloadUri(response.RequestMessage?.RequestUri))
                 {
-                    throw new ModDbException("the download was redirected away from the official mod DB");
+                    throw new ModDbException(() => Tr.T("the download was redirected away from the official mod DB"));
                 }
 
                 long? announced = response.Content.Headers.ContentLength;
-                if (announced > MaxDownloadBytes) throw new ModDbException("the download is unreasonably large");
+                if (announced > MaxDownloadBytes) throw new ModDbException(() => Tr.T("the download is unreasonably large"));
 
                 long written = 0;
                 using (Stream source = await response.Content.ReadAsStreamAsync(timeout.Token).ConfigureAwait(false))
@@ -488,7 +510,7 @@ namespace BetterMods.Updates
                     while ((read = await source.ReadAsync(buffer, 0, buffer.Length, timeout.Token).ConfigureAwait(false)) > 0)
                     {
                         written += read;
-                        if (written > MaxDownloadBytes) throw new ModDbException("the download is unreasonably large");
+                        if (written > MaxDownloadBytes) throw new ModDbException(() => Tr.T("the download is unreasonably large"));
 
                         await target.WriteAsync(buffer, 0, read, timeout.Token).ConfigureAwait(false);
                     }
@@ -499,22 +521,22 @@ namespace BetterMods.Updates
 
                 if (announced.HasValue && written != announced.Value)
                 {
-                    throw new ModDbException("the download was cut short");
+                    throw new ModDbException(() => Tr.T("the download was cut short"));
                 }
 
-                if (written == 0) throw new ModDbException("the download was empty");
+                if (written == 0) throw new ModDbException(() => Tr.T("the download was empty"));
             }
             catch (OperationCanceledException) when (!cancel.IsCancellationRequested)
             {
-                throw new ModDbException("the download timed out");
+                throw new ModDbException(() => Tr.T("the download timed out"));
             }
             catch (HttpRequestException e)
             {
-                throw new ModDbException("the download failed (" + ModUpdateRules.AsciiLine(e.Message, 80) + ")");
+                throw new ModDbException(() => Tr.T("the download failed ({0})", ModUpdateRules.DisplayLine(e.Message, 80)));
             }
             catch (IOException e)
             {
-                throw new ModDbException("the download could not be written (" + ModUpdateRules.AsciiLine(e.Message, 80) + ")");
+                throw new ModDbException(() => Tr.T("the download could not be written ({0})", ModUpdateRules.DisplayLine(e.Message, 80)));
             }
         }
 
@@ -530,7 +552,7 @@ namespace BetterMods.Updates
             if (!Uri.TryCreate(root, UriKind.Absolute, out Uri baseUri)
                 || (baseUri.Scheme != Uri.UriSchemeHttps && baseUri.Scheme != Uri.UriSchemeHttp))
             {
-                throw new ModDbException("the configured mod DB address is not a web address");
+                throw new ModDbException(() => Tr.T("the configured mod DB address is not a web address"));
             }
 
             return new Uri(new Uri(baseUri, "api/"), action);

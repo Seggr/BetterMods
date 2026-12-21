@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using BetterMods.Localization;
 using Newtonsoft.Json.Linq;
 
 namespace BetterMods.Config
@@ -14,10 +15,10 @@ namespace BetterMods.Config
     public static class SettingsTabsApiRules
     {
         /// <summary>A setting's error when it is shown read-only (a server file on a multiplayer server).</summary>
-        public const string ReadOnlyError = "Server setting: edit it on the server";
+        public static string ReadOnlyError => Tr.T("Server setting: edit it on the server");
 
         /// <summary>The label added after a dropdown's choices for a file value that is none of them.</summary>
-        public const string StrayChoiceSuffix = " (not a listed choice)";
+        public static string StrayChoiceSuffix => " " + Tr.T("(not a listed choice)"); // tr: after the value in a dropdown
 
         // ---------------------------------------------------------------- payloads
 
@@ -50,7 +51,7 @@ namespace BetterMods.Config
                 ["declared"] = file?.Model?.Declared ?? false,
                 ["readOnly"] = readOnly,
                 ["applies"] = AppliesName(file?.Model?.Applies ?? ConfigApplies.NextWorldLoad),
-                ["error"] = file == null ? "no file" : file.Document == null ? file.OpenError ?? "the file is missing" : null,
+                ["error"] = file == null ? Tr.T("no file") : file.Document == null ? file.OpenError ?? Tr.T("the file is missing") : null,
                 ["status"] = string.IsNullOrEmpty(file?.Status) ? null : file.Status,
                 ["statusKind"] = StatusKindName(file?.StatusKind ?? ConfigStatusKind.Neutral),
                 ["hasChanges"] = file?.HasChanges ?? false,
@@ -283,7 +284,7 @@ namespace BetterMods.Config
             error = null;
             if (edit == null)
             {
-                error = "no such setting";
+                error = Tr.T("no such setting");
                 return false;
             }
 
@@ -292,7 +293,7 @@ namespace BetterMods.Config
                 case ConfigControl.Switch:
                     if (!(value is bool on))
                     {
-                        error = "expected true or false";
+                        error = Tr.T("expected true or false");
                         return false;
                     }
 
@@ -303,7 +304,7 @@ namespace BetterMods.Config
                 {
                     if (edit.Slider == null || !TryNumber(value, out double number))
                     {
-                        error = "not a number";
+                        error = Tr.T("not a number");
                         return false;
                     }
 
@@ -321,7 +322,7 @@ namespace BetterMods.Config
                 {
                     if (!TryIndex(value, out int index))
                     {
-                        error = "expected the index of a choice";
+                        error = Tr.T("expected the index of a choice");
                         return false;
                     }
 
@@ -339,7 +340,7 @@ namespace BetterMods.Config
                         return true;
                     }
 
-                    error = "not one of the choices";
+                    error = Tr.T("not one of the choices");
                     return false;
                 }
 
@@ -350,14 +351,14 @@ namespace BetterMods.Config
                     else if (edit.Control == ConfigControl.Number && TryNumber(value, out double number)) text = ConfigValueRules.Format(number);
                     else
                     {
-                        error = edit.Control == ConfigControl.Number ? "not a number" : "expected text";
+                        error = edit.Control == ConfigControl.Number ? Tr.T("not a number") : Tr.T("expected text");
                         return false;
                     }
 
                     edit.Text = text;
                     if (edit.TryGetValue(edit.Original, out _, out error)) return true;
 
-                    error = error ?? "not a valid value";
+                    error = error ?? Tr.T("not a valid value");
                     return false;
                 }
             }

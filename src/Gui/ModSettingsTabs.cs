@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using BetterMods.Config;
+using BetterMods.Localization;
 using BetterMods.Updates;
 using Cairo;
 using HarmonyLib;
@@ -206,7 +207,7 @@ namespace BetterMods.Gui
                 List<string> labels = new List<string>(state.Tabs.Count);
                 foreach (ModSettingsTab tab in state.Tabs)
                 {
-                    string label = ModUpdateRules.AsciiLine(ModSettingsTabRules.Label(tab), 80);
+                    string label = ModUpdateRules.DisplayLine(ModSettingsTabRules.Label(tab), 80);
                     double width = Measure(font, label, guiScale) + TabTextPadding;
                     if (width > MaxTabWidth)
                     {
@@ -536,7 +537,7 @@ namespace BetterMods.Gui
                 }
 
                 double y = ContentTop;
-                composer.AddStaticText(ModUpdateRules.AsciiLine(tab.Title, 80), CairoFont.WhiteSmallishText().WithWeight(FontWeight.Bold),
+                composer.AddStaticText(ModUpdateRules.DisplayLine(tab.Title, 80), CairoFont.WhiteSmallishText().WithWeight(FontWeight.Bold),
                     ElementBounds.Fixed(0.0, y, width, TitleHeight));
                 y += TitleHeight + 2.0;
 
@@ -624,7 +625,7 @@ namespace BetterMods.Gui
                 },
                 Confirm = (title, body, confirmLabel, answer) => Ask(settings, state, handler, modId, title, body, confirmLabel, answer),
                 RemoteServer = remote,
-                CancelLabel = "Revert"
+                CancelLabel = () => Tr.T("Revert") // tr: button; drops the unsaved changes; max 11
             });
 
             state.Editors[modId] = created;
@@ -632,7 +633,7 @@ namespace BetterMods.Gui
         }
 
         /// <summary>
-        /// The editor's yes/no question. In game vanilla's <c>GuiDialogConfirm</c> over the escape menu;
+        /// The editor's yes/no question (it has one: the file's comments). In game vanilla's <c>GuiDialogConfirm</c> over the escape menu;
         /// in the main menu a <see cref="GuiScreenBetterModsConfirm"/> over the settings screen, whose
         /// answer loads the settings screen back (which reopens it on Graphics) and then rebuilds the mod
         /// tab. The answer arrives exactly once.
@@ -689,7 +690,7 @@ namespace BetterMods.Gui
 
                         state.CurrentModId = modId;
                         answer?.Invoke(confirmed);
-                    }, manager, screen));
+                    }, manager, screen, PopupKinds.RemoveComments));
                 }
                 catch (Exception e)
                 {

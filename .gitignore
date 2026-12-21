@@ -3,6 +3,7 @@ obj/
 *.user
 .vs/
 docs/moddb/preview.html
+tools/Localization/out/
 
 # Local helper scripts (not part of the public tree)
 build.ps1

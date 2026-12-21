@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using BetterMods.Localization;
 using BetterMods.Profiles;
 using Vintagestory.Client;
 using Vintagestory.Client.NoObf;
@@ -30,14 +31,15 @@ namespace BetterMods.Updates
     /// </summary>
     public static class ModInstallQueue
     {
-        public const string SourceLink = "mod DB link";
-        public const string SourceBrowser = "in-game browser";
+        public const string SourceLink = ModInstallQueueRules.SourceLink;
+        public const string SourceBrowser = ModInstallQueueRules.SourceBrowser;
 
         private sealed class QueueRun
         {
             public string ProfileId;
             public DependencyFixSurface Surface;
             public List<QueueEntry> Entries;
+            public readonly Dictionary<QueueEntry, TrMessage> Errors = new Dictionary<QueueEntry, TrMessage>();
             public readonly List<string> Installed = new List<string>();
             public readonly List<string> Skipped = new List<string>();
             public readonly Queue<string> ToFix = new Queue<string>();
@@ -47,7 +49,7 @@ namespace BetterMods.Updates
         private sealed class Lookup
         {
             public readonly Dictionary<string, ModDbEntry> Answers = new Dictionary<string, ModDbEntry>(StringComparer.OrdinalIgnoreCase);
-            public readonly Dictionary<string, string> Errors = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            public readonly Dictionary<string, TrMessage> Errors = new Dictionary<string, TrMessage>(StringComparer.OrdinalIgnoreCase);
         }
 
         private static List<QueueEntry> entries = new List<QueueEntry>();
@@ -232,17 +234,11 @@ namespace BetterMods.Updates
 
             try
             {
-                string refusal = running != null ? "The queue is already being installed"
-                    : BetterModsModSystem.ClientApi != null ? "Queued mods install from the main menu"
-                    : ModUpdateService.IsInstalling || DependencyFixService.IsRunning ? "Not installing the queue while mods are being installed - try again when it finishes"
-                    : ProfileStore.PersistenceSuspended ? "Not installing the queue - profile config unreadable"
-                    : entries.Count == 0 ? "The install queue is empty"
-                    : ModInstallQueueRules.SelectedCount(entries) == 0 ? "Nothing is ticked - tick the mods to install"
-                    : null;
+                TrMessage refusal = Refusal();
 
                 if (refusal != null)
                 {
-                    SetStatus(refusal, true);
+                    SetStatus(refusal.Local, true);
                     SafeReport(surface, refusal, true);
                     return false;
                 }
@@ -272,7 +268,9 @@ namespace BetterMods.Updates
 
                 BetterModsModSystem.Logger?.Notification("[BetterMods] Installing the queue into profile " + profileId + ": " + string.Join(", ", specs) + "." +
                     (dropped > 0 ? " " + dropped + " unticked " + (dropped == 1 ? "entry" : "entries") + " left the queue." : ""));
-                Report(run, "Installing queued mods: looking up " + targets.Count + " on the mod DB...", false);
+                Report(run, Tr.Both(() => Tr.N(targets.Count, // tr: {0} counts mods
+                    "Installing queued mods: looking up {0} on the mod DB...",
+                    "Installing queued mods: looking up {0} on the mod DB...")), false);
 
                 Task.Run(() => LookUpAsync(specs, modDbUrl, gameVersion))
                     .ContinueWith(task => Post(run, () => OnLookedUp(run, task, gameVersion)), TaskScheduler.Default);
@@ -288,6 +286,19 @@ namespace BetterMods.Updates
             }
         }
 
+        /// <summary>Why "Install selected" cannot run now, or null.</summary>
+        private static TrMessage Refusal()
+        {
+            TrMessage why = Tr.Both(() => running != null ? Tr.T("The queue is already being installed")
+                : BetterModsModSystem.ClientApi != null ? Tr.T("Queued mods install from the main menu")
+                : ModUpdateService.IsInstalling || DependencyFixService.IsRunning ? Tr.T("Not installing the queue while mods are being installed - try again when it finishes")
+                : ProfileStore.PersistenceSuspended ? Tr.T("Not installing the queue - profile config unreadable")
+                : entries.Count == 0 ? Tr.T("The install queue is empty")
+                : ModInstallQueueRules.SelectedCount(entries) == 0 ? Tr.T("Nothing is ticked - tick the mods to install")
+                : null);
+            return why.English == null ? null : why;
+        }
+
         private static async Task<Lookup> LookUpAsync(List<string> specs, string modDbUrl, string gameVersion)
         {
             Lookup lookup = new Lookup();
@@ -301,7 +312,7 @@ namespace BetterMods.Updates
                 }
                 catch (Exception e)
                 {
-                    string reason = e is ModDbException known ? known.Message : "the mod DB lookup failed (" + ModUpdateRules.AsciiLine(e.Message, 80) + ")";
+                    TrMessage reason = e is ModDbException known ? known.Text : Tr.Both(() => Tr.T("the mod DB lookup failed ({0})", ModUpdateRules.DisplayLine(e.Message, 80)));
                     foreach (string spec in chunk) lookup.Errors[ModInstallQueueRules.SpecModId(spec)] = reason;
                 }
             }
@@ -316,7 +327,7 @@ namespace BetterMods.Updates
             Lookup lookup = task.IsCompletedSuccessfully ? task.Result : null;
             if (lookup == null)
             {
-                foreach (QueueEntry entry in run.Entries) Fail(entry, "the mod DB lookup failed (see the log)");
+                foreach (QueueEntry entry in run.Entries) Fail(run, entry, Tr.Both(() => Tr.T("the mod DB lookup failed (see the log)")));
                 if (task.Exception != null) BetterModsModSystem.Logger?.Error(task.Exception.GetBaseException());
                 Finish(run);
                 return;
@@ -335,7 +346,7 @@ namespace BetterMods.Updates
                 // Without the installed list nothing can be skipped or pinned correctly: stop here.
                 BetterModsModSystem.Logger?.Error("[BetterMods] Could not read the installed mods for the install queue.");
                 BetterModsModSystem.Logger?.Error(e);
-                foreach (QueueEntry entry in run.Entries) Fail(entry, "the installed mods could not be read");
+                foreach (QueueEntry entry in run.Entries) Fail(run, entry, Tr.Both(() => Tr.T("the installed mods could not be read")));
                 Finish(run);
                 return;
             }
@@ -346,17 +357,21 @@ namespace BetterMods.Updates
                 // Replaced by a newer request while the lookup ran: the new entry waits for the next run.
                 if (!entries.Contains(entry)) continue;
 
-                if (lookup.Errors.TryGetValue(entry.ModId, out string lookupError))
+                if (lookup.Errors.TryGetValue(entry.ModId, out TrMessage lookupError))
                 {
-                    Fail(entry, lookupError);
+                    Fail(run, entry, lookupError);
                     continue;
                 }
 
                 lookup.Answers.TryGetValue(entry.ModId, out ModDbEntry answer);
-                string version = ModInstallQueueRules.ResolveVersion(entry.Version, answer, gameVersion, out string error);
+                string version = ModInstallQueueRules.ResolveVersion(entry.Version, answer, gameVersion, out _);
                 if (version == null)
                 {
-                    Fail(entry, error);
+                    Fail(run, entry, Tr.Both(() =>
+                    {
+                        ModInstallQueueRules.ResolveVersion(entry.Version, answer, gameVersion, out string error);
+                        return error;
+                    }));
                     continue;
                 }
 
@@ -389,16 +404,16 @@ namespace BetterMods.Updates
                 return;
             }
 
-            Report(run, "Installing queued mods: " + string.Join(", ", releases.Select(r => r.ModId + " " + r.Version)) + "...", false);
+            Report(run, Tr.Both(() => Tr.T("Installing queued mods: {0}...", string.Join(", ", releases.Select(r => r.ModId + " " + r.Version)))), false);
 
             bool started = ModUpdateService.StartDependencyInstall(releases, run.ProfileId,
-                results => Post(run, () => OnInstalled(run, results)), "Installing queued mods");
+                results => Post(run, () => OnInstalled(run, results)), Tr.T("Installing queued mods"));
 
             if (!started)
             {
                 foreach (QueueEntry entry in run.Entries.Where(e => e.State == QueueEntryState.Installing))
                 {
-                    Fail(entry, "the download could not start (another install is running, or the profile config is unreadable) - try again");
+                    Fail(run, entry, Tr.Both(() => Tr.T("the download could not start (another install is running, or the profile config is unreadable) - try again")));
                 }
 
                 Finish(run);
@@ -417,7 +432,7 @@ namespace BetterMods.Updates
 
                 if (result.InstalledKey == null)
                 {
-                    Fail(entry, "the download of " + result.Version + " failed: " + (result.Error ?? "unexpected error"));
+                    Fail(run, entry, Tr.Both(() => Tr.T("the download of {0} failed: {1}", result.Version, result.Error?.Current ?? Tr.T("unexpected error"))));
                     continue;
                 }
 
@@ -435,7 +450,7 @@ namespace BetterMods.Updates
             // Anything the installer did not report on.
             foreach (QueueEntry entry in run.Entries.Where(e => e.State == QueueEntryState.Installing && entries.Contains(e)).ToList())
             {
-                Fail(entry, "the installer did not report on it");
+                Fail(run, entry, Tr.Both(() => Tr.T("the installer did not report on it")));
             }
 
             Stamp++;
@@ -491,12 +506,13 @@ namespace BetterMods.Updates
             running = null;
 
             int failed = run.Entries.Count(e => e.State == QueueEntryState.Failed && entries.Contains(e));
-            string summary = ModInstallQueueRules.RunSummary(run.Installed, run.Skipped, failed, run.DependencyProblems, out bool isError);
+            bool isError = false;
+            TrMessage summary = Tr.Both(() => ModInstallQueueRules.RunSummary(run.Installed, run.Skipped, failed, run.DependencyProblems, out isError));
 
-            BetterModsModSystem.Logger?.Notification("[BetterMods] Install queue: " + summary);
+            BetterModsModSystem.Logger?.Notification("[BetterMods] Install queue: " + summary.English);
             foreach (QueueEntry entry in run.Entries.Where(e => e.State == QueueEntryState.Failed))
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods]   not installed - " + entry.ModId + ": " + entry.Error);
+                BetterModsModSystem.Logger?.Warning("[BetterMods]   not installed - " + entry.ModId + ": " + ErrorLine(run.Errors[entry].English));
             }
 
             // Before the report: the panel reads these on its next frame. The summary also goes to the mods
@@ -518,32 +534,37 @@ namespace BetterMods.Updates
 
             foreach (QueueEntry entry in run.Entries.Where(x => x.State == QueueEntryState.Resolving || x.State == QueueEntryState.Installing))
             {
-                Fail(entry, "unexpected error, see the log");
+                Fail(run, entry, Tr.Both(() => Tr.T("unexpected error, see the log")));
             }
 
             Finish(run);
         }
 
-        private static void Fail(QueueEntry entry, string error)
+        private static void Fail(QueueRun run, QueueEntry entry, TrMessage error)
         {
+            if (string.IsNullOrWhiteSpace(error?.English)) error = Tr.Both(() => Tr.T("unexpected error"));
+
+            run.Errors[entry] = error;
             entry.State = QueueEntryState.Failed;
-            entry.Error = ModUpdateRules.AsciiLine(string.IsNullOrWhiteSpace(error) ? "unexpected error" : error, 200);
+            entry.Error = ErrorLine(error.Local);
         }
+
+        private static string ErrorLine(string error) => ModUpdateRules.DisplayLine(error, 200);
 
         private static void SetStatus(string text, bool isError)
         {
-            StatusLine = string.IsNullOrWhiteSpace(text) ? null : ModUpdateRules.AsciiLine(text, 300);
+            StatusLine = string.IsNullOrWhiteSpace(text) ? null : ModUpdateRules.DisplayLine(text, 300);
             StatusIsError = isError;
             Stamp++;
         }
 
-        private static void Report(QueueRun run, string text, bool isError)
+        private static void Report(QueueRun run, TrMessage text, bool isError)
         {
-            SetStatus(text, isError);
+            SetStatus(text.Local, isError);
             SafeReport(run.Surface, text, isError);
         }
 
-        private static void SafeReport(DependencyFixSurface surface, string text, bool isError)
+        private static void SafeReport(DependencyFixSurface surface, TrMessage text, bool isError)
         {
             try
             {

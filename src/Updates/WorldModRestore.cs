@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using BetterMods.Gui;
+using BetterMods.Localization;
 using BetterMods.Profiles;
 using HarmonyLib;
 using Vintagestory.API.Common;
@@ -37,6 +38,12 @@ namespace BetterMods.Updates
     /// </summary>
     public static class WorldModRestore
     {
+        /// <summary>A line for a run's log and its window; <paramref name="step"/> builds the text and may run twice.</summary>
+        private static TrMessage Line(Func<string> step)
+        {
+            return Tr.Both(() => "[BetterMods] " + Tr.T("Restore: {0}", step())); // tr: a line of a log about downloading a world's mods; {0} is what happened
+        }
+
         private sealed class RestoreRun
         {
             public ScreenManager Manager;
@@ -52,7 +59,7 @@ namespace BetterMods.Updates
             /// <summary>Downloads are done; the dependency fixer is running.</summary>
             public bool Fixing;
 
-            public string Status = "Looking up the mods on the mod DB...";
+            public string Status = Tr.T("Looking up the mods on the mod DB...");
 
             public readonly List<RestoreMod> Installed = new List<RestoreMod>();
             public readonly List<KeyValuePair<string, string>> Failed = new List<KeyValuePair<string, string>>();
@@ -134,8 +141,8 @@ namespace BetterMods.Updates
                 screenManager.LoadScreen(new GuiScreenBetterModsConfirm(
                     WorldRestoreRules.PromptTitle(missing.Count),
                     WorldRestoreRules.PromptBody(info.WorldName, missing, target.Name, restartNotice),
-                    "Download and play",
-                    "Play anyway",
+                    Tr.T("Download and play"),
+                    Tr.T("Play anyway"),
                     choice => OnOfferAnswer(screenManager, parent, info.WorldName, missing, target, resume, choice),
                     screenManager,
                     parent));
@@ -211,7 +218,7 @@ namespace BetterMods.Updates
         private static void Start(
             ScreenManager screenManager, GuiScreen parent, string worldName, List<RestoreMod> missing, ModProfile target, Action<List<string>> resume)
         {
-            string title = WorldRestoreRules.OperationTitle + (string.IsNullOrWhiteSpace(worldName) ? "" : " '" + worldName.Trim() + "'");
+            TrMessage title = Tr.Both(() => WorldRestoreRules.OperationTitle + (string.IsNullOrWhiteSpace(worldName) ? "" : " '" + worldName.Trim() + "'"));
             RestoreRun run = new RestoreRun
             {
                 Manager = screenManager,
@@ -224,13 +231,13 @@ namespace BetterMods.Updates
                 Mods = missing
             };
 
-            run.Log.Info("[BetterMods] Restore: downloading " + string.Join(", ", WorldRestoreRules.Keys(missing)) +
-                         " for world '" + worldName + "' into profile '" + target.Name + "'.");
+            run.Log.Info(Line(() => Tr.T("downloading {0} for world '{1}' into profile '{2}'.", // tr: a list of mods, a world, a profile
+                string.Join(", ", WorldRestoreRules.Keys(missing)), worldName, target.Name)));
 
-            string refusal = running != null ? "another restore is running"
+            TrMessage refusal = running != null ? Tr.Both(() => Tr.T("another restore is running"))
                 : ModUpdateService.IsInstalling || DependencyFixService.IsRunning || ModInstallQueue.IsRunning || ModFilePurger.IsRunning
-                    ? "BetterMods is busy installing or removing mods - try again when it finishes"
-                : ProfileStore.PersistenceSuspended ? "the profile config is unreadable"
+                    ? Tr.Both(() => Tr.T("BetterMods is busy installing or removing mods - try again when it finishes"))
+                : ProfileStore.PersistenceSuspended ? Tr.Both(() => Tr.T("the profile config is unreadable"))
                 : null;
 
             if (refusal != null)
@@ -250,15 +257,15 @@ namespace BetterMods.Updates
             }).ToList();
 
             running = run;
-            run.Progress = new GuiScreenBetterModsProgress(title, () => StatusOf(run), screenManager, parent);
+            run.Progress = new GuiScreenBetterModsProgress(title.Local, () => StatusOf(run), screenManager, parent);
             screenManager.LoadScreen(run.Progress);
 
             bool started = ModUpdateService.StartDependencyInstall(releases, run.ProfileId,
-                results => OnInstalled(run, results), "Restoring mods for this world");
+                results => OnInstalled(run, results), Tr.T("Restoring mods for this world"));
 
             if (!started)
             {
-                FailAll(run, "the download could not start (another install is running, or the profile config is unreadable) - try again");
+                FailAll(run, Tr.Both(() => Tr.T("the download could not start (another install is running, or the profile config is unreadable) - try again")));
                 Fail(run);
             }
         }
@@ -287,11 +294,11 @@ namespace BetterMods.Updates
                     {
                         run.Installed.Add(mod);
                         run.ToFix.Enqueue(mod.ModId);
-                        run.Log.Info("[BetterMods] Restore: installed " + result.InstalledKey + " and switched it on in profile '" + run.ProfileName + "'.");
+                        run.Log.Info(Line(() => Tr.T("installed {0} and switched it on in profile '{1}'.", result.InstalledKey, run.ProfileName)));
                         continue;
                     }
 
-                    string error = result == null ? "the installer did not report on it" : result.Error ?? "unexpected error";
+                    TrMessage error = result == null ? Tr.Both(() => Tr.T("the installer did not report on it")) : result.Error;
                     AddFailure(run, mod, error);
                 }
 
@@ -322,11 +329,11 @@ namespace BetterMods.Updates
             string modId = run.ToFix.Dequeue();
             bool done = false;
 
-            void Next(bool problem, string text)
+            void Next(bool problem, TrMessage text)
             {
                 if (done) return;
                 done = true;
-                if (problem) run.DependencyProblems.Add(string.IsNullOrWhiteSpace(text) ? "the dependencies of " + modId + " could not be fixed" : text);
+                if (problem) run.DependencyProblems.Add(string.IsNullOrWhiteSpace(text?.Local) ? Tr.T("the dependencies of {0} could not be fixed", modId) : text.Local);
                 Post(run, () => NextFix(run));
             }
 
@@ -340,15 +347,16 @@ namespace BetterMods.Updates
                 Confirm = (title, body, label, answer) => ConfirmOverProgress(run, title, body, label, answer),
                 Report = (text, isError) =>
                 {
-                    run.Status = ModUpdateRules.AsciiLine(text, 300);
-                    if (isError) run.Log.Warning("[BetterMods] Restore: " + text);
-                    else run.Log.Info("[BetterMods] Restore: " + text);
+                    run.Status = ModUpdateRules.DisplayLine(text.Local, 300);
+                    TrMessage line = Line(() => text.Current);
+                    if (isError) run.Log.Warning(line);
+                    else run.Log.Info(line);
 
                     if (!DependencyFixService.IsRunning) Next(isError, text);
                 }
             };
 
-            run.Status = "Checking the dependencies of " + modId + "...";
+            run.Status = Tr.T("Checking the dependencies of {0}...", modId);
             bool started = DependencyFixService.Start(modId, run.ProfileId, surface);
             if (!started) Next(true, null);
         }
@@ -368,15 +376,15 @@ namespace BetterMods.Updates
                         }
                         catch (Exception e)
                         {
-                            run.Log.Error("[BetterMods] Restore: could not return to the progress window.", e);
+                            run.Log.Error(Line(() => Tr.T("could not return to the progress window.")), e);
                         }
 
                         answer?.Invoke(confirmed);
-                    }, run.Manager, run.Progress));
+                    }, run.Manager, run.Progress, PopupKinds.InstallOtherGameVersion));
                 }
                 catch (Exception e)
                 {
-                    run.Log.Error("[BetterMods] Restore: could not ask a dependency question; declining it.", e);
+                    run.Log.Error(Line(() => Tr.T("could not ask a dependency question; declining it.")), e);
                     try
                     {
                         answer?.Invoke(false);
@@ -402,15 +410,16 @@ namespace BetterMods.Updates
 
             List<string> restored = run.Installed.Select(WorldRestoreRules.Display).ToList();
             string restartNotice = RestartNotice(run.Installed);
+            string restoredKeys = string.Join(", ", WorldRestoreRules.Keys(run.Installed));
             if (restartNotice != null)
             {
-                run.Log.Warning("[BetterMods] Restore: restored " + string.Join(", ", WorldRestoreRules.Keys(run.Installed)) + ". " + restartNotice);
+                run.Log.Warning(Line(() => Tr.T("restored {0}.", restoredKeys) + " " + RestartNotice(run.Installed))); // tr: {0} lists mods
                 ShowRestartNeeded(run, restored, restartNotice);
                 return;
             }
 
-            run.Log.Info("[BetterMods] Restore: restored " + string.Join(", ", WorldRestoreRules.Keys(run.Installed)) + "; starting the world.");
-            BetterModsToast.ShowInfo(WorldRestoreRules.SuccessToastText(run.Installed.Count), ModUpdateRules.AsciiLine(run.WorldName, 60));
+            run.Log.Info(Line(() => Tr.T("restored {0}; starting the world.", restoredKeys))); // tr: {0} lists mods
+            BetterModsToast.ShowInfo(WorldRestoreRules.SuccessToastText(run.Installed.Count), ModUpdateRules.DisplayLine(run.WorldName, 60));
 
             // Next frame: the installer's own end of run (its status, the restart check) is over by then.
             Post(run, () => run.Resume(null));
@@ -426,14 +435,14 @@ namespace BetterMods.Updates
 
             ScreenManager manager = run.Manager;
             int total = run.Mods.Count;
-            string toast = WorldRestoreRules.FailureToastText(run.Failed.Count > 0 ? run.Failed.Count : run.DependencyProblems.Count,
-                run.Failed.Count > 0 ? total : 0);
+            TrMessage toast = Tr.Both(() => WorldRestoreRules.FailureToastText(run.Failed.Count > 0 ? run.Failed.Count : run.DependencyProblems.Count,
+                run.Failed.Count > 0 ? total : 0));
 
-            run.Log.Info("[BetterMods] Restore: told the player - " + toast + "; the world was not started.");
+            run.Log.Info(Line(() => Tr.T("told the player - {0}; the world was not started.", toast)));
 
             try
             {
-                BetterModsToast.ShowError(toast, WorldRestoreRules.ToastDetail, () =>
+                BetterModsToast.ShowError(toast.Local, WorldRestoreRules.ToastDetail, () =>
                 {
                     GuiScreen current = CurrentScreenRef?.Invoke(manager);
                     GuiScreenBetterModsLog.Open(manager, current, run.Log);
@@ -452,14 +461,15 @@ namespace BetterMods.Updates
                 manager.LoadScreen(new GuiScreenBetterModsConfirm(
                     WorldRestoreRules.FailureTitle,
                     WorldRestoreRules.FailureBody(run.Failed, restored, run.ProfileName, run.DependencyProblems),
-                    "Play anyway",
+                    Tr.T("Play anyway"),
                     null,
                     choice =>
                     {
                         if (choice == BetterModsConfirmChoice.Confirm)
                         {
-                            run.Log.Info("[BetterMods] Restore: the player chose to play without " +
-                                         (playWithout.Count > 0 ? string.Join(", ", playWithout) : "the unfixed dependencies") + ".");
+                            run.Log.Info(Line(() => (playWithout.Count > 0
+                                ? Tr.T("the player chose to play without {0}.", string.Join(", ", playWithout)) // tr: {0} lists mods
+                                : Tr.T("the player chose to play without the unfixed dependencies."))));
                             run.Resume(playWithout);
                         }
                         else
@@ -472,7 +482,7 @@ namespace BetterMods.Updates
             }
             catch (Exception e)
             {
-                run.Log.Error("[BetterMods] Restore: could not show what went wrong; returning to the world list.", e);
+                run.Log.Error(Line(() => Tr.T("could not show what went wrong; returning to the world list.")), e);
                 BackToWorldList(manager);
             }
         }
@@ -490,7 +500,7 @@ namespace BetterMods.Updates
                 manager.LoadScreen(new GuiScreenBetterModsConfirm(
                     WorldRestoreRules.RestartTitle,
                     WorldRestoreRules.RestartBody(restored, restartNotice),
-                    "Play anyway",
+                    Tr.T("Play anyway"),
                     null,
                     choice =>
                     {
@@ -499,38 +509,39 @@ namespace BetterMods.Updates
                     },
                     manager,
                     run.Parent,
-                    cancelLabel: "Back"));
+                    cancelLabel: Tr.T("Back")));
             }
             catch (Exception e)
             {
-                run.Log.Error("[BetterMods] Restore: could not show the restart notice; returning to the world list.", e);
+                run.Log.Error(Line(() => Tr.T("could not show the restart notice; returning to the world list.")), e);
                 BackToWorldList(manager);
             }
         }
 
-        private static void AddFailure(RestoreRun run, RestoreMod mod, string error)
+        private static void AddFailure(RestoreRun run, RestoreMod mod, TrMessage error)
         {
-            string reason = ModUpdateRules.AsciiLine(string.IsNullOrWhiteSpace(error) ? "unexpected error" : error, 200);
-            run.Failed.Add(new KeyValuePair<string, string>(mod.ModId + " " + mod.Version, reason));
+            if (string.IsNullOrWhiteSpace(error?.English)) error = Tr.Both(() => Tr.T("unexpected error"));
+            TrMessage reason = Tr.Both(() => ModUpdateRules.DisplayLine(error.Current, 200));
+            run.Failed.Add(new KeyValuePair<string, string>(mod.ModId + " " + mod.Version, reason.Local));
             run.FailedKeys.Add(mod.Key);
-            run.Log.Error("[BetterMods] Restore: could not install " + mod.Key + ": " + reason);
+            run.Log.Error(Line(() => Tr.T("could not install {0}: {1}", mod.Key, reason)));
         }
 
-        private static void FailAll(RestoreRun run, string reason)
+        private static void FailAll(RestoreRun run, TrMessage reason)
         {
             foreach (RestoreMod mod in run.Mods) AddFailure(run, mod, reason);
         }
 
         private static void Abort(RestoreRun run, Exception e)
         {
-            run.Log.Error("[BetterMods] Restore: unexpected error.", e);
+            run.Log.Error(Line(() => Tr.T("unexpected error.")), e);
 
             foreach (RestoreMod mod in run.Mods)
             {
-                if (!run.Installed.Contains(mod) && !run.FailedKeys.Contains(mod.Key)) AddFailure(run, mod, "unexpected error, see the log");
+                if (!run.Installed.Contains(mod) && !run.FailedKeys.Contains(mod.Key)) AddFailure(run, mod, Tr.Both(() => Tr.T("unexpected error, see the log")));
             }
 
-            if (run.Failed.Count == 0) run.DependencyProblems.Add("unexpected error, see the log");
+            if (run.Failed.Count == 0) run.DependencyProblems.Add(Tr.T("unexpected error, see the log"));
             Fail(run);
         }
 

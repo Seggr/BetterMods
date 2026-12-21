@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using BetterMods.Config;
+using BetterMods.Localization;
 using BetterMods.Profiles;
 using BetterMods.Updates;
 using Vintagestory.API.Client;
@@ -93,8 +94,8 @@ namespace BetterMods.Gui
 
                 // In game nothing changes "at once": every change is for the next world, applied or not.
                 string hint = viewedId != null && viewedId == appliedId
-                    ? "Viewing the applied profile: changes take effect in the next world."
-                    : ModManagerLayoutRules.ViewingHint(false, viewedIndex >= 0 ? ModUpdateRules.AsciiLine(names[viewedIndex], 40) : null);
+                    ? Tr.T("Viewing the applied profile: changes take effect in the next world.")
+                    : ModManagerLayoutRules.ViewingHint(false, viewedIndex >= 0 ? ModUpdateRules.DisplayLine(names[viewedIndex], 40) : null);
                 CairoFont hintFont = CairoFont.WhiteDetailText().WithColor(ModCellLayout.Muted(GuiStyle.DialogDefaultTextColor, 0.7));
                 double hintHeight = Math.Ceiling(new TextDrawUtil().GetMultilineTextHeight(hintFont, hint, GuiElement.scaled(ModManagerLayoutRules.SidebarWidth)) / guiScale);
                 ModSidebarLayout side = ModManagerLayoutRules.Sidebar(frame.Sidebar, names.Length, hintHeight, 2);
@@ -121,7 +122,7 @@ namespace BetterMods.Gui
                 {
                     (ModManagerLayoutRules.FindNewModsLabel, OnBrowseOnline, ModsScreenProfileUi.BrowseButtonKey)
                 };
-                if (ConfigCatalogCache.OtherGroup != null) header.Add(("Other configs", OnOtherConfigs, ModsScreenProfileUi.OtherConfigsButtonKey));
+                if (ConfigCatalogCache.OtherGroup != null) header.Add((Tr.T("Other configs"), OnOtherConfigs, ModsScreenProfileUi.OtherConfigsButtonKey));
                 IReadOnlyList<ModRect> headerRects = ModManagerLayoutRules.PackRight(frame.Header,
                     header.Select(b => ModManagerLayoutRules.ButtonWidth(LabelWidth(b.Label, guiScale))).ToList(),
                     ModManagerLayoutRules.ButtonGap, ModManagerLayoutRules.ControlHeight);
@@ -146,14 +147,14 @@ namespace BetterMods.Gui
                 SingleComposer?.Dispose();
                 GuiComposer composer = capi.Gui.CreateCompo(ComposerName, ElementStdBounds.AutosizedMainDialog)
                     .AddShadedDialogBG(bgBounds)
-                    .AddDialogTitleBar("Mod Profiles", OnTitleBarClose)
+                    .AddDialogTitleBar(Tr.T("Mod Profiles"), OnTitleBarClose)
                     .BeginChildElements(bgBounds);
 
                 // Spans the whole content box, which is also what the fit-to-children background sizes itself around.
                 composer.AddStaticElement(new GuiElementModManagerChrome(capi, At(new ModRect(0.0, 0.0, w, h)),
                     new[] { frame.Divider, new ModRect(frame.StatusBar.X, frame.StatusBar.Y, frame.StatusBar.Width, 1.0) }), GuiElementModManagerChrome.ElementKey);
 
-                composer.AddStaticText("Installed mods", CairoFont.WhiteSmallishText(), At(new ModRect(0.0, 0.0, Math.Max(1.0, headerRects.Last().X - ModManagerLayoutRules.Gap), 28.0)));
+                composer.AddStaticText(Tr.T("Installed mods"), CairoFont.WhiteSmallishText(), At(new ModRect(0.0, 0.0, Math.Max(1.0, headerRects.Last().X - ModManagerLayoutRules.Gap), 28.0)));
                 for (int i = 0; i < header.Count; i++)
                 {
                     composer.AddSmallButton(header[i].Label, header[i].OnClick, ButtonAt(headerRects[i]), EnumButtonStyle.Normal, header[i].Key);
@@ -291,7 +292,7 @@ namespace BetterMods.Gui
                 if (composer.GetElement(StatusBarKey) is GuiElementDynamicText line)
                 {
                     string text = ModManagerLayoutRules.StatusText(facts.Count(f => f.Enabled), facts.Count, facts.Count(f => f.HasUpdate),
-                        ModUpdateRules.AsciiLine(ProfileStore.ActiveProfile?.Name, 40));
+                        ModUpdateRules.DisplayLine(ProfileStore.ActiveProfile?.Name, 40));
                     line.SetNewText(ModCellLayout.Elide(text, line.Font, line.Bounds.InnerWidth));
                 }
             }

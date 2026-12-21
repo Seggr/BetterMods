@@ -123,14 +123,14 @@ namespace BetterMods.Gui
         {
             try
             {
-                string line = ModUpdateRules.AsciiLine(text, 160);
+                string line = ModUpdateRules.DisplayLine(text, 160);
                 if (string.IsNullOrEmpty(line)) return;
 
                 Toast toast = new Toast
                 {
                     Kind = kind,
                     Text = line,
-                    Detail = string.IsNullOrWhiteSpace(detail) ? null : ModUpdateRules.AsciiLine(detail, 160),
+                    Detail = string.IsNullOrWhiteSpace(detail) ? null : ModUpdateRules.DisplayLine(detail, 160),
                     OnClick = onClick,
                     Remaining = seconds
                 };

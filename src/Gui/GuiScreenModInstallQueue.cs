@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using BetterMods.Localization;
 using BetterMods.Profiles;
 using BetterMods.Updates;
 using Cairo;
@@ -26,7 +27,7 @@ namespace BetterMods.Gui
     /// render pass, never inside the composer's mouse walk. Logos need no recompose: the cards render
     /// them live.
     /// </para>
-    /// <para>ASCII only - Cairo's toy font API does no glyph fallback.</para>
+    /// <para>Our own wording is ASCII (Cairo's toy font API does no glyph fallback); text from outside goes through <c>ModUpdateRules.DisplayLine</c>.</para>
     /// </summary>
     public class GuiScreenModInstallQueue : GuiScreen
     {
@@ -187,7 +188,9 @@ namespace BetterMods.Gui
                 string installLabel = ModInstallQueueRules.InstallButtonLabel(selected);
 
                 double maxDialogWidth = windowWidth / guiScale - 2.0 * GuiStyle.ElementToDialogPadding - 2.0 * MenuLayout.UnscaledWindowMargin;
-                double rowWidth = ButtonWidth("Back") + ButtonSpacing + ButtonWidth("Clear") + ButtonSpacing + ButtonWidth(installLabel);
+                string backLabel = Tr.T("Back");
+                string clearLabel = Tr.T("Clear"); // tr: button; empties the list of queued installs
+                double rowWidth = ButtonWidth(backLabel) + ButtonSpacing + ButtonWidth(clearLabel) + ButtonSpacing + ButtonWidth(installLabel);
                 double dialogWidth = Math.Max(MinDialogWidth, Math.Min(Math.Max(PreferredDialogWidth, rowWidth), maxDialogWidth));
                 double bodyWidth = Math.Max(200.0, dialogWidth - ScrollbarGutter);
 
@@ -226,12 +229,12 @@ namespace BetterMods.Gui
 
                 string status = StatusText(running, count, selected, out bool statusIsError);
                 CairoFont statusFont = statusIsError ? CairoFont.WhiteDetailText().WithColor(GuiStyle.ErrorTextColor) : CairoFont.WhiteDetailText();
-                string statusLine = ModCellLayout.Elide(ModUpdateRules.AsciiLine(status ?? "", 200), statusFont, GuiElement.scaled(bodyWidth));
+                string statusLine = ModCellLayout.Elide(ModUpdateRules.DisplayLine(status ?? "", 200), statusFont, GuiElement.scaled(bodyWidth));
 
                 double installWidth = ButtonWidth(installLabel);
 
                 GuiComposer composer = dialogBase("mainmenu-bettermods-installqueue", dialogWidth, contentHeight)
-                    .AddStaticText(ModUpdateRules.AsciiLine("Mod install queue (" + count + ")", 60), CairoFont.WhiteSmallishText().WithWeight(FontWeight.Bold), titleBounds)
+                    .AddStaticText(ModUpdateRules.DisplayLine(Tr.T("Mod install queue ({0})", count), 60), CairoFont.WhiteSmallishText().WithWeight(FontWeight.Bold), titleBounds)
                     .AddInset(insetBounds)
                     .AddVerticalScrollbar(OnNewScrollbarValue, ElementStdBounds.VerticalScrollbar(insetBounds), ScrollbarKey)
                     .BeginClip(clipBounds)
@@ -240,7 +243,7 @@ namespace BetterMods.Gui
                 if (cardCount == 0)
                 {
                     composer.AddStaticText(
-                        "The queue is empty. Use the 1-click install button on a mod's page on the mod DB website, or queue a release from the in-game mod browser.",
+                        Tr.T("The queue is empty. Use the 1-click install button on a mod's page on the mod DB website, or queue a release from the in-game mod browser."),
                         MutedFont(0.6), ElementBounds.Fixed(8.0, 8.0, Math.Max(50.0, bodyWidth - 16.0), EmptyListHeight - 16.0), EmptyKey);
                 }
                 else
@@ -252,10 +255,10 @@ namespace BetterMods.Gui
                     .EndClip()
                     .AddStaticText(note, noteFont, noteBounds, NoteKey)
                     .AddStaticText(statusLine, statusFont, statusBounds, StatusKey)
-                    .AddButton("Back", OnBack, buttonBounds, EnumButtonStyle.Normal, BackButtonKey)
+                    .AddButton(backLabel, OnBack, buttonBounds, EnumButtonStyle.Normal, BackButtonKey)
                     .AddButton(installLabel, OnInstallSelected,
                         buttonBounds.FlatCopy().WithAlignment(EnumDialogArea.RightFixed), EnumButtonStyle.Normal, InstallButtonKey)
-                    .AddButton("Clear", OnClear,
+                    .AddButton(clearLabel, OnClear,
                         buttonBounds.FlatCopy().WithAlignment(EnumDialogArea.RightFixed).WithFixedAlignmentOffset(-(installWidth + ButtonSpacing), 0.0),
                         EnumButtonStyle.Normal, ClearButtonKey);
 
@@ -364,18 +367,22 @@ namespace BetterMods.Gui
                     continue;
                 }
 
-                if (needsName && !string.IsNullOrWhiteSpace(detail.Name)) ModInstallQueue.LearnName(entry, ModUpdateRules.AsciiLine(detail.Name, 60));
+                if (needsName && !string.IsNullOrWhiteSpace(detail.Name)) ModInstallQueue.LearnName(entry, ModUpdateRules.DisplayLine(detail.Name, 60));
                 if (needsLogo) ModInstallQueue.LearnLogo(entry, detail.LogoUrl);
             }
         }
 
         private string NoteText()
         {
-            string profileName = ModUpdateRules.AsciiLine(ProfileStore.FindProfile(SafeProfileId())?.Name ?? "", 40);
-            return "Install selected downloads each ticked mod into the profile you are viewing" +
-                   (profileName.Length > 0 ? " (" + profileName + ")" : "") +
-                   " and switches it on there; every other profile keeps what it has. Missing dependencies are added afterwards, " +
-                   "and a mod already installed at that version is skipped. Unticked mods leave the queue when you install.";
+            string profileName = ModUpdateRules.DisplayLine(ProfileStore.FindProfile(SafeProfileId())?.Name ?? "", 40);
+            string what = profileName.Length > 0
+                // tr: "Install selected" is the button; {0} is the profile's name
+                ? Tr.T("Install selected downloads each ticked mod into the profile you are viewing ({0}) and switches it on there; every other profile keeps what it has.", profileName)
+                // tr: "Install selected" is the button
+                : Tr.T("Install selected downloads each ticked mod into the profile you are viewing and switches it on there; every other profile keeps what it has.");
+            return what + " " +
+                   Tr.T("Missing dependencies are added afterwards, and a mod already installed at that version is skipped.") + " " +
+                   Tr.T("Unticked mods leave the queue when you install.");
         }
 
         private static CairoFont MutedFont(double alpha)
@@ -394,7 +401,7 @@ namespace BetterMods.Gui
             if (!running && count > 0 && selected == 0)
             {
                 isError = false;
-                return "Nothing is ticked - tick the mods to install.";
+                return Tr.T("Nothing is ticked - tick the mods to install.");
             }
 
             isError = ModInstallQueue.StatusIsError;

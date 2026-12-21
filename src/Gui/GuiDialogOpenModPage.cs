@@ -1,4 +1,5 @@
 using System;
+using BetterMods.Localization;
 using BetterMods.Updates;
 using Vintagestory.API.Client;
 using Vintagestory.API.Config;
@@ -47,17 +48,19 @@ namespace BetterMods.Gui
 
         private void Compose()
         {
-            string text = "Open this mod page in your browser?\n\n" + url +
-                          "\n\nAlways trust " + host + " opens mod pages on " + host +
-                          " without asking from now on. Remove it from TrustedLinkHosts in bettermods.json to undo.";
+            string text = Tr.T("Open this mod page in your browser?") + "\n\n" + url + "\n\n" +
+                          // tr: {0} is a web site; "Always trust {0}" is the button below the text
+                          Tr.T("Always trust {0} opens mod pages on {0} without asking from now on. Remove it from TrustedLinkHosts in bettermods.json to undo.", host);
 
             CairoFont font = CairoFont.WhiteSmallText();
             double scale = RuntimeEnv.GUIScale;
             if (!(scale > 0.01)) scale = 1.0;
 
-            string trustLabel = "Always trust " + host;
-            double openWidth = SmallButtonWidth("Open", ButtonPadX);
-            double rowWidth = SmallButtonWidth("Cancel", ButtonPadX) + ButtonSpacing + SmallButtonWidth(trustLabel, ButtonPadX) + ButtonSpacing + openWidth;
+            string openLabel = Tr.T("Open");
+            string cancelLabel = Tr.T("Cancel");
+            string trustLabel = Tr.T("Always trust {0}", host); // tr: button; {0} is a web site
+            double openWidth = SmallButtonWidth(openLabel, ButtonPadX);
+            double rowWidth = SmallButtonWidth(cancelLabel, ButtonPadX) + ButtonSpacing + SmallButtonWidth(trustLabel, ButtonPadX) + ButtonSpacing + openWidth;
             double width = Math.Max(TextWidth, rowWidth);
 
             double textHeight = capi.Gui.Text.GetMultilineTextHeight(font, text, GuiElement.scaled(width)) / scale;
@@ -72,13 +75,13 @@ namespace BetterMods.Gui
 
             SingleComposer = capi.Gui.CreateCompo("bettermods-openmodpage", ElementStdBounds.AutosizedMainDialog)
                 .AddShadedDialogBG(background)
-                .AddDialogTitleBar("Open mod page", () => TryClose())
+                .AddDialogTitleBar(Tr.T("Open mod page"), () => TryClose())
                 .BeginChildElements(background)
                 .AddStaticText(text, font, textBounds)
-                .AddSmallButton("Cancel", OnCancel, buttonBounds.FlatCopy().WithAlignment(EnumDialogArea.LeftFixed))
+                .AddSmallButton(cancelLabel, OnCancel, buttonBounds.FlatCopy().WithAlignment(EnumDialogArea.LeftFixed))
                 .AddSmallButton(trustLabel, OnTrust,
                     buttonBounds.FlatCopy().WithAlignment(EnumDialogArea.RightFixed).WithFixedAlignmentOffset(-(openWidth + ButtonSpacing), 0.0))
-                .AddSmallButton("Open", OnOpen, buttonBounds.FlatCopy().WithAlignment(EnumDialogArea.RightFixed))
+                .AddSmallButton(openLabel, OnOpen, buttonBounds.FlatCopy().WithAlignment(EnumDialogArea.RightFixed))
                 .EndChildElements()
                 .Compose();
         }

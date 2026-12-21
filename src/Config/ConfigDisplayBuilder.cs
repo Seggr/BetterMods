@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using BetterMods.Localization;
 using Newtonsoft.Json.Linq;
 
 namespace BetterMods.Config
@@ -24,7 +25,7 @@ namespace BetterMods.Config
     /// </summary>
     public static class ConfigDisplayBuilder
     {
-        public const string OtherHeading = "Other";
+        public static string OtherHeading => Tr.C("settings heading", "Other"); // tr: over the settings a mod does not describe
 
         public static ConfigDisplayModel Build(string fileName, JObject root, ConfigDeclaration declaration, ICollection<string> warnings)
         {
@@ -118,7 +119,7 @@ namespace BetterMods.Config
                 if (setting.Control.HasValue)
                 {
                     Warn(warnings, where + " \"" + setting.PathText + "\": control \"" + setting.Control.Value.ToString().ToLowerInvariant()
-                                   + "\" does not fit " + ConfigJson.Describe(type) + Requirement(setting.Control.Value)
+                                   + "\" does not fit " + TypeName(type) + Requirement(setting.Control.Value)
                                    + "; using \"" + control.ToString().ToLowerInvariant() + "\"");
                 }
             }
@@ -138,6 +139,9 @@ namespace BetterMods.Config
                 Declared = true
             };
         }
+
+        /// <summary>For the warnings: they are log lines, so English.</summary>
+        private static string TypeName(JTokenType type) => Tr.English(() => ConfigJson.Describe(type));
 
         private static string Requirement(ConfigControl control)
         {
@@ -299,7 +303,7 @@ namespace BetterMods.Config
             JTokenType type = current?.Type ?? JTokenType.Null;
             if (!IsScalar(type))
             {
-                problem = "options need a text, number or true/false value, not " + ConfigJson.Describe(type) + "; options ignored";
+                problem = "options need a text, number or true/false value, not " + TypeName(type) + "; options ignored";
                 return null;
             }
 
@@ -317,7 +321,7 @@ namespace BetterMods.Config
                         case JTokenType.Integer: value = new JValue((long)i); break;
                         case JTokenType.Float: value = new JValue((double)i); break;
                         default:
-                            problem = "a list of names needs a text or number value, not " + ConfigJson.Describe(type) + "; options ignored";
+                            problem = "a list of names needs a text or number value, not " + TypeName(type) + "; options ignored";
                             return null;
                     }
 
@@ -342,7 +346,7 @@ namespace BetterMods.Config
 
             if (dropped.Count > 0)
             {
-                problem = "option(s) " + string.Join(", ", dropped) + " cannot be stored as " + ConfigJson.Describe(type) + "; left out";
+                problem = "option(s) " + string.Join(", ", dropped) + " cannot be stored as " + TypeName(type) + "; left out";
             }
 
             return result.Count > 0 ? result : null;

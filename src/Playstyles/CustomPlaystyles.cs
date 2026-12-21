@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Text;
+using BetterMods.Localization;
 using HarmonyLib;
 using Newtonsoft.Json.Linq;
 using Vintagestory.API.Client;
@@ -205,10 +206,10 @@ namespace BetterMods.Playstyles
                     }
 
                     string json = File.ReadAllText(info.FullName, Encoding.UTF8);
-                    PlaystyleFile file = PlaystyleFormat.Parse(json, slug, out string error);
+                    PlaystyleFile file = PlaystyleFormat.Parse(json, slug, out TrMessage error);
                     if (file == null)
                     {
-                        Skip(info, error);
+                        Skip(info, error.English);
                         continue;
                     }
 
@@ -390,12 +391,14 @@ namespace BetterMods.Playstyles
             List<string> notes = new List<string>();
             foreach (KeyValuePair<string, int> mod in ignoredByMod.OrderBy(m => m.Key, StringComparer.OrdinalIgnoreCase).Take(3))
             {
-                notes.Add(Plural(mod.Value, "setting") + " ignored: mod " + mod.Key + " not installed");
+                notes.Add(Tr.N(mod.Value, "{0} setting ignored: mod {1} not installed", "{0} settings ignored: mod {1} not installed", mod.Key));
             }
 
-            if (ignoredByMod.Count > 3) notes.Add("settings for " + (ignoredByMod.Count - 3) + " more missing mods ignored");
-            if (unknown > 0) notes.Add(Plural(unknown, "setting") + " ignored: no installed mod defines " + (unknown == 1 ? "it" : "them"));
-            if (invalid > 0) notes.Add(Plural(invalid, "invalid setting") + " left at the base value");
+            // tr: {0} counts the mods
+            if (ignoredByMod.Count > 3) notes.Add(Tr.N(ignoredByMod.Count - 3, "settings for {0} more missing mods ignored", "settings for {0} more missing mods ignored"));
+            if (unknown > 0) notes.Add(Tr.N(unknown, "{0} setting ignored: no installed mod defines it", "{0} settings ignored: no installed mod defines them"));
+            // tr: the base value is the one of the playstyle this one is built on
+            if (invalid > 0) notes.Add(Tr.N(invalid, "{0} invalid setting left at the base value", "{0} invalid settings left at the base value"));
 
             BuiltPlaystyle result = new BuiltPlaystyle
             {
@@ -403,7 +406,7 @@ namespace BetterMods.Playstyles
                 Base = basePlaystyle,
                 Usable = basePlaystyle != null,
                 UnusableReason = basePlaystyle == null
-                    ? "Needs the playstyle '" + file.BaseCode + "', which no enabled mod provides."
+                    ? Tr.T("Needs the playstyle '{0}', which no enabled mod provides.", file.BaseCode)
                     : null,
                 Notes = notes.Count > 0 ? string.Join("; ", notes) + "." : null,
                 WorldHeight = PlaystyleFormat.EffectiveWorldHeight(file.WorldHeight, file.BaseCode),
@@ -612,7 +615,7 @@ namespace BetterMods.Playstyles
             PlayStyle current = config?.CurrentPlayStyle;
             if (current == null)
             {
-                error = "Select a playstyle first.";
+                error = Tr.T("Select a playstyle first.");
                 return null;
             }
 
@@ -631,20 +634,20 @@ namespace BetterMods.Playstyles
             }
             else if (PlaystyleFormat.IsCustomCode(current.Code))
             {
-                error = "The selected playstyle is no longer available.";
+                error = Tr.T("The selected playstyle is no longer available.");
                 return null;
             }
 
             PlayStyle basePlaystyle = config.PlayStyles.FirstOrDefault(p => p?.Code == capture.BaseCode && !PlaystyleFormat.IsCustomCode(p.Code));
             if (basePlaystyle == null)
             {
-                error = "The playstyle '" + capture.BaseCode + "' is not available.";
+                error = Tr.T("The playstyle '{0}' is not available.", capture.BaseCode);
                 return null;
             }
 
             if (!(config.Jworldconfig?.Token is JObject effective))
             {
-                error = "The world settings could not be read.";
+                error = Tr.T("The world settings could not be read.");
                 return null;
             }
 
@@ -679,14 +682,15 @@ namespace BetterMods.Playstyles
             public string Slug;
             public string Path;
 
-            /// <summary>An existing BetterMods-writable file is in the way; ask before replacing it.</summary>
+            /// <summary>The BetterMods-writable preset of the same name that is overwritten; ask first. Null for a new file.</summary>
             public PlaystyleFile Replaces;
         }
 
         /// <summary>
-        /// Picks the file for <paramref name="name"/>: its slug, unless a file of that name (any case)
-        /// exists. An existing writable custom preset is offered for overwrite; a read-only (mod) file,
-        /// one BetterMods could not read, or anything else in the way moves the slug on (<c>-2</c>, ...).
+        /// Picks the file for <paramref name="name"/>. A writable custom preset with that very name is
+        /// offered for overwrite; anything else in the way of the name's slug - another playstyle, a
+        /// read-only (mod) file, one BetterMods could not read - moves the slug on (<c>-2</c>, ...).
+        /// See <see cref="PlaystyleSaveRules.Place"/>.
         /// </summary>
         public static SavePlan PlanSave(string name, out string error)
         {
@@ -695,36 +699,29 @@ namespace BetterMods.Playstyles
             string folder = Folder;
             if (folder == null)
             {
-                error = "The game's data folder is not known.";
+                error = Tr.T("The game's data folder is not known.");
                 return null;
             }
 
             Invalidate();
             Refresh();
 
-            string slug = PlaystyleFormat.MakeSlug(name);
-            HashSet<string> taken = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            if (Directory.Exists(folder))
+            List<string> taken = Directory.Exists(folder)
+                ? Directory.EnumerateFileSystemEntries(folder).Select(Path.GetFileName).ToList()
+                : new List<string>();
+
+            // Compared as Write stores it.
+            string stored = Updates.ModUpdateRules.DisplayLine(name, PlaystyleFormat.MaxNameLength);
+            string slug = PlaystyleSaveRules.Place(stored, files, taken, out PlaystyleFile replaces);
+            if (slug == null)
             {
-                foreach (string entry in Directory.EnumerateFileSystemEntries(folder)) taken.Add(Path.GetFileName(entry));
+                error = Tr.T("Could not find a free file name for '{0}'.", PlaystyleSaveRules.MakeSlug(stored));
+                return null;
             }
 
-            for (int n = 1; n < 1000; n++)
-            {
-                string candidate = n == 1 ? slug : slug + "-" + n;
-                string fileName = candidate + PlaystyleFormat.Extension;
-
-                if (!taken.Contains(fileName)) return new SavePlan { Slug = candidate, Path = Path.Join(folder, fileName) };
-
-                PlaystyleFile existing = files.FirstOrDefault(f => string.Equals(f.Slug, candidate, StringComparison.OrdinalIgnoreCase));
-                if (existing != null && !existing.ReadOnly && File.Exists(existing.Path))
-                {
-                    return new SavePlan { Slug = existing.Slug, Path = existing.Path, Replaces = existing };
-                }
-            }
-
-            error = "Could not find a free file name for '" + slug + "'.";
-            return null;
+            return replaces != null
+                ? new SavePlan { Slug = slug, Path = replaces.Path, Replaces = replaces }
+                : new SavePlan { Slug = slug, Path = Path.Join(folder, slug + PlaystyleFormat.Extension) };
         }
 
         /// <summary>
@@ -742,14 +739,14 @@ namespace BetterMods.Playstyles
                 string folder = Folder;
                 if (folder == null || plan == null || capture == null)
                 {
-                    error = "Nothing to save.";
+                    error = Tr.T("Nothing to save.");
                     return null;
                 }
 
                 string target = Path.GetFullPath(plan.Path);
                 if (!IsInsideFolder(target, folder) || !target.EndsWith(PlaystyleFormat.Extension, StringComparison.OrdinalIgnoreCase))
                 {
-                    error = "Refusing to write outside the Playstyles folder.";
+                    error = Tr.T("Refusing to write outside the Playstyles folder.");
                     return null;
                 }
 
@@ -757,24 +754,24 @@ namespace BetterMods.Playstyles
                 {
                     if (plan.Replaces == null)
                     {
-                        error = "A file named " + Path.GetFileName(target) + " appeared in the meantime.";
+                        error = Tr.T("A file named {0} appeared in the meantime.", Path.GetFileName(target));
                         return null;
                     }
 
-                    PlaystyleFile onDisk = ReadOne(target, out string readError);
+                    PlaystyleFile onDisk = ReadOne(target, out TrMessage readError);
                     if (onDisk == null || onDisk.ReadOnly)
                     {
                         error = onDisk == null
-                            ? "The existing " + Path.GetFileName(target) + " could not be read (" + readError + "); it was left alone."
-                            : "The existing " + Path.GetFileName(target) + " is read-only (supplied by a mod); it was left alone.";
+                            ? Tr.T("The existing {0} could not be read ({1}); it was left alone.", Path.GetFileName(target), readError)
+                            : Tr.T("The existing {0} is read-only (supplied by a mod); it was left alone.", Path.GetFileName(target));
                         return null;
                     }
                 }
 
                 PlaystyleFile file = new PlaystyleFile
                 {
-                    Name = Updates.ModUpdateRules.AsciiLine(name, PlaystyleFormat.MaxNameLength),
-                    Description = Updates.ModUpdateRules.AsciiLine(description, PlaystyleFormat.MaxDescriptionLength),
+                    Name = Updates.ModUpdateRules.DisplayLine(name, PlaystyleFormat.MaxNameLength),
+                    Description = Updates.ModUpdateRules.DisplayLine(description, PlaystyleFormat.MaxDescriptionLength),
                     BaseCode = capture.BaseCode,
                     WorldHeight = capture.WorldHeight,
                     ReadOnly = false,
@@ -787,7 +784,7 @@ namespace BetterMods.Playstyles
                 string json = PlaystyleFormat.Serialize(file);
                 if (Encoding.UTF8.GetByteCount(json) > PlaystyleFormat.MaxFileBytes)
                 {
-                    error = "The playstyle is too large to save.";
+                    error = Tr.T("The playstyle is too large to save.");
                     return null;
                 }
 
@@ -807,7 +804,7 @@ namespace BetterMods.Playstyles
             {
                 BetterModsModSystem.Logger?.Error("[BetterMods] Saving a playstyle failed.");
                 BetterModsModSystem.Logger?.Error(e);
-                error = "Could not write the file: " + Updates.ModUpdateRules.AsciiLine(e.Message, 160);
+                error = Tr.T("Could not write the file: {0}", Updates.ModUpdateRules.DisplayLine(e.Message, 160));
                 return null;
             }
             finally
@@ -839,13 +836,13 @@ namespace BetterMods.Playstyles
             try
             {
                 string folder = Folder;
-                if (file?.Path == null || folder == null) return "That playstyle has no file.";
-                if (file.ReadOnly) return "That playstyle is supplied by a mod and cannot be deleted here.";
+                if (file?.Path == null || folder == null) return Tr.T("That playstyle has no file.");
+                if (file.ReadOnly) return Tr.T("That playstyle is supplied by a mod and cannot be deleted here.");
 
                 string target = Path.GetFullPath(file.Path);
                 if (!IsInsideFolder(target, folder) || !target.EndsWith(PlaystyleFormat.Extension, StringComparison.OrdinalIgnoreCase))
                 {
-                    return "Refusing to delete a file outside the Playstyles folder.";
+                    return Tr.T("Refusing to delete a file outside the Playstyles folder.");
                 }
 
                 if (!File.Exists(target))
@@ -855,11 +852,11 @@ namespace BetterMods.Playstyles
                     return null;
                 }
 
-                if ((File.GetAttributes(target) & FileAttributes.ReparsePoint) != 0) return "The file is a link; it was left alone.";
+                if ((File.GetAttributes(target) & FileAttributes.ReparsePoint) != 0) return Tr.T("The file is a link; it was left alone.");
 
-                PlaystyleFile onDisk = ReadOne(target, out string readError);
-                if (onDisk == null) return "The file could not be read (" + readError + "); it was left alone.";
-                if (onDisk.ReadOnly) return "The file is marked read-only (supplied by a mod); it was left alone.";
+                PlaystyleFile onDisk = ReadOne(target, out TrMessage readError);
+                if (onDisk == null) return Tr.T("The file could not be read ({0}); it was left alone.", readError);
+                if (onDisk.ReadOnly) return Tr.T("The file is marked read-only (supplied by a mod); it was left alone.");
 
                 File.Delete(target);
                 BetterModsModSystem.Logger?.Notification("[BetterMods] Deleted playstyle '" + onDisk.Name + "' (" + target + ").");
@@ -872,19 +869,19 @@ namespace BetterMods.Playstyles
             {
                 BetterModsModSystem.Logger?.Error("[BetterMods] Deleting a playstyle failed.");
                 BetterModsModSystem.Logger?.Error(e);
-                return "Could not delete the file: " + Updates.ModUpdateRules.AsciiLine(e.Message, 160);
+                return Tr.T("Could not delete the file: {0}", Updates.ModUpdateRules.DisplayLine(e.Message, 160));
             }
         }
 
         // ---------------------------------------------------------------- helpers
 
-        private static PlaystyleFile ReadOne(string path, out string error)
+        private static PlaystyleFile ReadOne(string path, out TrMessage error)
         {
             error = null;
             FileInfo info = new FileInfo(path);
             if (info.Length > PlaystyleFormat.MaxFileBytes)
             {
-                error = "too large";
+                error = Tr.Both(() => Tr.T("too large")); // tr: why a file could not be read
                 return null;
             }
 

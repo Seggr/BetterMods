@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
+using Vintagestory.API.Config;
 using Vintagestory.Client;
 using Vintagestory.Client.NoObf;
 
@@ -52,6 +53,9 @@ namespace BetterMods.Updates
             /// Entry so it is dropped exactly when the raw detail is (Refresh / generation bump).
             /// </summary>
             public string DescriptionVtml;
+
+            /// <summary>The language <see cref="DescriptionVtml"/> was built in: it has a few words of ours.</summary>
+            public string DescriptionLocale;
         }
 
         internal static readonly TimeSpan RetryAfter = TimeSpan.FromSeconds(30);
@@ -80,7 +84,7 @@ namespace BetterMods.Updates
         /// then the HTML description run through <see cref="ModBrowseRules.HtmlToVtml"/>. Built once per
         /// mod id and cached (the HTML-to-VTML regex pass is the expensive part of a recompose), reused
         /// on every recompose and reopen, and dropped with the rest of the cache on Refresh / exit.
-        /// Null when the mod's detail is not loaded. The ASCII fold and the "no description" fallback are
+        /// Null when the mod's detail is not loaded. Making it safe to show and the "no description" fallback are
         /// left to the caller so this stays a pure cache of the costly render. Never throws.
         /// </summary>
         public static string DescriptionVtmlOf(string modId)
@@ -88,8 +92,10 @@ namespace BetterMods.Updates
             if (string.IsNullOrEmpty(modId)) return null;
             if (!Entries.TryGetValue(modId, out Entry entry) || entry.State != ModDetailState.Loaded || entry.Detail == null) return null;
 
-            if (entry.DescriptionVtml == null)
+            string locale = Lang.CurrentLocale;
+            if (entry.DescriptionVtml == null || entry.DescriptionLocale != locale)
             {
+                entry.DescriptionLocale = locale;
                 try
                 {
                     string description = ModBrowseRules.HtmlToVtml(entry.Detail.DescriptionHtml);

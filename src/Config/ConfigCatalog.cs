@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using BetterMods.Localization;
 using BetterMods.Profiles;
 using Vintagestory.API.Common;
 using Vintagestory.API.Config;
@@ -203,14 +204,15 @@ namespace BetterMods.Config
             {
                 if (entry == null || string.IsNullOrEmpty(entry.FullPath))
                 {
-                    error = "no file";
+                    error = Tr.T("no file");
                     return false;
                 }
 
-                document = ConfigFileIo.Load(entry.FullPath, out error);
+                document = ConfigFileIo.Load(entry.FullPath, out TrMessage problem);
+                error = problem?.Local;
                 if (document == null)
                 {
-                    Log(entry.FileName + ": cannot be edited (" + error + ")");
+                    Log(entry.FileName + ": cannot be edited (" + problem?.English + ")");
                     return false;
                 }
 
@@ -236,13 +238,15 @@ namespace BetterMods.Config
             {
                 if (entry == null || string.IsNullOrEmpty(entry.FullPath))
                 {
-                    error = "no file";
+                    error = Tr.T("no file");
                     return false;
                 }
 
-                if (ConfigFileIo.Save(document, entry.FullPath, out error)) return true;
+                bool saved = ConfigFileIo.Save(document, entry.FullPath, out TrMessage problem);
+                error = problem?.Local;
+                if (saved) return true;
 
-                Log("Could not save " + entry.FullPath + ": " + error);
+                Log("Could not save " + entry.FullPath + ": " + problem?.English);
                 return false;
             }
             catch (Exception e)

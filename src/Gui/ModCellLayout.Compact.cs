@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Runtime.CompilerServices;
+using BetterMods.Localization;
 using BetterMods.Updates;
 using Cairo;
 using Vintagestory.API.Client;
@@ -339,7 +340,7 @@ namespace BetterMods.Gui
                 string line = failed
                     ? ModManagerLayoutRules.FirstLine(cell?.DetailText)
                     : ModManagerLayoutRules.SecondLine(mod.Info.Authors, mod.Info.Description);
-                line = ModUpdateRules.AsciiLine(line, 300);
+                line = ModUpdateRules.DisplayLine(line, 300);
 
                 if (!string.IsNullOrEmpty(line))
                 {
@@ -394,8 +395,8 @@ namespace BetterMods.Gui
             ModInfo info = cell.Mod?.Info;
             if (info != null)
             {
-                badges.Add((info.Type.ToString(), ModBadgeTone.Neutral));
-                if (info.CoreMod) badges.Add(("Core", ModBadgeTone.Info));
+                badges.Add((ModCardContent.TypeName(info.Type), ModBadgeTone.Neutral));
+                if (info.CoreMod) badges.Add((Tr.T("Core"), ModBadgeTone.Info)); // tr: a small label on a mod that belongs to the game itself
             }
 
             string update = ModCard.UpdateBadge(cell, out bool updateWarning);
@@ -406,12 +407,12 @@ namespace BetterMods.Gui
                 if (button.IsFramed) continue;
                 if (update != null && button.Kind == ModCardActionKind.Update) continue;
 
-                badges.Add((ModUpdateRules.AsciiLine(button.Label, 40),
+                badges.Add((ModUpdateRules.DisplayLine(button.Label, 40),
                     button.Style == ModCardButtonStyle.Warning ? ModBadgeTone.Warning : ModBadgeTone.Info));
             }
 
             string note = ModCard.VersionNote(cell);
-            if (!string.IsNullOrEmpty(note)) badges.Add((note.Trim('(', ')', ' '), ModBadgeTone.Warning));
+            if (!string.IsNullOrEmpty(note)) badges.Add((note.Trim('(', ')', '\uff08', '\uff09', ' '), ModBadgeTone.Warning));
 
             string mismatch = ModCard.VersionWarning(cell);
             if (!string.IsNullOrEmpty(mismatch)) badges.Add((mismatch, ModBadgeTone.Warning));

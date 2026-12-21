@@ -18,11 +18,6 @@ namespace BetterMods.Tests
 
         private static string[] Keys(IEnumerable<RestoreMod> mods) => mods.Select(m => m.Key).ToArray();
 
-        private static void AssertAscii(string text)
-        {
-            Assert.All(text, c => Assert.True(c == '\n' || (c >= 0x20 && c < 0x7f), "non-ASCII " + (int)c));
-        }
-
         // ---------------------------------------------------------------- TryParseEntry
 
         [Fact]
@@ -490,15 +485,14 @@ namespace BetterMods.Tests
             Assert.Equal("Looking up on the mod DB: teepee 1.0.10", WorldRestoreRules.DownloadingText(0, 0, new[] { Mod("teepee", "1.0.10") }));
         }
 
-        // ---------------------------------------------------------------- Vtml / ASCII
+        // ---------------------------------------------------------------- Vtml
 
         [Fact]
-        public void Vtml_IsAscii_AndEscapesAngleBrackets()
+        public void Vtml_KeepsUnicode_AndEscapesAngleBrackets()
         {
             string text = WorldRestoreRules.Vtml("Café ☃ <x> & y\nz", 80);
 
-            Assert.Equal("Caf? ? &lt;x&gt; & y z", text);
-            AssertAscii(text);
+            Assert.Equal("Café ☃ &lt;x&gt; & y z", text);
         }
 
         [Fact]
@@ -509,14 +503,20 @@ namespace BetterMods.Tests
         }
 
         [Fact]
-        public void Texts_NonAsciiInput_AreAscii()
+        public void Texts_KeepNonLatinNames()
         {
             RestoreMod mod = Mod("teepee", "1.0.10", "Téépee ☃");
 
-            AssertAscii(WorldRestoreRules.PromptBody("Wörld", new[] { mod }, "Pröfile", "Restärt"));
-            AssertAscii(WorldRestoreRules.FailureBody(
-                new[] { new KeyValuePair<string, string>("Téépee", "☃ gone") }, new[] { "é" }, "é", new[] { "é" }));
-            AssertAscii(WorldRestoreRules.RestartBody(new[] { "é" }, "☃"));
+            string prompt = WorldRestoreRules.PromptBody("Wörld", new[] { mod }, "Профиль", "Restart");
+            Assert.Contains("Wörld", prompt);
+            Assert.Contains("Téépee ☃", prompt);
+            Assert.Contains("Профиль", prompt);
+
+            string failure = WorldRestoreRules.FailureBody(
+                new[] { new KeyValuePair<string, string>("Téépee", "☃ gone") }, new[] { "é" }, "é", new[] { "é" });
+            Assert.Contains("Téépee", failure);
+            Assert.Contains("☃ gone", failure);
+            Assert.DoesNotContain("?", failure);
         }
     }
 }

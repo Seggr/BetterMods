@@ -4,6 +4,7 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text;
+using BetterMods.Localization;
 using BetterMods.Updates;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
@@ -19,7 +20,7 @@ namespace BetterMods.Playstyles
     /// The files are DATA ONLY and may come from any mod or be hand-edited, so everything read here
     /// is treated as hostile: the JSON is loaded into a <see cref="JObject"/> (LINQ to JSON - no type
     /// binding, no <c>TypeNameHandling</c>, nothing instantiated or executed) with a depth cap, every
-    /// string is bounded and ASCII-cleaned, and every world-config value is later re-parsed through
+    /// string is bounded and cleaned, and every world-config value is later re-parsed through
     /// the defining attribute's own <c>DataType</c> (<see cref="TryCanonical"/>), because vanilla
     /// validates none of it (a dropdown value outside <c>Values</c> reaches the customize screen as
     /// <c>IndexOf</c> -1).
@@ -34,7 +35,7 @@ namespace BetterMods.Playstyles
     /// </summary>
     public static class PlaystyleFormat
     {
-        public const string Extension = ".vsplaystyle";
+        public const string Extension = PlaystyleSaveRules.Extension;
 
         /// <summary>The optional <c>format</c> marker written into every saved file. Never checked on read.</summary>
         public const string FormatName = "vsplaystyle";
@@ -54,7 +55,6 @@ namespace BetterMods.Playstyles
         public const int MaxRawValueLength = 1024;
         public const int MaxStringValueLength = 256;
         public const int MaxSlugLength = 128;
-        public const int MaxGeneratedSlugLength = 64;
         public const int MaxJsonDepth = 16;
 
         public const int DefaultWorldHeight = 256;
@@ -62,13 +62,6 @@ namespace BetterMods.Playstyles
         public const int MaxWorldHeight = 512;
         public const int MaxCreativeWorldHeight = 2048;
         public const int WorldHeightStep = 64;
-
-        private static readonly string[] ReservedDeviceNames =
-        {
-            "con", "prn", "aux", "nul",
-            "com0", "com1", "com2", "com3", "com4", "com5", "com6", "com7", "com8", "com9",
-            "lpt0", "lpt1", "lpt2", "lpt3", "lpt4", "lpt5", "lpt6", "lpt7", "lpt8", "lpt9"
-        };
 
         public static bool IsCustomCode(string code)
         {
@@ -91,41 +84,7 @@ namespace BetterMods.Playstyles
                 if (allowed.IndexOf(c) < 0) return false;
             }
 
-            return !IsReservedDeviceName(slug);
-        }
-
-        public static bool IsReservedDeviceName(string slug)
-        {
-            return slug != null && ReservedDeviceNames.Contains(slug.ToLowerInvariant());
-        }
-
-        /// <summary>
-        /// The file-name stem for a display name: lower case, spaces to <c>-</c>, everything outside
-        /// A-Z a-z 0-9 _ - dropped, runs of <c>-</c> collapsed, capped at 64. Never empty, never a
-        /// device name.
-        /// </summary>
-        public static string MakeSlug(string name)
-        {
-            StringBuilder slug = new StringBuilder();
-            foreach (char raw in name ?? "")
-            {
-                char c = char.ToLowerInvariant(raw);
-                if ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_')
-                {
-                    slug.Append(c);
-                }
-                else if ((c == '-' || char.IsWhiteSpace(c)) && slug.Length > 0 && slug[slug.Length - 1] != '-')
-                {
-                    slug.Append('-');
-                }
-            }
-
-            string result = slug.ToString().Trim('-', '_');
-            if (result.Length > MaxGeneratedSlugLength) result = result.Substring(0, MaxGeneratedSlugLength).Trim('-', '_');
-            if (result.Length == 0) result = "playstyle";
-            if (IsReservedDeviceName(result)) result += "-playstyle";
-
-            return result;
+            return !PlaystyleSaveRules.IsReservedDeviceName(slug);
         }
 
         // ---------------------------------------------------------------- reading
@@ -136,13 +95,13 @@ namespace BetterMods.Playstyles
         /// tolerated: <c>format</c>, any version field and any unknown field are ignored, and bad
         /// world-config entries only count towards <see cref="PlaystyleFile.RejectedKeys"/>.
         /// </summary>
-        public static PlaystyleFile Parse(string json, string slug, out string error)
+        public static PlaystyleFile Parse(string json, string slug, out TrMessage error)
         {
             error = null;
 
             if (json == null || json.Length > MaxFileBytes)
             {
-                error = "file is larger than " + (MaxFileBytes / 1024) + " KB";
+                error = Tr.Both(() => Tr.T("file is larger than {0} KB", MaxFileBytes / 1024));
                 return null;
             }
 
@@ -166,7 +125,7 @@ namespace BetterMods.Playstyles
             }
             catch (Exception e)
             {
-                error = "not valid JSON (" + ModUpdateRules.AsciiLine(e.Message, 120) + ")";
+                error = Tr.Both(() => Tr.T("not valid JSON ({0})", ModUpdateRules.DisplayLine(e.Message, 120)));
                 return null;
             }
 
@@ -176,13 +135,13 @@ namespace BetterMods.Playstyles
             string baseCode = StringOf(root["basePlaystyle"])?.Trim();
             if (!IsPlainCode(baseCode))
             {
-                error = "\"basePlaystyle\" is missing or not a plain playstyle code";
+                error = Tr.Both(() => Tr.T("\"basePlaystyle\" is missing or not a plain playstyle code")); // tr: "basePlaystyle" is a field name, keep it
                 return null;
             }
 
             if (IsCustomCode(baseCode))
             {
-                error = "\"basePlaystyle\" must be a built-in playstyle, not another custom one";
+                error = Tr.Both(() => Tr.T("\"basePlaystyle\" must be a built-in playstyle, not another custom one")); // tr: "basePlaystyle" is a field name, keep it
                 return null;
             }
 
@@ -190,9 +149,9 @@ namespace BetterMods.Playstyles
             {
                 Slug = slug,
                 BaseCode = baseCode,
-                Name = ModUpdateRules.AsciiLine(StringOf(root["name"]), MaxNameLength),
-                Description = ModUpdateRules.AsciiLine(StringOf(root["description"]), MaxDescriptionLength),
-                Author = ModUpdateRules.AsciiLine(StringOf(root["author"]), MaxNameLength),
+                Name = ModUpdateRules.DisplayLine(StringOf(root["name"]), MaxNameLength),
+                Description = ModUpdateRules.DisplayLine(StringOf(root["description"]), MaxDescriptionLength),
+                Author = ModUpdateRules.DisplayLine(StringOf(root["author"]), MaxNameLength),
                 ReadOnly = IsTrue(root["readOnly"]),
                 WorldHeight = IntOf(root["worldHeight"])
             };

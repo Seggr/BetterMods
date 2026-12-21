@@ -2,8 +2,10 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Runtime.InteropServices;
+using System.Runtime.InteropServices.ComTypes;
 using System.Runtime.Versioning;
 using System.Text;
+using BetterMods.Localization;
 using Vintagestory.API.Config;
 
 namespace BetterMods.Startup
@@ -396,13 +398,13 @@ namespace BetterMods.Startup
         /// quotes - <c>%</c>, <c>!</c> and <c>^</c> (variable expansion) or <c>"</c> - or when the line
         /// would still be too long.
         /// </summary>
-        public static string CmdArguments(string hookPath, string gameExe, string dataPath, out string error)
+        public static string CmdArguments(string hookPath, string gameExe, string dataPath, out TrMessage error)
         {
             error = null;
 
             if (string.IsNullOrEmpty(hookPath) || string.IsNullOrEmpty(gameExe))
             {
-                error = "the startup hook or game path is unknown";
+                error = Tr.Both(() => Tr.T("the startup hook or game path is unknown"));
                 return null;
             }
 
@@ -411,7 +413,7 @@ namespace BetterMods.Startup
                 if (path == null) continue;
                 if (path.IndexOfAny(CmdUnsafe) >= 0)
                 {
-                    error = "the path '" + path + "' contains a character a shortcut cannot pass through cmd.exe (% ! ^ or \")";
+                    error = Tr.Both(() => Tr.T("the path '{0}' contains a character a shortcut cannot pass through cmd.exe (% ! ^ or \")", path));
                     return null;
                 }
             }
@@ -426,8 +428,8 @@ namespace BetterMods.Startup
 
             if (arguments.Length > MaxShortcutArguments)
             {
-                error = "the shortcut command would be " + arguments.Length + " characters, more than the " + MaxShortcutArguments +
-                        " Windows passes on (the data folder path is too long)";
+                error = Tr.Both(() => Tr.T("the shortcut command would be {0} characters, more than the {1} Windows passes on (the data folder path is too long)",
+                    arguments.Length, MaxShortcutArguments));
                 return null;
             }
 
@@ -507,14 +509,14 @@ namespace BetterMods.Startup
         /// no shortcut of ours exists; a file of that name that is NOT ours is never overwritten
         /// (it counts as "exists" upstream, and is refused here as a backstop). Never throws.
         /// </summary>
-        public static bool TryCreate(string hookPath, out string createdPath, out string error)
+        public static bool TryCreate(string hookPath, out string createdPath, out TrMessage error)
         {
             createdPath = null;
             error = null;
 
             if (!OperatingSystem.IsWindows())
             {
-                error = "desktop shortcuts are only made on Windows";
+                error = Tr.Both(() => Tr.T("desktop shortcuts are only made on Windows"));
                 return false;
             }
 
@@ -523,20 +525,20 @@ namespace BetterMods.Startup
                 string path = ShortcutPath;
                 if (path == null)
                 {
-                    error = "this account has no desktop folder";
+                    error = Tr.Both(() => Tr.T("this account has no desktop folder"));
                     return false;
                 }
 
                 if (File.Exists(path))
                 {
-                    error = "'" + path + "' already exists";
+                    error = Tr.Both(() => Tr.T("'{0}' already exists", path));
                     return false;
                 }
 
                 string gameExe = GameExecutable();
                 if (gameExe == null)
                 {
-                    error = "could not find Vintagestory.exe";
+                    error = Tr.Both(() => Tr.T("could not find Vintagestory.exe"));
                     return false;
                 }
 
@@ -545,11 +547,11 @@ namespace BetterMods.Startup
 
                 string cmd = Path.Combine(Environment.SystemDirectory, "cmd.exe");
 
-                WriteShortcut(path, cmd, arguments, Path.GetDirectoryName(gameExe), gameExe + ",0");
+                WriteShortcut(path, cmd, arguments, Path.GetDirectoryName(gameExe), gameExe);
 
                 if (!File.Exists(path))
                 {
-                    error = "the shell reported success but no file was written";
+                    error = Tr.Both(() => Tr.T("the shell reported success but no file was written")); // tr: the shell is the Windows desktop shell
                     return false;
                 }
 
@@ -558,7 +560,7 @@ namespace BetterMods.Startup
             }
             catch (Exception e)
             {
-                error = e.Message;
+                error = TrMessage.Raw(e.Message);
                 StartupLog.Error("[BetterMods] Could not create the desktop shortcut.");
                 StartupLog.Error(e);
                 return false;
@@ -566,36 +568,66 @@ namespace BetterMods.Startup
         }
 
         /// <summary>
-        /// The shell's own shortcut writer, <c>WScript.Shell.CreateShortcut</c>, late-bound. Verified
-        /// working from a .NET 10 process on MTA and STA threads alike (throwaway harness); the game's
-        /// runtimeconfig keeps built-in COM interop on.
+        /// Writes the .lnk through the shell's Unicode interfaces, <c>IShellLinkW</c> + <c>IPersistFile</c>.
+        /// NOT <c>WScript.Shell</c>: its writer only holds characters of the system ANSI code page - saving
+        /// into a folder named with others throws, and in the arguments they silently become <c>?</c>.
+        /// Verified working from a .NET 10 process on MTA and STA threads alike, with Cyrillic, Japanese and
+        /// Western names in every path (throwaway harness); the game's runtimeconfig keeps built-in COM
+        /// interop on.
         /// </summary>
         [SupportedOSPlatform("windows")]
-        private static void WriteShortcut(string path, string target, string arguments, string workingDirectory, string icon)
+        private static void WriteShortcut(string path, string target, string arguments, string workingDirectory, string iconFile)
         {
-            Type shellType = Type.GetTypeFromProgID("WScript.Shell", throwOnError: true);
-            object shell = Activator.CreateInstance(shellType);
-            object link = null;
+            Type linkType = Type.GetTypeFromCLSID(ShellLinkClsid, throwOnError: true);
+            object link = Activator.CreateInstance(linkType);
 
             try
             {
-                dynamic shellObject = shell;
-                link = shellObject.CreateShortcut(path);
+                IShellLinkW shellLink = (IShellLinkW)link;
+                shellLink.SetPath(target);
+                shellLink.SetArguments(arguments);
+                shellLink.SetWorkingDirectory(workingDirectory);
+                shellLink.SetIconLocation(iconFile, 0);
+                shellLink.SetShowCmd(7); // SW_SHOWMINNOACTIVE: the cmd window never takes focus.
+                // English in every language: it is stored in the file.
+                shellLink.SetDescription("Vintage Story with BetterMods' startup hook (profiles on the main menu from the start)");
 
-                dynamic linkObject = link;
-                linkObject.TargetPath = target;
-                linkObject.Arguments = arguments;
-                linkObject.WorkingDirectory = workingDirectory;
-                linkObject.IconLocation = icon;
-                linkObject.WindowStyle = 7; // SW_SHOWMINNOACTIVE: the cmd window never takes focus.
-                linkObject.Description = "Vintage Story with BetterMods' startup hook (profiles on the main menu from the start)";
-                linkObject.Save();
+                ((IPersistFile)link).Save(path, true);
             }
             finally
             {
-                if (link != null) Marshal.FinalReleaseComObject(link);
-                Marshal.FinalReleaseComObject(shell);
+                // One runtime wrapper behind both interfaces.
+                Marshal.FinalReleaseComObject(link);
             }
+        }
+
+        private static readonly Guid ShellLinkClsid = new Guid("00021401-0000-0000-C000-000000000046");
+
+        /// <summary>
+        /// The shell's <c>IShellLinkW</c> (shobjidl_core.h). Every method is listed, in vtable order,
+        /// because COM calls them by position; only the setters used above have real signatures.
+        /// </summary>
+        [ComImport, Guid("000214F9-0000-0000-C000-000000000046"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        private interface IShellLinkW
+        {
+            void GetPath_Unused();
+            void GetIDList_Unused();
+            void SetIDList_Unused();
+            void GetDescription_Unused();
+            void SetDescription([MarshalAs(UnmanagedType.LPWStr)] string description);
+            void GetWorkingDirectory_Unused();
+            void SetWorkingDirectory([MarshalAs(UnmanagedType.LPWStr)] string directory);
+            void GetArguments_Unused();
+            void SetArguments([MarshalAs(UnmanagedType.LPWStr)] string arguments);
+            void GetHotkey_Unused();
+            void SetHotkey_Unused();
+            void GetShowCmd_Unused();
+            void SetShowCmd(int showCommand);
+            void GetIconLocation_Unused();
+            void SetIconLocation([MarshalAs(UnmanagedType.LPWStr)] string iconFile, int iconIndex);
+            void SetRelativePath_Unused();
+            void Resolve_Unused();
+            void SetPath([MarshalAs(UnmanagedType.LPWStr)] string file);
         }
     }
 }

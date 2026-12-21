@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using BetterMods.Localization;
 
 namespace BetterMods.Config
 {
@@ -178,9 +179,9 @@ namespace BetterMods.Config
         public IReadOnlyDictionary<string, object> Save(string modId, int fileIndex, bool allowCommentLoss)
         {
             ConfigFileSession file = File(modId, fileIndex);
-            if (file == null) return SettingsTabsApiRules.SaveResult(false, "Unknown mod or file.", false, 0);
-            if (file.Document == null) return SettingsTabsApiRules.SaveResult(false, "Could not open this file: " + (file.OpenError ?? "unknown error"), false, 0);
-            if (file.IsReadOnly(remoteServer)) return SettingsTabsApiRules.SaveResult(false, SettingsTabsApiRules.ReadOnlyError + ".", false, 0);
+            if (file == null) return SettingsTabsApiRules.SaveResult(false, Tr.T("Unknown mod or file."), false, 0);
+            if (file.Document == null) return SettingsTabsApiRules.SaveResult(false, Tr.T("Could not open this file: {0}", file.OpenError ?? Tr.T("unknown error")), false, 0);
+            if (file.IsReadOnly(remoteServer)) return SettingsTabsApiRules.SaveResult(false, Tr.T("Server setting: edit it on the server."), false, 0);
 
             try
             {

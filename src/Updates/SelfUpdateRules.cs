@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using BetterMods.Localization;
 
 namespace BetterMods.Updates
 {
@@ -35,13 +36,14 @@ namespace BetterMods.Updates
         /// </summary>
         public static SelfUpdateNotice Notice(bool newer, bool inWorld)
         {
-            string headline = (newer ? "BetterMods updated" : "BetterMods version changed") + " - restart the game to use it.";
-            string world = inWorld ? "another world" : "a world";
+            string headline = newer
+                ? Tr.T("BetterMods updated - restart the game to use it.")
+                : Tr.T("BetterMods version changed - restart the game to use it.");
 
             return new SelfUpdateNotice(
                 headline,
-                headline + " Don't load " + world + " first.",
-                "Restart before loading " + world);
+                headline + " " + (inWorld ? Tr.T("Don't load another world first.") : Tr.T("Don't load a world first.")),
+                inWorld ? Tr.T("Restart before loading another world") : Tr.T("Restart before loading a world"));
         }
 
         /// <summary>
@@ -60,7 +62,7 @@ namespace BetterMods.Updates
                 if (!string.Equals(dependency.Key?.Trim(), "game", StringComparison.OrdinalIgnoreCase)) continue;
                 if (satisfies(dependency.Value, runningGame)) continue;
 
-                return "it needs game " + dependency.Value + ", and this is " + runningGame;
+                return Tr.T("it needs game {0}, and this is {1}", dependency.Value, runningGame); // tr: game versions
             }
 
             return null;

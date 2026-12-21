@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Reflection;
+using BetterMods.Localization;
 using Vintagestory.Common;
 
 namespace BetterMods.Startup
@@ -17,17 +18,19 @@ namespace BetterMods.Startup
     /// </summary>
     public static class StartupOffer
     {
-        public const string ButtonLabel = "Add Shortcut";
+        // tr: button on the BetterMods card, cut at 160 px and dropped when the row is full; max 20
+        public static string ButtonLabel => Tr.T("Add Shortcut");
 
         /// <summary>The in-game dialog's lowest-priority notice; shown only while it is true and useful (<see cref="ShowHint"/>).</summary>
-        public const string HintWindows = "Use Add Shortcut on the BetterMods card to have profiles on the main menu from startup.";
+        public static string HintWindows => Tr.T("Use Add Shortcut on the BetterMods card to have profiles on the main menu from startup."); // tr: one line in a dialog, a second one overlaps the buttons; Add Shortcut is the button's name; max 100
 
-        public const string HintOther = "Hover the BetterMods card for how to have profiles on the main menu from startup.";
+        public static string HintOther => Tr.T("Hover the BetterMods card for how to have profiles on the main menu from startup."); // tr: one line in a dialog, a second one overlaps the buttons; max 100
 
         private const string HookAssemblyName = "BetterModsHook";
 
         private static bool? hookLaunched;
         private static bool commandLogged;
+        private static TrMessage lastFailure;
 
         /// <summary>From the last <see cref="Refresh"/>: our shortcut is on the desktop.</summary>
         public static bool ShortcutExists { get; private set; }
@@ -35,8 +38,8 @@ namespace BetterMods.Startup
         /// <summary>From the last <see cref="Refresh"/>: where it was found, or null.</summary>
         public static string ShortcutFound { get; private set; }
 
-        /// <summary>The last click's failure, ASCII, for the surfaces' notice slots; null after a success.</summary>
-        public static string LastError { get; private set; }
+        /// <summary>The last click's failure, for the surfaces' notice slots; null after a success.</summary>
+        public static string LastError => lastFailure == null ? null : Updates.ModUpdateRules.DisplayLine(lastFailure.Local, 160);
 
         /// <summary>The last click succeeded (the in-game dialog says so once).</summary>
         public static bool LastSucceeded { get; private set; }
@@ -124,24 +127,34 @@ namespace BetterMods.Startup
         /// </summary>
         public static string TooltipLine()
         {
-            const string Why = "Without the startup hook BetterMods only runs once a world has loaded, so a fresh launch shows the vanilla mods screen.";
+            string why = Tr.T("Without the startup hook BetterMods only runs once a world has loaded, so a fresh launch shows the vanilla mods screen.");
 
             if (!DesktopShortcut.IsSupported)
             {
                 string command = DesktopShortcut.ShellCommand(HookPathOrNull());
-                return Dim(Why) + "\n" + (command == null
-                    ? "Launch the game with DOTNET_STARTUP_HOOKS set to " + Escape(HookPathOrNull() ?? "BetterModsHook.dll in ModConfig/BetterMods") + "."
-                    : "To have profiles on the main menu from startup, launch the game from a shell with (the client log has it to copy):\n" + Escape(command));
+                return Dim(why) + "\n" + (command == null
+                    ? Tr.T("Launch the game with DOTNET_STARTUP_HOOKS set to {0}.", Escape(HookPathOrNull() ?? Tr.T("BetterModsHook.dll in ModConfig/BetterMods")))
+                    : Tr.T("To have profiles on the main menu from startup, launch the game from a shell with (the client log has it to copy):") + "\n" + Escape(command));
             }
 
-            string line = ShortcutExists
-                ? "Desktop shortcut already exists" + (ShortcutFound != null ? ": " + Escape(Path.GetFileNameWithoutExtension(ShortcutFound)) : "") +
-                  ". Start the game from it to have profiles on the main menu from startup."
-                : "Add Shortcut puts \"" + DesktopShortcut.ShortcutName + "\" on your desktop. Starting the game from it loads BetterMods at startup, so the profiles are on the main-menu mods screen from the first screen.";
+            string line;
+            if (!ShortcutExists)
+            {
+                // tr: Add Shortcut is the button's name; {0} is the shortcut's
+                line = Tr.T("Add Shortcut puts \"{0}\" on your desktop. Starting the game from it loads BetterMods at startup, so the profiles are on the main-menu mods screen from the first screen.", DesktopShortcut.ShortcutName);
+            }
+            else if (ShortcutFound != null)
+            {
+                line = Tr.T("Desktop shortcut already exists: {0}. Start the game from it to have profiles on the main menu from startup.", Escape(Path.GetFileNameWithoutExtension(ShortcutFound)));
+            }
+            else
+            {
+                line = Tr.T("Desktop shortcut already exists. Start the game from it to have profiles on the main menu from startup.");
+            }
 
-            if (LastError != null) line += "\n<font color=\"#ff8080\">Last attempt failed: " + Escape(LastError) + "</font>";
+            if (LastError != null) line += "\n<font color=\"#ff8080\">" + Tr.T("Last attempt failed: {0}", Escape(LastError)) + "</font>";
 
-            return Dim(Why) + "\n" + line;
+            return Dim(why) + "\n" + line;
         }
 
         /// <summary>
@@ -157,27 +170,27 @@ namespace BetterMods.Startup
             {
                 if (!CanAdd) return;
 
-                HookInstallOutcome outcome = StartupHookInstaller.Ensure(out string installError);
+                HookInstallOutcome outcome = StartupHookInstaller.Ensure(out TrMessage installError);
                 if (outcome == HookInstallOutcome.Failed)
                 {
-                    Fail("could not install the startup hook: " + installError);
+                    Fail(Tr.Both(() => Tr.T("could not install the startup hook: {0}", installError)));
                     return;
                 }
 
                 string hookPath = StartupHookInstaller.HookPath;
-                if (!DesktopShortcut.TryCreate(hookPath, out string created, out string error))
+                if (!DesktopShortcut.TryCreate(hookPath, out string created, out TrMessage error))
                 {
                     Fail(error);
                     return;
                 }
 
-                LastError = null;
+                lastFailure = null;
                 LastSucceeded = true;
                 StartupLog.Notification("[BetterMods] Created the desktop shortcut '" + created + "' (startup hook '" + hookPath + "').");
             }
             catch (Exception e)
             {
-                Fail(e.Message);
+                Fail(TrMessage.Raw(e.Message));
             }
             finally
             {
@@ -185,10 +198,10 @@ namespace BetterMods.Startup
             }
         }
 
-        private static void Fail(string reason)
+        private static void Fail(TrMessage reason)
         {
-            LastError = Updates.ModUpdateRules.AsciiLine(string.IsNullOrWhiteSpace(reason) ? "unknown error" : reason, 160);
-            StartupLog.Warning("[BetterMods] Add Shortcut failed: " + reason);
+            lastFailure = string.IsNullOrWhiteSpace(reason?.English) ? Tr.Both(() => Tr.T("unknown error")) : reason;
+            StartupLog.Warning("[BetterMods] Add Shortcut failed: " + reason?.English);
         }
 
         /// <summary>Linux/macOS: the command goes in the log once, where it can be copied (a tooltip cannot).</summary>

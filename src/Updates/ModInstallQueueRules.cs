@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Text;
+using BetterMods.Localization;
 
 namespace BetterMods.Updates
 {
@@ -49,7 +50,7 @@ namespace BetterMods.Updates
         /// <summary>The release the last install run settled on, or null.</summary>
         public string ResolvedVersion;
 
-        /// <summary>ASCII reason the last attempt failed, or null.</summary>
+        /// <summary>Why the last attempt failed, or null.</summary>
         public string Error;
 
         /// <summary>The mod DB logo url, once known (the browser's list item, or a 1-click entry's looked-up detail), else null.</summary>
@@ -95,6 +96,12 @@ namespace BetterMods.Updates
         /// request may arrive with or without it.
         /// </summary>
         public const string UriPrefix = "vintagestorymodinstall://";
+
+        /// <summary>A <see cref="QueueEntry.Source"/>: the 1-click button of the mod DB website. An id, not shown.</summary>
+        public const string SourceLink = "mod DB link";
+
+        /// <summary>A <see cref="QueueEntry.Source"/>: the mod DB browser in the game. An id, not shown.</summary>
+        public const string SourceBrowser = "in-game browser";
 
         /// <summary>Longest raw request looked at; anything longer is not a mod id.</summary>
         private const int MaxRequestLength = 200;
@@ -295,7 +302,7 @@ namespace BetterMods.Updates
 
         /// <summary>
         /// The exact release to install for a request, from the DB's answer for its id; null with
-        /// <paramref name="error"/> (ASCII) when there is none.
+        /// <paramref name="error"/> when there is none.
         /// <para>
         /// <paramref name="requestedVersion"/> set: that release, as long as the DB knows it and it is
         /// not retracted (the installer asks without <c>ignore-retractions</c>, so a retracted one
@@ -307,39 +314,41 @@ namespace BetterMods.Updates
         public static string ResolveVersion(string requestedVersion, ModDbEntry answer, string gameVersion, out string error)
         {
             error = null;
-            string gv = string.IsNullOrWhiteSpace(gameVersion) ? "this game version" : ModUpdateRules.AsciiLine(gameVersion, 30);
+            string gv = string.IsNullOrWhiteSpace(gameVersion) ? Tr.T("this game version") : ModUpdateRules.DisplayLine(gameVersion, 30);
 
             if (answer == null)
             {
-                error = "the mod DB did not answer for it";
+                error = Tr.T("the mod DB did not answer for it");
                 return null;
             }
 
             if (answer.IsRetracted)
             {
-                string reason = ModUpdateRules.AsciiLine(ModUpdateRules.StripHtml(answer.RetractionReason ?? ""), 120);
-                error = (requestedVersion != null ? "release " + requestedVersion + " was" : "it was") + " retracted on the mod DB"
-                        + (string.IsNullOrWhiteSpace(reason) ? "" : " (" + reason + ")");
+                string reason = ModUpdateRules.DisplayLine(ModUpdateRules.StripHtml(answer.RetractionReason ?? ""), 120);
+                bool said = !string.IsNullOrWhiteSpace(reason);
+                error = requestedVersion != null
+                    ? said ? Tr.T("release {0} was retracted on the mod DB ({1})", requestedVersion, reason) : Tr.T("release {0} was retracted on the mod DB", requestedVersion)
+                    : said ? Tr.T("it was retracted on the mod DB ({0})", reason) : Tr.T("it was retracted on the mod DB");
                 return null;
             }
 
             if (answer.ErrorCode == ModUpdateRules.ErrorSpecNotFound)
             {
                 error = requestedVersion != null
-                    ? "the mod DB has no release " + requestedVersion + " of it"
-                    : "nothing on the mod DB is tagged for " + gv + " (or the mod is not on the mod DB) - pick a release on its mod page";
+                    ? Tr.T("the mod DB has no release {0} of it", requestedVersion)
+                    : Tr.T("nothing on the mod DB is tagged for {0} (or the mod is not on the mod DB) - pick a release on its mod page", gv); // tr: {0} is a game version
                 return null;
             }
 
             if (answer.ErrorCode == ModUpdateRules.ErrorSpecParseFailed)
             {
-                error = "the mod DB could not read the request";
+                error = Tr.T("the mod DB could not read the request");
                 return null;
             }
 
             if (answer.ErrorCode != 0)
             {
-                error = "the mod DB answered error " + answer.ErrorCode;
+                error = Tr.T("the mod DB answered error {0}", answer.ErrorCode);
                 return null;
             }
 
@@ -348,7 +357,7 @@ namespace BetterMods.Updates
             string recommended = answer.RecommendedUpgrade?.Trim();
             if (ModUpdateRules.IsDbVersion(recommended)) return recommended;
 
-            error = "the mod DB named no release tagged for " + gv;
+            error = Tr.T("the mod DB named no release tagged for {0}", gv);
             return null;
         }
 
@@ -392,26 +401,28 @@ namespace BetterMods.Updates
 
         // ---------------------------------------------------------------- texts
 
-        /// <summary>The entry's name, else its id. ASCII.</summary>
+        /// <summary>The entry's name, else its id.</summary>
         public static string DisplayName(QueueEntry entry)
         {
             if (entry == null) return "";
-            string name = string.IsNullOrWhiteSpace(entry.Name) ? entry.ModId : entry.Name;
-            return ModUpdateRules.AsciiLine(name ?? "", 60);
+            string name = ModUpdateRules.DisplayLine(entry.Name, 60);
+            return name.Length > 0 ? name : ModUpdateRules.DisplayLine(entry.ModId, 60);
         }
 
-        /// <summary>"1.8.0", or "newest for 1.22.7" when no version was asked for. ASCII.</summary>
+        /// <summary>"1.8.0", or "newest for 1.22.7" when no version was asked for.</summary>
         public static string VersionLabel(QueueEntry entry, string gameVersion)
         {
             if (entry == null) return "";
-            if (!string.IsNullOrEmpty(entry.Version)) return ModUpdateRules.AsciiLine(entry.Version, 30);
-            if (!string.IsNullOrEmpty(entry.ResolvedVersion)) return ModUpdateRules.AsciiLine(entry.ResolvedVersion, 30);
-            return "newest for " + (string.IsNullOrWhiteSpace(gameVersion) ? "this game version" : ModUpdateRules.AsciiLine(gameVersion, 30));
+            if (!string.IsNullOrEmpty(entry.Version)) return ModUpdateRules.DisplayLine(entry.Version, 30);
+            if (!string.IsNullOrEmpty(entry.ResolvedVersion)) return ModUpdateRules.DisplayLine(entry.ResolvedVersion, 30);
+            return string.IsNullOrWhiteSpace(gameVersion)
+                ? Tr.T("newest for this game version")
+                : Tr.T("newest for {0}", ModUpdateRules.DisplayLine(gameVersion, 30)); // tr: the newest release for a game version
         }
 
         /// <summary>
         /// A queue card's muted second line: <see cref="VersionLabel"/>, plus "not tagged for 1.22.7" when
-        /// the requester knew the release is not tagged for the running game version. ASCII.
+        /// the requester knew the release is not tagged for the running game version.
         /// </summary>
         public static string CardSubline(QueueEntry entry, string gameVersion)
         {
@@ -420,7 +431,9 @@ namespace BetterMods.Updates
             string line = VersionLabel(entry, gameVersion);
             if (entry.Compatible == false)
             {
-                line += " - not tagged for " + (string.IsNullOrWhiteSpace(gameVersion) ? "this game version" : ModUpdateRules.AsciiLine(gameVersion, 30));
+                line += " - " + (string.IsNullOrWhiteSpace(gameVersion)
+                    ? Tr.T("not tagged for this game version")
+                    : Tr.T("not tagged for {0}", ModUpdateRules.DisplayLine(gameVersion, 30))); // tr: {0} is a game version
             }
 
             return line;
@@ -429,55 +442,73 @@ namespace BetterMods.Updates
         /// <summary>
         /// A queue card's state line: "Waiting - from the mod DB link", "Not selected - ...", "Looking up
         /// on the mod DB...", "Installing 1.8.0...", "Installed 1.8.0", "Skipped - 1.8.0 is already
-        /// installed", or "Failed: reason" (<paramref name="isError"/>). ASCII.
+        /// installed", or "Failed: reason" (<paramref name="isError"/>).
         /// </summary>
         public static string CardStatus(QueueEntry entry, out bool isError)
         {
             isError = false;
             if (entry == null) return "";
 
-            string resolved = string.IsNullOrEmpty(entry.ResolvedVersion) ? "" : ModUpdateRules.AsciiLine(entry.ResolvedVersion, 30);
+            string resolved = string.IsNullOrEmpty(entry.ResolvedVersion) ? "" : ModUpdateRules.DisplayLine(entry.ResolvedVersion, 30);
 
             switch (entry.State)
             {
                 case QueueEntryState.Resolving:
-                    return "Looking up on the mod DB...";
+                    return Tr.T("Looking up on the mod DB...");
                 case QueueEntryState.Installing:
-                    return "Installing" + (resolved.Length > 0 ? " " + resolved : "") + "...";
+                    return resolved.Length > 0 ? Tr.T("Installing {0}...", resolved) : Tr.T("Installing...");
                 case QueueEntryState.Installed:
-                    return "Installed" + (resolved.Length > 0 ? " " + resolved : "");
+                    return resolved.Length > 0 ? Tr.T("Installed {0}", resolved) : Tr.T("Installed");
                 case QueueEntryState.Skipped:
-                    return "Skipped - " + (resolved.Length > 0 ? resolved + " is" : "it is") + " already installed";
+                    return resolved.Length > 0 ? Tr.T("Skipped - {0} is already installed", resolved) : Tr.T("Skipped - it is already installed");
                 case QueueEntryState.Failed:
                     isError = true;
-                    return "Failed: " + ModUpdateRules.AsciiLine(string.IsNullOrWhiteSpace(entry.Error) ? "unexpected error" : entry.Error, 200);
+                    return Tr.T("Failed: {0}", ModUpdateRules.DisplayLine(string.IsNullOrWhiteSpace(entry.Error) ? Tr.T("unexpected error") : entry.Error, 200));
                 default:
-                    if (!entry.Selected) return "Not selected - leaves the queue when you install";
-                    return "Waiting" + (string.IsNullOrEmpty(entry.Source) ? "" : " - from the " + ModUpdateRules.AsciiLine(entry.Source, 40));
+                    if (!entry.Selected) return Tr.T("Not selected - leaves the queue when you install");
+                    return WaitingText(entry.Source);
             }
         }
 
-        /// <summary>The install button's label: "Install selected (2)". ASCII.</summary>
-        public static string InstallButtonLabel(int selected)
+        private static string WaitingText(string source)
         {
-            return "Install selected (" + Math.Max(0, selected) + ")";
+            switch (source)
+            {
+                case null:
+                case "":
+                    return Tr.T("Waiting"); // tr: a queued mod, not installed yet
+                case SourceLink:
+                    return Tr.T("Waiting - from the mod DB link");
+                case SourceBrowser:
+                    return Tr.T("Waiting - from the in-game browser"); // tr: the browser for mods inside the game
+                default:
+                    return Tr.T("Waiting - from the {0}", ModUpdateRules.DisplayLine(source, 40));
+            }
         }
 
-        /// <summary>The in-world notice: "Queued carryon 1.8.0 for install (2 pending) - install it from the mod manager in the main menu." ASCII.</summary>
+        /// <summary>The install button's label: "Install selected (2)".</summary>
+        public static string InstallButtonLabel(int selected)
+        {
+            return Tr.N(Math.Max(0, selected), "Install selected ({0})", "Install selected ({0})"); // tr: button; {0} counts mods
+        }
+
+        /// <summary>The in-world notice: "Queued carryon 1.8.0 for install (2 pending) - install it from the mod manager in the main menu."</summary>
         public static string QueuedNotice(string displayName, string version, int pending)
         {
-            string what = ModUpdateRules.AsciiLine(string.IsNullOrWhiteSpace(displayName) ? "the mod" : displayName, 60)
-                          + (string.IsNullOrWhiteSpace(version) ? "" : " " + ModUpdateRules.AsciiLine(version, 30));
+            string what = ModUpdateRules.DisplayLine(string.IsNullOrWhiteSpace(displayName) ? Tr.T("the mod") : displayName, 60)
+                          + (string.IsNullOrWhiteSpace(version) ? "" : " " + ModUpdateRules.DisplayLine(version, 30));
             int count = Math.Max(1, pending);
-            return "Queued " + what + " for install (" + count + " pending) - install " + (count == 1 ? "it" : "them") +
-                   " from the mod manager in the main menu.";
+            return Tr.N(count,
+                "Queued {1} for install ({0} pending) - install it from the mod manager in the main menu.",
+                "Queued {1} for install ({0} pending) - install them from the mod manager in the main menu.",
+                what);
         }
 
         /// <summary>
         /// The one-line outcome of an install run. <paramref name="installed"/> and
         /// <paramref name="skipped"/> are display strings (<c>id version</c>); <paramref name="failed"/>
         /// the entries left in the queue with an error; <paramref name="dependencyProblems"/> how many
-        /// of the dependency fixes that followed reported a problem. ASCII.
+        /// of the dependency fixes that followed reported a problem.
         /// </summary>
         public static string RunSummary(IReadOnlyList<string> installed, IReadOnlyList<string> skipped, int failed, int dependencyProblems, out bool isError)
         {
@@ -486,21 +517,14 @@ namespace BetterMods.Updates
             isError = failed > 0 || dependencyProblems > 0;
 
             List<string> parts = new List<string>();
-            if (installedCount > 0) parts.Add("installed " + Join(installed));
-            if (skippedCount > 0) parts.Add("skipped " + Join(skipped) + " (already installed)");
-            if (failed > 0) parts.Add(failed + " failed and stay queued");
-            if (dependencyProblems > 0) parts.Add(dependencyProblems == 1 ? "1 mod has unmet dependencies (see its card)" : dependencyProblems + " mods have unmet dependencies (see their cards)");
+            if (installedCount > 0) parts.Add(Tr.T("installed {0}", Join(installed)));
+            if (skippedCount > 0) parts.Add(Tr.T("skipped {0} (already installed)", Join(skipped))); // tr: {0} lists mods
+            if (failed > 0) parts.Add(Tr.N(failed, "{0} failed and stay queued", "{0} failed and stay queued")); // tr: {0} counts mods
+            if (dependencyProblems > 0) parts.Add(Tr.N(dependencyProblems, "{0} mod has unmet dependencies (see its card)", "{0} mods have unmet dependencies (see their cards)"));
 
-            if (parts.Count == 0) return "Queue: nothing was installed";
+            if (parts.Count == 0) return Tr.T("Queue: nothing was installed"); // tr: the install queue
 
-            StringBuilder line = new StringBuilder("Queue: ");
-            for (int i = 0; i < parts.Count; i++)
-            {
-                if (i > 0) line.Append("; ");
-                line.Append(parts[i]);
-            }
-
-            return ModUpdateRules.AsciiLine(line.ToString(), 300);
+            return ModUpdateRules.DisplayLine(Tr.T("Queue: {0}", string.Join("; ", parts)), 300); // tr: the install queue; {0} says what happened
         }
 
         /// <summary>
@@ -516,7 +540,7 @@ namespace BetterMods.Updates
         {
             if (items == null || items.Count == 0) return "";
             if (items.Count <= 3) return string.Join(", ", items);
-            return items[0] + ", " + items[1] + " and " + (items.Count - 2) + " more";
+            return Tr.N(items.Count - 2, "{1} and {0} more", "{1} and {0} more", items[0] + ", " + items[1]);
         }
     }
 }

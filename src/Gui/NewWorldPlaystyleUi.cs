@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using BetterMods.Localization;
 using BetterMods.Playstyles;
 using HarmonyLib;
 using Vintagestory.API.Client;
@@ -176,12 +177,12 @@ namespace BetterMods.Gui
                 double labelRight = CairoFont.WhiteSmallishText().GetTextExtents(Lang.Get("singleplayer-selectplaystyle")).XAdvance / guiScale + LabelToButtonsGap;
                 double available = contentBounds.fixedWidth - labelRight;
 
-                string saveLabel = "Save playstyle";
-                string deleteLabel = "Delete playstyle";
+                string saveLabel = Tr.T("Save playstyle"); // tr: button; max 22
+                string deleteLabel = Tr.T("Delete playstyle"); // tr: button; max 22
                 if (ButtonWidth(saveLabel, guiScale) + ButtonGap + ButtonWidth(deleteLabel, guiScale) > available)
                 {
-                    saveLabel = "Save";
-                    deleteLabel = "Delete";
+                    saveLabel = Tr.T("Save"); // tr: button
+                    deleteLabel = Tr.T("Delete"); // tr: button
                 }
 
                 double deleteWidth = ButtonWidth(deleteLabel, guiScale);
@@ -309,17 +310,17 @@ namespace BetterMods.Gui
                         double[] dim = (double[])GuiStyle.DialogDefaultTextColor.Clone();
                         dim[3] = 0.45;
                         cell.TitleFont = CairoFont.WhiteSmallishText().WithColor(dim);
-                        cell.RightTopText = "Unavailable";
+                        cell.RightTopText = Tr.T("Unavailable"); // tr: tag in the corner of a playstyle's row; max 22
                         lines.Add(custom.UnusableReason);
                     }
                     else
                     {
-                        cell.RightTopText = file.ReadOnly
-                            ? (string.IsNullOrEmpty(file.Author) ? "From a mod" : "By " + file.Author)
-                            : "Custom";
+                        if (!file.ReadOnly) cell.RightTopText = Tr.T("Custom"); // tr: tag in the corner of a playstyle's row: the player saved it; max 22
+                        else if (string.IsNullOrEmpty(file.Author)) cell.RightTopText = Tr.T("From a mod"); // tr: tag in the corner of a playstyle's row; max 22
+                        else cell.RightTopText = Tr.T("By {0}", file.Author); // tr: {0} is the name of who made it
 
                         if (!string.IsNullOrEmpty(file.Description)) lines.Add(file.Description);
-                        lines.Add("Based on " + BaseTitle(custom) + ", world height " + custom.WorldHeight + ".");
+                        lines.Add(Tr.T("Based on {0}, world height {1}.", BaseTitle(custom), custom.WorldHeight)); // tr: {0} is a playstyle's name
                     }
 
                     // Skipped settings are NOT listed here - they go to the tooltip (AppendTooltipNotes)
@@ -377,8 +378,8 @@ namespace BetterMods.Gui
                 CustomPlaystyles.BuiltPlaystyle custom = CustomPlaystyles.Find(playstyle.Code);
                 if (custom?.Notes == null) return;
 
-                string notes = Updates.ModUpdateRules.AsciiLine(custom.Notes, 600).Replace("<", "&lt;").Replace(">", "&gt;");
-                string line = "<font opacity=\"0.6\">Skipped: " + notes + "</font>";
+                string notes = Updates.ModUpdateRules.DisplayLine(custom.Notes, 600).Replace("<", "&lt;").Replace(">", "&gt;");
+                string line = "<font opacity=\"0.6\">" + Tr.T("Skipped: {0}", notes) + "</font>"; // tr: {0} lists the settings of a playstyle that are ignored, and why
                 text = string.IsNullOrEmpty(text) ? line : text.TrimEnd('\r', '\n') + "\n" + line;
             }
             catch (Exception e)
@@ -393,7 +394,7 @@ namespace BetterMods.Gui
             if (langCode == null) return custom.File.BaseCode;
 
             string title = Lang.Get("playstyle-" + langCode);
-            return Updates.ModUpdateRules.AsciiLine(title, 60);
+            return Updates.ModUpdateRules.DisplayLine(title, 60);
         }
 
         // ---------------------------------------------------------------- clicks
@@ -484,24 +485,25 @@ namespace BetterMods.Gui
             CustomPlaystyles.SaveCapture capture = CustomPlaystyles.Capture(WcuRef(screen), out string captureError);
             if (capture == null)
             {
-                ShowNotice(screen, worldName, "Cannot save playstyle", captureError);
+                ShowNotice(screen, worldName, Tr.T("Cannot save playstyle"), captureError); // tr: dialog title
                 return;
             }
 
-            string intro = "Saves the selected playstyle's settings, including anything changed under Customize, " +
-                           "and the world height. The seed and world name are not saved.";
+            // tr: Customize is the game's button on the new world screen
+            string intro = Tr.T("Saves the selected playstyle's settings, including anything changed under Customize, " +
+                                "and the world height. The seed and world name are not saved.");
 
             manager.LoadScreen(new GuiScreenBetterModsTextPrompt(
-                "Save playstyle",
+                Tr.T("Save playstyle"),
                 intro,
-                "Name",
+                Tr.T("Name"),
                 capture.From?.File.Name ?? "",
                 PlaystyleFormat.MaxNameLength,
-                "Description (optional)",
+                Tr.T("Description (optional)"), // tr: label of a text field
                 capture.From?.File.Description ?? "",
                 PlaystyleFormat.MaxDescriptionLength,
-                "Save",
-                name => string.IsNullOrWhiteSpace(name) ? "Enter a name." : null,
+                Tr.T("Save"),
+                name => string.IsNullOrWhiteSpace(name) ? Tr.T("Enter a name.") : null,
                 (confirmed, name, description) => Post(() =>
                 {
                     if (!confirmed)
@@ -513,7 +515,8 @@ namespace BetterMods.Gui
                     ContinueSave(screen, worldName, capture, name, description);
                 }),
                 manager,
-                screen));
+                screen,
+                PopupKinds.SavePlaystyle));
         }
 
         private static void ContinueSave(GuiScreenSingleplayerNewWorld screen, string worldName, CustomPlaystyles.SaveCapture capture, string name, string description)
@@ -521,7 +524,7 @@ namespace BetterMods.Gui
             CustomPlaystyles.SavePlan plan = CustomPlaystyles.PlanSave(name, out string planError);
             if (plan == null)
             {
-                ShowNotice(screen, worldName, "Could not save playstyle", planError);
+                ShowNotice(screen, worldName, Tr.T("Could not save playstyle"), planError);
                 return;
             }
 
@@ -531,15 +534,16 @@ namespace BetterMods.Gui
                 return;
             }
 
-            string body = "A playstyle named <strong>" + Vtml(plan.Replaces.Name) + "</strong> is already saved as " +
-                          Vtml(System.IO.Path.GetFileName(plan.Replaces.Path)) + ".\n\nReplace it with the current settings?";
+            // tr: {0} is a playstyle's name, {1} a file's
+            string body = Tr.T("A playstyle named <strong>{0}</strong> is already saved as {1}.", Vtml(plan.Replaces.Name), Vtml(System.IO.Path.GetFileName(plan.Replaces.Path))) +
+                          "\n\n" + Tr.T("Replace it with the current settings?");
 
             ScreenManager manager = screen.ScreenManager;
-            manager.LoadScreen(new GuiScreenBetterModsConfirm("Replace playstyle?", body, "Replace", confirmed => Post(() =>
+            manager.LoadScreen(new GuiScreenBetterModsConfirm(Tr.T("Replace playstyle?"), body, Tr.T("Replace"), confirmed => Post(() =>
             {
                 if (confirmed) FinishSave(screen, worldName, capture, plan, name, description);
                 else ReturnTo(screen, worldName);
-            }), manager, screen));
+            }), manager, screen, PopupKinds.ReplacePlaystyle));
         }
 
         private static void FinishSave(GuiScreenSingleplayerNewWorld screen, string worldName, CustomPlaystyles.SaveCapture capture, CustomPlaystyles.SavePlan plan, string name, string description)
@@ -547,7 +551,7 @@ namespace BetterMods.Gui
             string code = CustomPlaystyles.Write(plan, name, description, capture, out string writeError);
             if (code == null && writeError != null)
             {
-                ShowNotice(screen, worldName, "Could not save playstyle", writeError);
+                ShowNotice(screen, worldName, Tr.T("Could not save playstyle"), writeError);
                 return;
             }
 
@@ -579,25 +583,25 @@ namespace BetterMods.Gui
             string worldName = WorldName(screen);
             PlaystyleFile file = custom.File;
 
-            string body = "Delete the playstyle <strong>" + Vtml(file.Name) + "</strong>?\n\n" +
-                          "This deletes " + Vtml(System.IO.Path.GetFileName(file.Path)) + " from the Playstyles folder and cannot be undone. " +
-                          "Worlds already created with it are not affected.";
+            string body = Tr.T("Delete the playstyle <strong>{0}</strong>?", Vtml(file.Name)) + "\n\n" +
+                          // tr: {0} is a file's name; Playstyles is the folder's name
+                          Tr.T("This deletes {0} from the Playstyles folder and cannot be undone. Worlds already created with it are not affected.", Vtml(System.IO.Path.GetFileName(file.Path)));
 
-            manager.LoadScreen(new GuiScreenBetterModsConfirm("Delete playstyle", body, "Delete", confirmed => Post(() =>
+            manager.LoadScreen(new GuiScreenBetterModsConfirm(Tr.T("Delete playstyle"), body, Tr.T("Delete"), confirmed => Post(() =>
             {
                 if (confirmed)
                 {
                     string error = CustomPlaystyles.Delete(file);
                     if (error != null)
                     {
-                        ShowNotice(screen, worldName, "Could not delete playstyle", error);
+                        ShowNotice(screen, worldName, Tr.T("Could not delete playstyle"), error);
                         return;
                     }
                 }
 
                 // InitGui's prefix finds the selected code gone and falls back to its base.
                 ReturnTo(screen, worldName);
-            }), manager, screen));
+            }), manager, screen, PopupKinds.Delete));
         }
 
         // ---------------------------------------------------------------- shared
@@ -627,16 +631,17 @@ namespace BetterMods.Gui
             if (worldName != null) screen.ElementComposer?.GetTextInput(WorldNameKey)?.SetValue(worldName);
         }
 
+        /// <summary>Says what went wrong, then goes back to the new-world screen.</summary>
         private static void ShowNotice(GuiScreenSingleplayerNewWorld screen, string worldName, string title, string message)
         {
             ScreenManager manager = screen.ScreenManager;
-            manager.LoadScreen(new GuiScreenBetterModsConfirm(title, Vtml(message ?? "Something went wrong."), "OK",
-                _ => Post(() => ReturnTo(screen, worldName)), manager, screen));
+            manager.LoadScreen(new GuiScreenBetterModsConfirm(title, Vtml(message ?? Tr.T("Something went wrong.")), Tr.T("OK"),
+                _ => Post(() => ReturnTo(screen, worldName)), manager, screen, PopupKinds.Failed));
         }
 
         private static string Vtml(string text)
         {
-            return Updates.ModUpdateRules.AsciiLine(text, 200).Replace("<", "&lt;").Replace(">", "&gt;");
+            return Updates.ModUpdateRules.DisplayLine(text, 400).Replace("<", "&lt;").Replace(">", "&gt;");
         }
 
         /// <summary>Main thread, next frame, wrapped - the queue invokes actions bare.</summary>

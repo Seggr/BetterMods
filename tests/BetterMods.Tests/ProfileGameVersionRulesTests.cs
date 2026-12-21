@@ -87,14 +87,13 @@ namespace BetterMods.Tests
         }
 
         [Fact]
-        public void Label_IsAsciiAndCapped()
+        public void Label_IsOneCleanLineAndCapped()
         {
-            // No dot: MajorMinor passes the whole (trimmed) string through, so the cap and ASCII mapping matter.
-            string label = ProfileGameVersionRules.Label("é" + new string('x', 100));
-            Assert.StartsWith("Vintage Story ", label);
+            // No dot: MajorMinor passes the whole (trimmed) string through, so the cap and the cleaning matter.
+            string label = ProfileGameVersionRules.Label("é\u202e" + new string('x', 100));
+            Assert.StartsWith("Vintage Story éxx", label);
             string tail = label.Substring("Vintage Story ".Length);
             Assert.True(tail.Length <= 20, "tag part capped at 20, was " + tail.Length);
-            Assert.All(label, c => Assert.InRange(c, (char)0x20, (char)0x7e));
         }
 
         // ---------------------------------------------------------------- IsForClient

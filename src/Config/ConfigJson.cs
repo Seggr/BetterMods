@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using BetterMods.Localization;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 
@@ -54,7 +55,7 @@ namespace BetterMods.Config
 
             if (string.IsNullOrWhiteSpace(text))
             {
-                error = "the text is empty";
+                error = Tr.T("the text is empty");
                 return false;
             }
 
@@ -66,7 +67,7 @@ namespace BetterMods.Config
                 {
                     if (!SkipComments(reader))
                     {
-                        error = "no JSON value found";
+                        error = Tr.T("no JSON value found");
                         return false;
                     }
 
@@ -77,7 +78,7 @@ namespace BetterMods.Config
                         if (reader.TokenType != JsonToken.Comment)
                         {
                             token = null;
-                            error = "unexpected content after the JSON value (line " + reader.LineNumber + ")";
+                            error = Tr.T("unexpected content after the JSON value (line {0})", reader.LineNumber);
                             return false;
                         }
                     }
@@ -113,20 +114,21 @@ namespace BetterMods.Config
             if (!TryRead(text, keepComments, out JToken token, out commentsInText, out commentsKept, out error)) return null;
             if (token is JObject obj) return obj;
 
-            error = "the top level is " + Describe(token.Type) + ", not an object";
+            // tr: what a JSON file holds; {0} is "a list", "text", "a number"...
+            error = Tr.T("the top level is {0}, not an object", Describe(token.Type));
             return null;
         }
 
-        /// <summary>A short human name for a token type ("a number", "a list", ...).</summary>
+        /// <summary>A short human name for a token type ("a number", "a list", ...). <c>true/false</c> and <c>null</c> are JSON words.</summary>
         public static string Describe(JTokenType type)
         {
             switch (type)
             {
-                case JTokenType.Object: return "an object";
-                case JTokenType.Array: return "a list";
-                case JTokenType.Integer: return "a whole number";
-                case JTokenType.Float: return "a number";
-                case JTokenType.String: return "text";
+                case JTokenType.Object: return Tr.T("an object"); // tr: a JSON object; fills "must be {0}, not {1}"
+                case JTokenType.Array: return Tr.T("a list"); // tr: a kind of value; fills "must be {0}, not {1}"
+                case JTokenType.Integer: return Tr.T("a whole number"); // tr: a kind of value; fills "must be {0}, not {1}"
+                case JTokenType.Float: return Tr.T("a number"); // tr: a kind of value; fills "must be {0}, not {1}"
+                case JTokenType.String: return Tr.T("text"); // tr: a kind of value; fills "must be {0}, not {1}"
                 case JTokenType.Boolean: return "true/false";
                 case JTokenType.Null: return "null";
                 default: return type.ToString().ToLowerInvariant();

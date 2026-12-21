@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Text;
+using BetterMods.Localization;
 using BetterMods.Profiles;
 using Cairo;
 using Vintagestory.API.Client;
@@ -170,6 +171,9 @@ namespace BetterMods.Gui
 
         public override bool ShouldDisposePreviousScreen => false;
 
+        /// <summary>Always <see cref="PopupKinds.ProfileMismatch"/>; see <see cref="GuiScreenBetterModsConfirm.PopupKind"/>.</summary>
+        public string PopupKind => PopupKinds.ProfileMismatch;
+
         public GuiScreenProfileMismatch(
             ProfileMismatchPrompt prompt,
             Action<ProfileMismatchChoice> onChoice,
@@ -252,12 +256,12 @@ namespace BetterMods.Gui
                 .BeginClip(clipBounds)
                 .AddRichtext(text, font, bodyBounds, BodyKey)
                 .EndClip()
-                .AddButton("Cancel", OnCancel, buttonBounds, EnumButtonStyle.Normal, CancelButtonKey);
+                .AddButton(Tr.T("Cancel"), OnCancel, buttonBounds, EnumButtonStyle.Normal, CancelButtonKey);
 
             // With nothing to switch to there are only two buttons, so Play takes the right-hand slot
             // rather than leaving a hole where Switch would have been.
             composer.AddButton(
-                "Play with " + Elide(active),
+                Tr.T("Play with {0}", Elide(active)), // tr: button, starts the world; {0} is a profile's name; up to three buttons share a row; max 14
                 OnPlayWithActive,
                 buttonBounds.FlatCopy().WithAlignment(canSwitch || canMigrate ? EnumDialogArea.CenterFixed : EnumDialogArea.RightFixed),
                 EnumButtonStyle.Normal,
@@ -266,7 +270,7 @@ namespace BetterMods.Gui
             if (canSwitch)
             {
                 composer.AddButton(
-                    "Switch to " + Elide(suggested),
+                    Tr.T("Switch to {0}", Elide(suggested)), // tr: button; {0} is a profile's name; up to three buttons share a row; max 14
                     OnSwitchToSuggested,
                     buttonBounds.FlatCopy().WithAlignment(EnumDialogArea.RightFixed),
                     EnumButtonStyle.Normal,
@@ -275,7 +279,9 @@ namespace BetterMods.Gui
             else if (canMigrate)
             {
                 composer.AddButton(
-                    string.IsNullOrEmpty(prompt.RunningTag) ? "Copy and play" : "Copy for " + Sanitize(prompt.RunningTag),
+                    string.IsNullOrEmpty(prompt.RunningTag)
+                        ? Tr.T("Copy and play") // tr: button, copies a profile and starts the world; up to three buttons share a row; max 24
+                        : Tr.T("Copy for {0}", Sanitize(prompt.RunningTag)), // tr: button, copies a profile; {0} is a game version such as 1.22; up to three buttons share a row; max 24
                     OnMigrateBound,
                     buttonBounds.FlatCopy().WithAlignment(EnumDialogArea.RightFixed),
                     EnumButtonStyle.Normal,
@@ -329,48 +335,51 @@ namespace BetterMods.Gui
         private static string Headline(ProfileMismatchPrompt prompt)
         {
             int missing = prompt.Missing.Count;
-            if (missing == 1) return "1 mod this world used is not enabled";
-            if (missing > 1) return missing + " mods this world used are not enabled";
+            if (missing > 0) return Tr.N(missing, "{0} mod this world used is not enabled", "{0} mods this world used are not enabled"); // tr: dialog title, one line; max 50
 
-            if (prompt.SuggestedIsExact) return "A profile matches this world exactly";
+            if (prompt.SuggestedIsExact) return Tr.T("A profile matches this world exactly"); // tr: dialog title, one line; max 50
 
-            if (!string.IsNullOrEmpty(prompt.OtherVersionBoundName)) return "This world's profile is for " + Sanitize(prompt.OtherVersionBoundLabel);
-            if (prompt.PlayApplies) return "The mods set now are for " + Sanitize(prompt.AppliedOtherVersionLabel);
+            if (!string.IsNullOrEmpty(prompt.OtherVersionBoundName)) return Tr.T("This world's profile is for {0}", Sanitize(prompt.OtherVersionBoundLabel)); // tr: dialog title, one line; {0} is a game version such as "Vintage Story 1.22"; max 36
+            if (prompt.PlayApplies) return Tr.T("The mods set now are for {0}", Sanitize(prompt.AppliedOtherVersionLabel)); // tr: dialog title, one line; {0} is a game version such as "Vintage Story 1.22"; max 36
 
-            return "Mod Profile Mismatch";
+            return Tr.T("Mod Profile Mismatch"); // tr: dialog title; the world was last played with other mods; max 50
         }
 
         private static string BuildText(ProfileMismatchPrompt prompt, string active, string suggested, bool canSwitch, bool canMigrate)
         {
             StringBuilder sb = new StringBuilder();
             string world = Sanitize(prompt.WorldName);
-            string worldRef = string.IsNullOrEmpty(world) ? "This world" : "The world <strong>" + world + "</strong>";
+            bool named = !string.IsNullOrEmpty(world);
 
             if (prompt.HasRecord)
             {
-                sb.Append(worldRef).Append(" last loaded with ").Append(Count(prompt.RecordedModCount, "mod")).Append('.');
+                sb.Append(named
+                    ? Tr.N(prompt.RecordedModCount, "The world <strong>{1}</strong> last loaded with {0} mod.", "The world <strong>{1}</strong> last loaded with {0} mods.", world)
+                    : Tr.N(prompt.RecordedModCount, "This world last loaded with {0} mod.", "This world last loaded with {0} mods."));
             }
             else
             {
-                sb.Append(worldRef).Append(" has no recorded mod list yet.");
+                sb.Append(named
+                    ? Tr.T("The world <strong>{0}</strong> has no recorded mod list yet.", world)
+                    : Tr.T("This world has no recorded mod list yet."));
             }
 
-            sb.Append(" The profile about to be used is <strong>").Append(active).Append("</strong>.\n");
+            sb.Append(' ').Append(Tr.T("The profile about to be used is <strong>{0}</strong>.", active)).Append('\n');
 
             if (prompt.Missing.Count > 0)
             {
-                sb.Append("\nNot enabled by <strong>").Append(active).Append("</strong>:\n");
+                sb.Append('\n').Append(Tr.T("Not enabled by <strong>{0}</strong>:", active)).Append('\n'); // tr: before a list of mods; {0} is a profile's name
                 Bullets(sb, prompt.Missing, MissingListLimit);
             }
 
             if (prompt.Differences.Count > 0)
             {
-                sb.Append("\nInstalled at a different version (usually fine):\n");
+                sb.Append('\n').Append(Tr.T("Installed at a different version (usually fine):")).Append('\n'); // tr: before a list of mods
 
                 List<string> lines = new List<string>();
                 foreach (ModVersionDifference difference in prompt.Differences)
                 {
-                    lines.Add(difference.ModId + ": " + Blank(difference.WorldVersion) + " to " + Blank(difference.ProfileVersion));
+                    lines.Add(Tr.T("{0}: {1} to {2}", difference.ModId, Blank(difference.WorldVersion), Blank(difference.ProfileVersion))); // tr: a mod, then from one version to another
                 }
 
                 Bullets(sb, lines, DifferenceListLimit);
@@ -381,22 +390,22 @@ namespace BetterMods.Gui
                 sb.Append('\n');
                 if (prompt.SuggestedIsExact)
                 {
-                    sb.Append("The profile <strong>").Append(suggested)
-                      .Append("</strong> enables exactly the mods this world last loaded with.");
+                    sb.Append(Tr.T("The profile <strong>{0}</strong> enables exactly the mods this world last loaded with.", suggested));
 
                     if (prompt.ExactMatchCount > 1)
                     {
-                        sb.Append(' ').Append(Count(prompt.ExactMatchCount, "profile")).Append(" match; this is ");
-                        sb.Append(prompt.SuggestedIsBound ? "the one the world is bound to." : "the first one you created.");
+                        sb.Append(' ').Append(prompt.SuggestedIsBound
+                            ? Tr.N(prompt.ExactMatchCount, "{0} profile match; this is the one the world is bound to.", "{0} profiles match; this is the one the world is bound to.")
+                            : Tr.N(prompt.ExactMatchCount, "{0} profile match; this is the first one you created.", "{0} profiles match; this is the first one you created."));
                     }
                     else if (prompt.SuggestedIsBound)
                     {
-                        sb.Append(" It is also the profile the world is bound to.");
+                        sb.Append(' ').Append(Tr.T("It is also the profile the world is bound to."));
                     }
                 }
                 else
                 {
-                    sb.Append("This world is bound to the profile <strong>").Append(suggested).Append("</strong>.");
+                    sb.Append(Tr.T("This world is bound to the profile <strong>{0}</strong>.", suggested));
                 }
 
                 sb.Append('\n');
@@ -404,51 +413,53 @@ namespace BetterMods.Gui
 
             if (!string.IsNullOrEmpty(prompt.BoundProfileName))
             {
-                sb.Append("\nThe world is bound to <strong>").Append(Sanitize(prompt.BoundProfileName)).Append("</strong>.\n");
+                sb.Append('\n').Append(Tr.T("The world is bound to <strong>{0}</strong>.", Sanitize(prompt.BoundProfileName))).Append('\n'); // tr: {0} is a profile's name
             }
 
             string otherBound = Sanitize(prompt.OtherVersionBoundName);
             if (!string.IsNullOrEmpty(otherBound))
             {
-                sb.Append("\nThe world is bound to <strong>").Append(otherBound).Append("</strong>, a profile made for ")
-                  .Append(Sanitize(prompt.OtherVersionBoundLabel)).Append(". It is not used on ").Append(Sanitize(prompt.RunningLabel)).Append(".\n");
+                // tr: {0} is a profile's name, {1} and {2} are game versions such as "Vintage Story 1.22"
+                sb.Append('\n').Append(Tr.T("The world is bound to <strong>{0}</strong>, a profile made for {1}. It is not used on {2}.",
+                    otherBound, Sanitize(prompt.OtherVersionBoundLabel), Sanitize(prompt.RunningLabel))).Append('\n');
             }
 
             string appliedOther = Sanitize(prompt.AppliedOtherVersionName);
             if (!string.IsNullOrEmpty(appliedOther))
             {
-                sb.Append("\nThe mods set right now come from <strong>").Append(appliedOther).Append("</strong>, a profile for ")
-                  .Append(Sanitize(prompt.AppliedOtherVersionLabel)).Append(".\n");
+                // tr: {0} is a profile's name, {1} a game version such as "Vintage Story 1.22"
+                sb.Append('\n').Append(Tr.T("The mods set right now come from <strong>{0}</strong>, a profile for {1}.", appliedOther, Sanitize(prompt.AppliedOtherVersionLabel))).Append('\n');
             }
 
             sb.Append('\n');
             if (canSwitch)
             {
-                sb.Append("Switching applies ").Append(suggested).Append(" and then starts the world.\n");
+                sb.Append(Tr.T("Switching applies {0} and then starts the world.", suggested)).Append('\n'); // tr: explains the button "Switch to {0}"; {0} is a profile's name
             }
 
             if (canMigrate)
             {
-                sb.Append("Copying makes a profile for ").Append(Sanitize(prompt.RunningLabel)).Append(" from ").Append(otherBound)
-                  .Append(" (the original is not changed), applies the copy, starts the world and binds it to the copy.\n");
+                // tr: explains the button "Copy for {0}"; {0} is a game version such as "Vintage Story 1.22", {1} a profile's name
+                sb.Append(Tr.T("Copying makes a profile for {0} from {1} (the original is not changed), applies the copy, starts the world and binds it to the copy.",
+                    Sanitize(prompt.RunningLabel), otherBound)).Append('\n');
             }
 
             if (prompt.PlayApplies)
             {
-                sb.Append("Playing applies ").Append(active).Append(", starts the world and binds it to ").Append(active)
-                  .Append(", so you will not be asked again.");
+                // tr: explains the button "Play with {0}"; {0} is a profile's name
+                sb.Append(Tr.T("Playing applies {0}, starts the world and binds it to {0}, so you will not be asked again.", active));
             }
             else
             {
-                sb.Append("Playing starts the world as it is and binds it to ").Append(active)
-                  .Append(", so you will not be asked again.");
+                // tr: explains the button "Play with {0}"; {0} is a profile's name
+                sb.Append(Tr.T("Playing starts the world as it is and binds it to {0}, so you will not be asked again.", active));
             }
 
             return sb.ToString();
         }
 
         /// <summary>
-        /// One list item per line, elided past <paramref name="limit"/>. Deliberately ASCII: the Cairo
+        /// One list item per line, elided past <paramref name="limit"/>. The markers are deliberately ASCII: the Cairo
         /// toy font API has no fallback, so a bullet glyph can render as a box.
         /// </summary>
         private static void Bullets(StringBuilder sb, List<string> items, int limit)
@@ -460,10 +471,8 @@ namespace BetterMods.Gui
             }
 
             int rest = items.Count - shown;
-            if (rest > 0) sb.Append("  ... and ").Append(rest).Append(" more\n");
+            if (rest > 0) sb.Append("  ").Append(Tr.N(rest, "... and {0} more", "... and {0} more")).Append('\n'); // tr: last line of a list that is cut short
         }
-
-        private static string Count(int n, string noun) => n + " " + noun + (n == 1 ? "" : "s");
 
         private static string Blank(string version) => string.IsNullOrWhiteSpace(version) ? "--" : version;
 
@@ -557,7 +566,7 @@ namespace BetterMods.Gui
 
         private static string Elide(string name)
         {
-            if (string.IsNullOrEmpty(name)) return "profile";
+            if (string.IsNullOrEmpty(name)) return Tr.C("in place of a name, as in \"Play with {0}\"", "profile");
             if (name.Length <= ButtonNameLimit) return name;
 
             return name.Substring(0, ButtonNameLimit - 1).TrimEnd() + "...";

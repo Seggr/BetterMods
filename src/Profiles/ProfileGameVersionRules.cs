@@ -1,4 +1,5 @@
 using System;
+using BetterMods.Localization;
 using BetterMods.Updates;
 
 namespace BetterMods.Profiles
@@ -79,13 +80,16 @@ namespace BetterMods.Profiles
 
         /// <summary>
         /// <c>"Vintage Story 1.23"</c> for a known version (major.minor only), <c>"an unknown game
-        /// version"</c> otherwise. ASCII, capped.
+        /// version"</c> otherwise. Capped.
         /// </summary>
         public static string Label(string gameVersion)
         {
             string tag = Tag(gameVersion);
-            return string.IsNullOrEmpty(tag) ? "an unknown game version" : "Vintage Story " + ModUpdateRules.AsciiLine(tag, 20);
+            return string.IsNullOrEmpty(tag) ? Tr.T("an unknown game version") : "Vintage Story " + ModUpdateRules.DisplayLine(tag, 20);
         }
+
+        /// <summary><see cref="Label"/> for a log line: English.</summary>
+        public static string LogLabel(string gameVersion) => Tr.English(() => Label(gameVersion));
 
         /// <summary>
         /// The schema version a config file is written back with: never LOWER than what the file

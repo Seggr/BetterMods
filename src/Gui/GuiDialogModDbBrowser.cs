@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using BetterMods.Localization;
 using BetterMods.Updates;
 using Vintagestory.API.Client;
 using Vintagestory.API.Common;
@@ -207,7 +208,7 @@ namespace BetterMods.Gui
                 if (compatOn && ModDbCompatCatalog.Unavailable)
                 {
                     compatOn = false;
-                    status = "Compatible-only is unavailable (could not read the game version list).";
+                    status = Tr.T("Compatible-only is unavailable (could not read the game version list).");
                     RecomposeDeferred();
                 }
 
@@ -311,7 +312,7 @@ namespace BetterMods.Gui
                 SingleComposer?.Dispose();
                 GuiComposer composer = capi.Gui.CreateCompo(ComposerName, ElementStdBounds.AutosizedMainDialog)
                     .AddShadedDialogBG(bgBounds)
-                    .AddDialogTitleBar("Browse mods online", OnTitleClose)
+                    .AddDialogTitleBar(Tr.T("Browse mods online"), OnTitleClose)
                     .BeginChildElements(bgBounds);
 
                 if (view == View.Detail && detailItem != null) ComposeDetail(composer, width, regionH);
@@ -332,7 +333,7 @@ namespace BetterMods.Gui
 
         private void ComposeList(GuiComposer composer, double width, double regionH)
         {
-            composer.AddStaticText("Browse mods online", CairoFont.WhiteSmallishText().WithWeight(Cairo.FontWeight.Bold),
+            composer.AddStaticText(Tr.T("Browse mods online"), CairoFont.WhiteSmallishText().WithWeight(Cairo.FontWeight.Bold),
                 ElementBounds.Fixed(0.0, TopPad, width, TitleHeight), ModDbBrowserUi.TitleKey);
 
             if (compatOn) ModDbCompatCatalog.Request();
@@ -359,7 +360,7 @@ namespace BetterMods.Gui
             }
             else
             {
-                countText = state == ModListState.Failed ? "Could not load" : "Loading mods...";
+                countText = state == ModListState.Failed ? Tr.T("Could not load") : Tr.T("Loading mods...");
             }
 
             double listTop = ModDbBrowserLayout.AddTopBar(composer, BuildTopBar(width, all, countText, compatEnabled));
@@ -369,14 +370,15 @@ namespace BetterMods.Gui
                 if (failed)
                 {
                     string err = compatOn ? ModDbCompatCatalog.Error : ModDbListCatalog.Error;
-                    string why = err == null ? "" : " (" + ModUpdateRules.AsciiLine(err, 80) + ")";
-                    composer.AddStaticText("Could not reach the mod DB" + why + ". Press Refresh to try again.",
+                    composer.AddStaticText(err == null
+                            ? Tr.T("Could not reach the mod DB. Press Refresh to try again.")
+                            : Tr.T("Could not reach the mod DB ({0}). Press Refresh to try again.", ModUpdateRules.DisplayLine(err, 80)),
                         CairoFont.WhiteDetailText().WithColor(GuiStyle.ErrorTextColor),
                         ElementBounds.Fixed(EnumDialogArea.LeftTop, 0.0, listTop, width, 48.0), ModDbBrowserUi.BodyKey);
                 }
                 else
                 {
-                    composer.AddStaticText("Loading the mod list from the mod DB...", CairoFont.WhiteDetailText(),
+                    composer.AddStaticText(Tr.T("Loading the mod list from the mod DB..."), CairoFont.WhiteDetailText(),
                         ElementBounds.Fixed(EnumDialogArea.LeftTop, 0.0, listTop, width, 24.0), ModDbBrowserUi.BodyKey);
                 }
             }
@@ -396,7 +398,7 @@ namespace BetterMods.Gui
 
             if (!string.IsNullOrEmpty(status))
             {
-                composer.AddStaticText(ModUpdateRules.AsciiLine(status, 160), CairoFont.WhiteDetailText().WithColor(GuiStyle.WarningTextColor),
+                composer.AddStaticText(ModUpdateRules.DisplayLine(status, 160), CairoFont.WhiteDetailText().WithColor(GuiStyle.WarningTextColor),
                     ElementBounds.Fixed(EnumDialogArea.LeftTop, 0.0, listBottom - 18.0, width, 18.0), ModDbBrowserUi.StatusKey);
             }
         }
@@ -443,19 +445,19 @@ namespace BetterMods.Gui
 
         private void ComposeFooterNav(GuiComposer composer, double width, double footerY)
         {
-            composer.AddSmallButton("Close", OnCloseButton,
+            composer.AddSmallButton(Tr.T("Close"), OnCloseButton,
                 ElementBounds.Fixed(EnumDialogArea.LeftTop, 0.0, footerY, 60.0, FooterHeight).WithFixedPadding(8.0, 2.0),
                 EnumButtonStyle.Normal, ModDbBrowserUi.BackKey);
 
-            composer.AddSmallButton("Refresh", OnRefreshClicked,
+            composer.AddSmallButton(Tr.T("Refresh"), OnRefreshClicked,
                 ElementBounds.Fixed(EnumDialogArea.LeftTop, 92.0, footerY, 70.0, FooterHeight).WithFixedPadding(8.0, 2.0),
                 EnumButtonStyle.Normal, ModDbBrowserUi.RefreshKey);
 
-            composer.AddSmallButton("Next >", OnNextPage,
+            composer.AddSmallButton(Tr.T("Next >"), OnNextPage,
                 ElementBounds.Fixed(0.0, footerY, 70.0, FooterHeight).WithFixedPadding(8.0, 2.0).WithAlignment(EnumDialogArea.RightFixed),
                 EnumButtonStyle.Normal, ModDbBrowserUi.NextKey);
 
-            composer.AddSmallButton("< Prev", OnPrevPage,
+            composer.AddSmallButton(Tr.T("< Prev"), OnPrevPage,
                 ElementBounds.Fixed(0.0, footerY, 70.0, FooterHeight).WithFixedPadding(8.0, 2.0)
                     .WithAlignment(EnumDialogArea.RightFixed).WithFixedAlignmentOffset(-96.0, 0.0),
                 EnumButtonStyle.Normal, ModDbBrowserUi.PrevKey);
@@ -469,7 +471,7 @@ namespace BetterMods.Gui
             ModDetailState state = modId == null ? ModDetailState.NotRequested : ModDetailCatalog.StateOf(modId);
             ModDetail detail = modId == null ? null : ModDetailCatalog.DetailOf(modId);
 
-            composer.AddStaticText(ModUpdateRules.AsciiLine(detailItem.Name ?? "(unnamed)", 80),
+            composer.AddStaticText(ModUpdateRules.DisplayLine(detailItem.Name ?? Tr.T("(unnamed)"), 80),
                 CairoFont.WhiteSmallishText().WithWeight(Cairo.FontWeight.Bold),
                 ElementBounds.Fixed(0.0, TopPad, width, TitleHeight), ModDbBrowserUi.TitleKey);
 
@@ -478,13 +480,13 @@ namespace BetterMods.Gui
 
             double footerY = TopPad + regionH - FooterHeight;
 
-            composer.AddSmallButton("< Back", OnBackButton,
+            composer.AddSmallButton(Tr.T("< Back"), OnBackButton,
                 ElementBounds.Fixed(EnumDialogArea.LeftTop, 0.0, footerY, 70.0, FooterHeight).WithFixedPadding(8.0, 2.0),
                 EnumButtonStyle.Normal, ModDbBrowserUi.BackKey);
 
             if (ModPageLinks.Available() && modId != null)
             {
-                composer.AddSmallButton("Open mod page", OnOpenModPage,
+                composer.AddSmallButton(Tr.T("Open mod page"), OnOpenModPage,
                     ElementBounds.Fixed(0.0, footerY, 140.0, FooterHeight).WithFixedPadding(8.0, 2.0).WithAlignment(EnumDialogArea.RightFixed),
                     EnumButtonStyle.Normal, ModDbBrowserUi.OpenPageKey);
             }
@@ -492,7 +494,7 @@ namespace BetterMods.Gui
             double statusY = footerY - 22.0;
             if (!string.IsNullOrEmpty(status))
             {
-                composer.AddStaticText(ModUpdateRules.AsciiLine(status, 200), CairoFont.WhiteDetailText().WithColor(GuiStyle.WarningTextColor),
+                composer.AddStaticText(ModUpdateRules.DisplayLine(status, 200), CairoFont.WhiteDetailText().WithColor(GuiStyle.WarningTextColor),
                     ElementBounds.Fixed(EnumDialogArea.LeftTop, 0.0, statusY, width, 18.0), ModDbBrowserUi.StatusKey);
             }
 
@@ -508,7 +510,7 @@ namespace BetterMods.Gui
             descVisibleHeight = bodyRegion;
 
             detailHeaders = (state == ModDetailState.Loaded && modId != null)
-                ? ModBrowseRules.ExtractHeaders(ModDbBrowserUi.AsciiVtml(ModDetailCatalog.DescriptionVtmlOf(modId)))
+                ? ModBrowseRules.ExtractHeaders(ModUpdateRules.DisplayVtml(ModDetailCatalog.DescriptionVtmlOf(modId)))
                 : new List<ModBrowseRules.DescriptionHeader>();
 
             const double colGap = 12.0;
@@ -529,7 +531,7 @@ namespace BetterMods.Gui
         {
             if (modId == null)
             {
-                composer.AddStaticText("This mod carries no installable id.", CairoFont.WhiteDetailText(),
+                composer.AddStaticText(Tr.T("This mod carries no installable id."), CairoFont.WhiteDetailText(),
                     ElementBounds.Fixed(EnumDialogArea.LeftTop, 0.0, y + 4.0, width, 18.0));
                 return;
             }
@@ -539,7 +541,7 @@ namespace BetterMods.Gui
             List<ModRelease> sorted = ModReleaseRules.SortReleasesNewestFirst(detail.Releases);
             if (sorted.Count == 0)
             {
-                composer.AddStaticText("No downloadable releases are listed for this mod.", CairoFont.WhiteDetailText(),
+                composer.AddStaticText(Tr.T("No downloadable releases are listed for this mod."), CairoFont.WhiteDetailText(),
                     ElementBounds.Fixed(EnumDialogArea.LeftTop, 0.0, y + 4.0, width, 18.0));
                 return;
             }
@@ -560,17 +562,18 @@ namespace BetterMods.Gui
             double ddX = btnX - gap - ddW;
             double labelX = Math.Max(0.0, ddX - 4.0 - labelW);
 
-            composer.AddStaticText("Version", CairoFont.WhiteDetailText(),
+            composer.AddStaticText(ModDbBrowserLayout.BarLabel(Tr.T("Version"), CairoFont.WhiteDetailText(), labelW), CairoFont.WhiteDetailText(),
                 ElementBounds.Fixed(EnumDialogArea.LeftTop, labelX, y + 6.0, labelW, 18.0));
             composer.AddDropDown(vals, names, selIdx, OnReleaseSelected,
                 ElementBounds.Fixed(EnumDialogArea.LeftTop, ddX, y, ddW, 28.0), ModDbBrowserUi.InstallVersionKey);
 
             // The primary action: vanilla's button, its label bold in the active-button colour.
-            MenuLayout.AddPrimaryButton(composer, "Queue install", OnQueueSelected,
+            // tr: button; puts the mod on the list of installs that waits for the main menu; max 16
+            MenuLayout.AddPrimaryButton(composer, Tr.T("Queue install"), OnQueueSelected,
                 ElementBounds.Fixed(EnumDialogArea.LeftTop, btnX, y, btnW, 28.0).WithFixedPadding(8.0, 2.0),
                 ModDbBrowserUi.InstallKey);
 
-            composer.AddStaticText("Installing happens on the main menu; queued here while a world is open.",
+            composer.AddStaticText(Tr.T("Installing happens on the main menu; queued here while a world is open."),
                 CairoFont.WhiteDetailText(),
                 ElementBounds.Fixed(EnumDialogArea.LeftTop, 0.0, y + 32.0, width, 16.0));
         }
@@ -938,10 +941,10 @@ namespace BetterMods.Gui
         {
             if (string.IsNullOrEmpty(modId) || release == null || string.IsNullOrWhiteSpace(release.Version)) return;
 
-            string name = ModUpdateRules.AsciiLine(detailItem?.Name ?? modId, 60);
+            string name = ModUpdateRules.DisplayLine(detailItem?.Name ?? modId, 60);
             string version = release.Version;
             string logo = detailItem?.Logo ?? ModDetailCatalog.DetailOf(modId)?.LogoUrl;
-            string running = ModUpdateRules.AsciiLine(ModUpdateService.GameVersionChecked, 30);
+            string running = ModUpdateRules.DisplayLine(ModUpdateService.GameVersionChecked, 30);
 
             string body = BuildQueueBody(name, version, compatible, running);
 
@@ -967,11 +970,12 @@ namespace BetterMods.Gui
         {
             string tail = compatible
                 ? ""
-                : "\n\nThis release is not tagged for " + running + ", so it has not been marked as tested on this version and may not work.";
+                // tr: {0} is a game version
+                : "\n\n" + Tr.T("This release is not tagged for {0}, so it has not been marked as tested on this version and may not work.", running);
 
-            return "Installing mods is not possible while a world is open.\n\n" +
-                   "Queue " + name + " " + version + " to install from the main-menu mods list? " +
-                   "You will be asked to confirm there before anything is downloaded." + tail;
+            return Tr.T("Installing mods is not possible while a world is open.") + "\n\n" +
+                   // tr: {0} is a mod with its version
+                   Tr.T("Queue {0} to install from the main-menu mods list? You will be asked to confirm there before anything is downloaded.", name + " " + version) + tail;
         }
 
         private void QueueInstall(string modId, string version, string name, bool compatible, string logoUrl)
@@ -980,12 +984,15 @@ namespace BetterMods.Gui
             {
                 if (ModInstallQueue.Add(modId, version, name, compatible, ModInstallQueue.SourceBrowser, out _, logoUrl))
                 {
-                    status = "Queued " + ModUpdateRules.AsciiLine(name + " " + version, 60) + " (" + ModInstallQueue.Count + " in the queue). It installs from the main-menu mods list.";
+                    // tr: {0} counts the queue, {1} is a mod with its version
+                    status = Tr.N(ModInstallQueue.Count,
+                        "Queued {1} ({0} in the queue). It installs from the main-menu mods list.",
+                        "Queued {1} ({0} in the queue). It installs from the main-menu mods list.", ModUpdateRules.DisplayLine(name + " " + version, 60));
                     capi.Gui.PlaySound("menubutton");
                 }
                 else
                 {
-                    status = "Could not queue that install.";
+                    status = Tr.T("Could not queue that install.");
                 }
 
                 RecomposeDeferred();

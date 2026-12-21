@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using BetterMods.Localization;
 
 namespace BetterMods.Profiles
 {
@@ -166,14 +167,14 @@ namespace BetterMods.Profiles
             }
         }
 
-        /// <summary>The sort button's label for <paramref name="mode"/>. ASCII only.</summary>
+        /// <summary>The sort button's label for <paramref name="mode"/>.</summary>
         public static string SortLabel(ModListSort mode)
         {
             switch (mode)
             {
-                case ModListSort.EnabledFirst: return "Sort: Enabled first";
-                case ModListSort.UpdatesFirst: return "Sort: Updates first";
-                default: return "Sort: Name";
+                case ModListSort.EnabledFirst: return Tr.T("Sort: Enabled first"); // tr: button
+                case ModListSort.UpdatesFirst: return Tr.T("Sort: Updates first"); // tr: button
+                default: return Tr.T("Sort: Name"); // tr: button
             }
         }
 
@@ -269,8 +270,11 @@ namespace BetterMods.Profiles
         /// </summary>
         public static string CountText(int shown, int enabled, int total, bool filtering)
         {
-            string count = Math.Max(0, enabled) + " of " + Math.Max(0, total) + " on";
-            return filtering ? Math.Max(0, shown) + " shown" + CountSeparator + count : count;
+            // tr: mods switched on, of all mods
+            string count = Tr.N(Math.Max(0, enabled), "{0} of {1} on", "{0} of {1} on", Math.Max(0, total));
+            if (!filtering) return count;
+
+            return Tr.N(Math.Max(0, shown), "{0} shown", "{0} shown") + CountSeparator + count; // tr: mods the filter shows
         }
 
         /// <summary><see cref="CountText(int, int, int, bool)"/> straight from the rows.</summary>

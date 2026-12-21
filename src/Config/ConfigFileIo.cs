@@ -1,12 +1,14 @@
 using System;
 using System.IO;
 using System.Text;
+using BetterMods.Localization;
 
 namespace BetterMods.Config
 {
     /// <summary>
     /// Reads and writes mod config files on disk. Game-free (plain <c>System.IO</c>), so it runs
-    /// against a temp folder in tests. Never throws: failures are an error string.
+    /// against a temp folder in tests. Never throws: failures are an error text (the <see cref="TrMessage"/>
+    /// overloads give it in English too, for the log).
     /// <para>
     /// Reads share the file (<c>FileShare.ReadWrite | Delete</c>) so a running mod that holds it
     /// open does not block the editor. Writes are atomic: the new text goes to a hidden temp file in
@@ -24,8 +26,15 @@ namespace BetterMods.Config
         /// <summary>Suffix of the temp file a save writes before swapping it in. Never ends in <c>.json</c>, so discovery skips it.</summary>
         public const string TempSuffix = ".bettermods-tmp";
 
-        /// <summary>Reads the whole file (BOM-aware, UTF-8 default). Null with an error on failure.</summary>
+        /// <summary>Reads the whole file (BOM-aware, UTF-8 default). Null with an error, as shown, on failure.</summary>
         public static string ReadText(string path, out string error)
+        {
+            string text = Read(path, out TrMessage message);
+            error = message?.Local;
+            return text;
+        }
+
+        private static string Read(string path, out TrMessage error)
         {
             error = null;
             try
@@ -33,13 +42,13 @@ namespace BetterMods.Config
                 FileInfo info = new FileInfo(path);
                 if (!info.Exists)
                 {
-                    error = "the file does not exist";
+                    error = Tr.Both(() => Tr.T("the file does not exist"));
                     return null;
                 }
 
                 if (info.Length > MaxFileBytes)
                 {
-                    error = "the file is larger than " + (MaxFileBytes / (1024 * 1024)) + " MB";
+                    error = Tr.Both(() => Tr.T("the file is larger than {0} MB", MaxFileBytes / (1024 * 1024)));
                     return null;
                 }
 
@@ -51,35 +60,69 @@ namespace BetterMods.Config
             }
             catch (Exception e)
             {
-                error = e.Message;
+                error = TrMessage.Raw(e.Message);
                 return null;
             }
         }
 
-        /// <summary>Reads and parses a config file. Null with an error on failure.</summary>
+        /// <summary><see cref="Load(string, out TrMessage)"/> with the error as shown.</summary>
         public static ConfigDocument Load(string path, out string error)
         {
-            string text = ReadText(path, out error);
-            return text == null ? null : ConfigDocument.Parse(text, out error);
+            ConfigDocument document = Load(path, out TrMessage message);
+            error = message?.Local;
+            return document;
+        }
+
+        /// <summary>Reads and parses a config file. Null with an error on failure.</summary>
+        public static ConfigDocument Load(string path, out TrMessage error)
+        {
+            string text = Read(path, out error);
+            if (text == null) return null;
+
+            ConfigDocument document = ConfigDocument.Parse(text, out _);
+            if (document != null) return document;
+
+            error = Tr.Both(() =>
+            {
+                ConfigDocument.Parse(text, out string reason);
+                return reason;
+            });
+            return null;
+        }
+
+        /// <summary><see cref="Save(ConfigDocument, string, out TrMessage)"/> with the error as shown.</summary>
+        public static bool Save(ConfigDocument document, string path, out string error)
+        {
+            bool saved = Save(document, path, out TrMessage message);
+            error = message?.Local;
+            return saved;
         }
 
         /// <summary>Writes the document to <paramref name="path"/> atomically.</summary>
-        public static bool Save(ConfigDocument document, string path, out string error)
+        public static bool Save(ConfigDocument document, string path, out TrMessage error)
         {
             if (document == null)
             {
-                error = "nothing to save";
+                error = Tr.Both(() => Tr.T("nothing to save"));
                 return false;
             }
 
             return WriteAtomically(path, document.Serialize(), out error);
         }
 
+        /// <summary><see cref="WriteAtomically(string, string, out TrMessage)"/> with the error as shown.</summary>
+        public static bool WriteAtomically(string path, string text, out string error)
+        {
+            bool written = WriteAtomically(path, text, out TrMessage message);
+            error = message?.Local;
+            return written;
+        }
+
         /// <summary>
         /// Writes <paramref name="text"/> (UTF-8, no BOM) to <paramref name="path"/> via a temp file
         /// in the same folder. The folder must exist: the editor only rewrites files it found.
         /// </summary>
-        public static bool WriteAtomically(string path, string text, out string error)
+        public static bool WriteAtomically(string path, string text, out TrMessage error)
         {
             error = null;
             string temp = null;
@@ -89,7 +132,7 @@ namespace BetterMods.Config
                 string folder = Path.GetDirectoryName(Path.GetFullPath(path));
                 if (string.IsNullOrEmpty(folder) || !Directory.Exists(folder))
                 {
-                    error = "the folder does not exist";
+                    error = Tr.Both(() => Tr.T("the folder does not exist"));
                     return false;
                 }
 
@@ -125,7 +168,7 @@ namespace BetterMods.Config
             }
             catch (Exception e)
             {
-                error = e.Message;
+                error = TrMessage.Raw(e.Message);
                 return false;
             }
             finally

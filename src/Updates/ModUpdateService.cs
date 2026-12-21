@@ -5,6 +5,7 @@ using System.IO.Compression;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using BetterMods.Localization;
 using BetterMods.Profiles;
 using Newtonsoft.Json;
 using Vintagestory.API.Common;
@@ -44,7 +45,7 @@ namespace BetterMods.Updates
         /// <summary>The newest installed release was retracted on the mod DB.</summary>
         public bool Retracted;
 
-        /// <summary>The DB's reason for the retraction, ASCII-safe, or empty.</summary>
+        /// <summary>The DB's reason for the retraction, made safe to show, or empty.</summary>
         public string RetractionReason;
 
         /// <summary>An install of this mod is running right now.</summary>
@@ -73,8 +74,8 @@ namespace BetterMods.Updates
         /// <summary><c>modid@version</c> as installed, or null when it failed.</summary>
         public string InstalledKey;
 
-        /// <summary>ASCII reason, or null on success.</summary>
-        public string Error;
+        /// <summary>The reason it failed, or null on success.</summary>
+        public TrMessage Error;
 
         /// <summary>Installed, but not selected: see <see cref="SelfInstallStep.InstallOnly"/>. Only for BetterMods.</summary>
         public bool KeptChoice;
@@ -170,7 +171,7 @@ namespace BetterMods.Updates
             // Written by the background task, read on the main thread after it posts.
             public string InstalledKey;
             public string InstalledPath;
-            public string Error;
+            public TrMessage Error;
 
             // Main thread. The file is installed either way.
             public bool Selected;
@@ -197,7 +198,7 @@ namespace BetterMods.Updates
 
         private static readonly Dictionary<string, ModDbRecord> Records = new Dictionary<string, ModDbRecord>(StringComparer.OrdinalIgnoreCase);
         private static readonly HashSet<string> Installing = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        private static readonly Dictionary<string, string> InstallErrors = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        private static readonly Dictionary<string, TrMessage> InstallErrors = new Dictionary<string, TrMessage>(StringComparer.OrdinalIgnoreCase);
         private static readonly Dictionary<string, string> InstallTargets = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
         private static int generation;
@@ -209,7 +210,7 @@ namespace BetterMods.Updates
         /// <summary>Some, but not all, of the last check's requests failed.</summary>
         public static bool CheckIncomplete { get; private set; }
 
-        /// <summary>ASCII reason the last check failed, or null.</summary>
+        /// <summary>Why the last check failed, or null. English: only the log says it.</summary>
         public static string CheckError { get; private set; }
 
         public static bool IsInstalling => Installing.Count > 0;
@@ -266,7 +267,9 @@ namespace BetterMods.Updates
         public static bool InstallSummaryIncludesSelf { get; private set; }
 
         /// <summary>What the running install is, for the status line: "Updating mods" or "Installing dependencies".</summary>
-        public static string InstallLabel { get; private set; } = "Updating mods";
+        public static string InstallLabel => installLabel ?? Tr.T("Updating mods");
+
+        private static string installLabel;
 
         /// <summary>
         /// The game version tier 2 last asked about (the newest stable one older than
@@ -303,6 +306,8 @@ namespace BetterMods.Updates
         }
 
         private static bool menuReloadPending;
+
+        private static TrMessage UnexpectedError => Tr.Both(() => Tr.T("unexpected error"));
 
         // ---------------------------------------------------------------- check
 
@@ -452,7 +457,7 @@ namespace BetterMods.Updates
                         record.Retracted = true;
 
                         // Arrives as HTML ("<p>Retracted by moderation ...</p>", observed live).
-                        record.RetractionReason = ModUpdateRules.AsciiLine(ModUpdateRules.StripHtml(entry.RetractionReason), 160);
+                        record.RetractionReason = ModUpdateRules.DisplayLine(ModUpdateRules.StripHtml(entry.RetractionReason), 160);
                     }
 
                     record.KnownToDb = entry.ErrorCode == 0 || entry.IsRetracted;
@@ -671,7 +676,7 @@ namespace BetterMods.Updates
 
                 string modId = group.ModId;
                 Records.TryGetValue(modId, out ModDbRecord record);
-                InstallErrors.TryGetValue(modId, out string error);
+                InstallErrors.TryGetValue(modId, out TrMessage error);
                 bool installing = Installing.Contains(modId);
 
                 string newest = ModUpdateRules.NewestComparable(group.Versions.Select(v => v?.Info?.Version));
@@ -702,7 +707,7 @@ namespace BetterMods.Updates
                     Retracted = retracted,
                     RetractionReason = retracted ? record.RetractionReason ?? "" : "",
                     Installing = installing,
-                    InstallError = error
+                    InstallError = error?.Local
                 };
             }
             catch (Exception e)
@@ -784,7 +789,7 @@ namespace BetterMods.Updates
         /// </summary>
         public static void ReportSummary(string text, bool isError)
         {
-            InstallSummary = string.IsNullOrWhiteSpace(text) ? null : ModUpdateRules.AsciiLine(text, 300);
+            InstallSummary = string.IsNullOrWhiteSpace(text) ? null : ModUpdateRules.DisplayLine(text, 300);
             InstallSummaryIsError = isError;
             InstallSummaryIncludesSelf = false;
             RaiseChangedNextFrame();
@@ -841,7 +846,7 @@ namespace BetterMods.Updates
                 // profile that does not disable the mod outright would snap to the new version.
                 if (ProfileStore.PersistenceSuspended)
                 {
-                    InstallSummary = "Not installing updates - profile config unreadable";
+                    InstallSummary = Tr.T("Not installing updates - profile config unreadable");
                     InstallSummaryIsError = true;
                     InstallSummaryIncludesSelf = false;
                     RaiseChangedNextFrame();
@@ -868,7 +873,7 @@ namespace BetterMods.Updates
 
                 foreach (InstallJob job in jobs) InstallErrors.Remove(job.ModId);
 
-                StartJobs(jobs, viewedProfileId, "Updating mods", onFinished: null);
+                StartJobs(jobs, viewedProfileId, Tr.T("Updating mods"), onFinished: null);
 
                 BetterModsModSystem.Logger?.Notification("[BetterMods] Installing " + jobs.Count + " mod update(s): " +
                     string.Join(", ", jobs.Select(j => j.ModId + "@" + j.TargetVersion)));
@@ -924,7 +929,7 @@ namespace BetterMods.Updates
 
                 if (jobs.Count == 0) return false;
 
-                StartJobs(jobs, viewedProfileId, string.IsNullOrWhiteSpace(label) ? "Installing dependencies" : label, jobList =>
+                StartJobs(jobs, viewedProfileId, string.IsNullOrWhiteSpace(label) ? Tr.T("Installing dependencies") : label, jobList =>
                 {
                     List<DependencyInstallResult> results = jobList.Select(j => new DependencyInstallResult
                     {
@@ -932,7 +937,7 @@ namespace BetterMods.Updates
                         Version = j.TargetVersion,
                         InstalledKey = j.InstalledKey,
                         KeptChoice = j.KeptChoice,
-                        Error = j.InstalledKey == null ? j.Error ?? "unexpected error" : null
+                        Error = j.InstalledKey == null ? j.Error ?? UnexpectedError : null
                     }).ToList();
 
                     onFinished?.Invoke(results);
@@ -980,19 +985,19 @@ namespace BetterMods.Updates
 
                 if (IsInstalling)
                 {
-                    ReportSummary("Not installing " + modId + " " + version + " - wait for the running install to finish", isError: true);
+                    ReportSummary(Tr.T("Not installing {0} - wait for the running install to finish", modId + " " + version), isError: true);
                     return false;
                 }
 
                 if (ProfileStore.PersistenceSuspended)
                 {
-                    ReportSummary("Not installing " + modId + " " + version + " - profile config unreadable", isError: true);
+                    ReportSummary(Tr.T("Not installing {0} - profile config unreadable", modId + " " + version), isError: true);
                     return false;
                 }
 
                 if (ModUpdateRules.ReleaseSpec(modId, version) == null)
                 {
-                    ReportSummary("Could not install " + modId + " " + version + ": the mod DB cannot be asked for that version", isError: true);
+                    ReportSummary(Tr.T("Could not install {0}: the mod DB cannot be asked for that version", modId + " " + version), isError: true);
                     return false;
                 }
 
@@ -1006,17 +1011,17 @@ namespace BetterMods.Updates
                     ExistingKeys = new List<string>(group.Keys)
                 };
 
-                StartJobs(new List<InstallJob> { job }, viewedProfileId, "Installing " + ModUpdateRules.AsciiLine(modId + " " + version, 60), jobList =>
+                StartJobs(new List<InstallJob> { job }, viewedProfileId, Tr.T("Installing {0}", ModUpdateRules.DisplayLine(modId + " " + version, 60)), jobList =>
                 {
                     InstallJob done = jobList.FirstOrDefault();
                     if (done?.InstalledKey != null)
                     {
-                        InstallSummary = ModUpdateRules.AsciiLine("Installed " + done.ModId + " " + done.TargetVersion, 300);
+                        InstallSummary = ModUpdateRules.DisplayLine(Tr.T("Installed {0}", done.ModId + " " + done.TargetVersion), 300);
                         InstallSummaryIsError = false;
                     }
                     else
                     {
-                        InstallSummary = ModUpdateRules.AsciiLine("Could not install " + modId + " " + version + ": " + (done?.Error ?? "unexpected error"), 300);
+                        InstallSummary = ModUpdateRules.DisplayLine(Tr.T("Could not install {0}: {1}", modId + " " + version, done?.Error ?? UnexpectedError), 300);
                         InstallSummaryIsError = true;
                     }
                 });
@@ -1057,7 +1062,7 @@ namespace BetterMods.Updates
             }
 
             InstallTotal = jobs.Count;
-            InstallLabel = label;
+            installLabel = label;
             Volatile.Write(ref installFinished, 0);
             InstallSummary = null;
             InstallSummaryIsError = false;
@@ -1104,7 +1109,7 @@ namespace BetterMods.Updates
 
             if (ModDbUtil.ModBlockList == null)
             {
-                FailAll(jobs, "the mod blocklist has not loaded yet - try again shortly");
+                FailAll(jobs, Tr.Both(() => Tr.T("the mod blocklist has not loaded yet - try again shortly")));
                 return;
             }
 
@@ -1128,7 +1133,7 @@ namespace BetterMods.Updates
                     foreach (string spec in chunk)
                     {
                         InstallJob job = jobs.FirstOrDefault(j => string.Equals(ModUpdateRules.ReleaseSpec(j.ModId, j.TargetVersion), spec, StringComparison.OrdinalIgnoreCase));
-                        if (job != null) job.Error = e.Message;
+                        if (job != null) job.Error = e.Text;
                     }
                 }
             }
@@ -1164,7 +1169,7 @@ namespace BetterMods.Updates
                     }
                     catch (Exception e)
                     {
-                        job.Error ??= "unexpected error (" + ModUpdateRules.AsciiLine(e.Message, 80) + ")";
+                        job.Error ??= Tr.Both(() => Tr.T("unexpected error ({0})", ModUpdateRules.DisplayLine(e.Message, 80)));
                         BetterModsModSystem.Logger?.Error("[BetterMods] Installing " + job.ModId + "@" + job.TargetVersion + " failed.");
                         BetterModsModSystem.Logger?.Error(e);
                     }
@@ -1194,7 +1199,7 @@ namespace BetterMods.Updates
             Post(RaiseChanged);
         }
 
-        private static void FailAll(List<InstallJob> jobs, string reason)
+        private static void FailAll(List<InstallJob> jobs, TrMessage reason)
         {
             foreach (InstallJob job in jobs)
             {
@@ -1214,29 +1219,29 @@ namespace BetterMods.Updates
         {
             if (entry == null)
             {
-                job.Error = "the mod DB did not answer for this release";
+                job.Error = Tr.Both(() => Tr.T("the mod DB did not answer for this release"));
                 return;
             }
 
             if (entry.IsRetracted)
             {
-                job.Error = "that release has been retracted";
+                job.Error = Tr.Both(() => Tr.T("that release has been retracted"));
                 return;
             }
 
             if (entry.ErrorCode != 0)
             {
-                job.Error = "the mod DB does not offer that release (code " + entry.ErrorCode + ")";
+                job.Error = Tr.Both(() => Tr.T("the mod DB does not offer that release (code {0})", entry.ErrorCode));
                 return;
             }
 
             if (ModDbUtil.IsModBlocked(job.ModId, job.TargetVersion, out string blockReason))
             {
-                job.Error = "that release is on the mod blocklist (" + ModUpdateRules.AsciiLine(blockReason, 80) + ")";
+                job.Error = Tr.Both(() => Tr.T("that release is on the mod blocklist ({0})", ModUpdateRules.DisplayLine(blockReason, 80)));
                 return;
             }
 
-            string fileName = ModUpdateRules.ValidateFileName(entry.FileName, out string reason);
+            string fileName = ModUpdateRules.ValidateFileName(entry.FileName, out TrMessage reason);
             if (fileName == null)
             {
                 job.Error = reason;
@@ -1257,7 +1262,7 @@ namespace BetterMods.Updates
             // the very version a profile is pinned to.
             if (File.Exists(destination) || Directory.Exists(destination))
             {
-                job.Error = "a file named " + ModUpdateRules.AsciiLine(fileName, 80) + " is already in the Mods folder";
+                job.Error = Tr.Both(() => Tr.T("a file named {0} is already in the Mods folder", ModUpdateRules.DisplayLine(fileName, 80)));
                 return;
             }
 
@@ -1289,15 +1294,15 @@ namespace BetterMods.Updates
             }
             catch (ModDbException e)
             {
-                job.Error = e.Message;
+                job.Error = e.Text;
             }
             catch (IOException e)
             {
-                job.Error = "the file could not be moved into the Mods folder (" + ModUpdateRules.AsciiLine(e.Message, 80) + ")";
+                job.Error = Tr.Both(() => Tr.T("the file could not be moved into the Mods folder ({0})", ModUpdateRules.DisplayLine(e.Message, 80)));
             }
             catch (UnauthorizedAccessException)
             {
-                job.Error = "the Mods folder is not writable";
+                job.Error = Tr.Both(() => Tr.T("the Mods folder is not writable"));
             }
             finally
             {
@@ -1356,12 +1361,12 @@ namespace BetterMods.Updates
                                 break;
                             }
 
-                            job.Error = "the game settings could not be changed and saved, so it was not installed - try again";
+                            job.Error = Tr.Both(() => Tr.T("the game settings could not be changed and saved, so it was not installed - try again"));
                             done.TrySetResult();
                             return;
 
                         default:
-                            job.Error = "BetterMods could not tell whether a world is open or which version is selected, so it was not installed - try again";
+                            job.Error = Tr.Both(() => Tr.T("BetterMods could not tell whether a world is open or which version is selected, so it was not installed - try again"));
                             done.TrySetResult();
                             return;
                     }
@@ -1405,7 +1410,7 @@ namespace BetterMods.Updates
         /// newest copy of a mod id and only then checks that copy's dependencies.
         /// </para>
         /// </summary>
-        private static string VerifyArchive(string path, string modId, string version, out string reason)
+        private static string VerifyArchive(string path, string modId, string version, out TrMessage reason)
         {
             reason = null;
 
@@ -1415,7 +1420,7 @@ namespace BetterMods.Updates
                 ZipArchiveEntry entry = zip.GetEntry("modinfo.json");
                 if (entry == null || entry.Length > 1024 * 1024)
                 {
-                    reason = "the download has no usable modinfo.json";
+                    reason = Tr.Both(() => Tr.T("the download has no usable modinfo.json"));
                     return null;
                 }
 
@@ -1428,14 +1433,14 @@ namespace BetterMods.Updates
                 ModInfo info = JsonConvert.DeserializeObject<ModInfo>(json);
                 if (info == null || string.IsNullOrEmpty(info.ModID) || string.IsNullOrEmpty(info.Version))
                 {
-                    reason = "the download's modinfo.json is incomplete";
+                    reason = Tr.Both(() => Tr.T("the download's modinfo.json is incomplete"));
                     return null;
                 }
 
                 if (!string.Equals(info.ModID, modId, StringComparison.OrdinalIgnoreCase)
                     || !string.Equals(info.Version.Trim(), version, StringComparison.OrdinalIgnoreCase))
                 {
-                    reason = "the download is " + ModUpdateRules.AsciiLine(info.ModID + "@" + info.Version, 60) + ", not the release that was asked for";
+                    reason = Tr.Both(() => Tr.T("the download is {0}, not the release that was asked for", ModUpdateRules.DisplayLine(info.ModID + "@" + info.Version, 60)));
                     return null;
                 }
 
@@ -1446,10 +1451,10 @@ namespace BetterMods.Updates
                         .Select(d => new KeyValuePair<string, string>(d.ModID, d.Version))
                         .ToList();
 
-                    string problem = SelfUpdateRules.GameRequirementProblem(dependencies, GameVersionChecked, DependencyRules.Satisfies);
-                    if (problem != null)
+                    if (SelfUpdateRules.GameRequirementProblem(dependencies, GameVersionChecked, DependencyRules.Satisfies) != null)
                     {
-                        reason = ModUpdateRules.AsciiLine(problem, 120);
+                        reason = Tr.Both(() => ModUpdateRules.DisplayLine(
+                            SelfUpdateRules.GameRequirementProblem(dependencies, GameVersionChecked, DependencyRules.Satisfies), 120));
                         return null;
                     }
                 }
@@ -1458,17 +1463,17 @@ namespace BetterMods.Updates
             }
             catch (InvalidDataException)
             {
-                reason = "the download is not a valid zip";
+                reason = Tr.Both(() => Tr.T("the download is not a valid zip"));
                 return null;
             }
             catch (JsonException)
             {
-                reason = "the download's modinfo.json could not be read";
+                reason = Tr.Both(() => Tr.T("the download's modinfo.json could not be read"));
                 return null;
             }
             catch (Exception e)
             {
-                reason = "the download could not be checked (" + ModUpdateRules.AsciiLine(e.Message, 80) + ")";
+                reason = Tr.Both(() => Tr.T("the download could not be checked ({0})", ModUpdateRules.DisplayLine(e.Message, 80)));
                 return null;
             }
         }
@@ -1489,9 +1494,9 @@ namespace BetterMods.Updates
             if (shared) ProfileStore.NoteInstalledShared(job.InstalledKey, job.InstalledPath);
 
             // Stands unless the adoption below says otherwise, so a throw claims nothing either.
-            job.SelectionProblem = job.InstalledKey + (shared
-                ? " is installed but could not be selected - check the version on its card"
-                : " is installed, but the game settings were not updated - press Apply Profile");
+            job.SelectionProblem = shared
+                ? Tr.T("{0} is installed but could not be selected - check the version on its card", job.InstalledKey)
+                : Tr.T("{0} is installed, but the game settings were not updated - press Apply Profile", job.InstalledKey);
 
             try
             {
@@ -1501,8 +1506,8 @@ namespace BetterMods.Updates
             }
             finally
             {
-                string problem = ProfileStore.TakeWriteProblem();
-                if (job.Selected) job.SelectionProblem = problem;
+                TrMessage problem = ProfileStore.TakeWriteProblem();
+                if (job.Selected) job.SelectionProblem = problem?.Local;
 
                 // The restart notice may be due now, before the run is over.
                 if (shared) RaiseChangedNextFrame();
@@ -1521,8 +1526,7 @@ namespace BetterMods.Updates
         private static void KeepChoice(InstallJob job)
         {
             // First, so a throw below cannot lose it.
-            job.SelectionProblem = job.InstalledKey + " is installed but was not selected, to keep your current BetterMods choice" +
-                                   " - pick it on the BetterMods card to use it";
+            job.SelectionProblem = Tr.T("{0} is installed but was not selected, to keep your current BetterMods choice - pick it on the BetterMods card to use it", job.InstalledKey);
 
             ProfileStore.NoteInstalledShared(job.InstalledKey, job.InstalledPath);
             RaiseChangedNextFrame();
@@ -1551,9 +1555,9 @@ namespace BetterMods.Updates
                     continue;
                 }
 
-                job.Error ??= "unexpected error";
+                job.Error ??= UnexpectedError;
                 failed.Add(job);
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not install " + job.ModId + "@" + job.TargetVersion + ": " + job.Error);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Could not install " + job.ModId + "@" + job.TargetVersion + ": " + job.Error.English);
 
                 // The card's "last update attempt failed" line belongs to update runs; a dependency
                 // run reports through its own summary.
@@ -1564,15 +1568,17 @@ namespace BetterMods.Updates
             {
                 if (failed.Count == 0)
                 {
-                    InstallSummary = installed == 1 ? "Updated 1 mod" : "Updated " + installed + " mods";
+                    InstallSummary = Tr.N(installed, "Updated {0} mod", "Updated {0} mods");
                     InstallSummaryIsError = false;
                 }
                 else
                 {
-                    InstallSummary = (installed > 0 ? "Updated " + installed + ", " : "") +
-                                     (failed.Count == 1
-                                         ? "could not update " + failed[0].ModId + ": " + failed[0].Error
-                                         : failed.Count + " failed (" + failed[0].ModId + ": " + failed[0].Error + ")");
+                    string failure = failed.Count == 1
+                        ? Tr.T("could not update {0}: {1}", failed[0].ModId, failed[0].Error)
+                        : Tr.N(failed.Count, "{0} failed ({1}: {2})", "{0} failed ({1}: {2})", failed[0].ModId, failed[0].Error); // tr: {0} counts mods, {1} the first one, {2} why
+                    InstallSummary = installed > 0
+                        ? Tr.N(installed, "Updated {0}, {1}", "Updated {0}, {1}", failure) // tr: {0} counts mods, {1} says what failed
+                        : failure;
                     InstallSummaryIsError = true;
                 }
             }
@@ -1619,7 +1625,7 @@ namespace BetterMods.Updates
             string selectionProblem = jobs.Select(j => j.SelectionProblem).FirstOrDefault(p => p != null);
             if (selectionProblem != null)
             {
-                InstallSummary = ModUpdateRules.AsciiLine(selectionProblem + (InstallSummary != null ? ". " + InstallSummary : ""), 300);
+                InstallSummary = ModUpdateRules.DisplayLine(selectionProblem + (InstallSummary != null ? ". " + InstallSummary : ""), 300);
                 InstallSummaryIsError = true;
             }
 

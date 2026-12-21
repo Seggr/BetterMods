@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using BetterMods.Localization;
 using BetterMods.Profiles;
 using BetterMods.Startup;
 using BetterMods.Updates;
@@ -26,22 +27,27 @@ namespace BetterMods.Gui
     {
         /// <summary>
         /// Why <paramref name="group"/> gets no "Purge unused versions" entry, or null when it does
-        /// (<see cref="VersionPurgeRules.Exclusion"/>). Cheap - it runs for every row. Never throws.
+        /// (<see cref="VersionPurgeRules.Exclusion"/>). Cheap - it runs for every row. <paramref name="failed"/>
+        /// tells that it could not be decided from an ordinary exclusion. Never throws.
         /// </summary>
-        internal static string PurgeExclusion(ModVersionGroup group)
+        internal static TrMessage PurgeExclusion(ModVersionGroup group, out bool failed)
         {
+            failed = false;
             try
             {
-                if (group == null || group.Versions.Count == 0) return "no group";
+                if (group == null || group.Versions.Count == 0) return Tr.Both(() => Tr.T("no group")); // tr: why a mod's versions cannot be purged: no such mod in the list
 
                 bool core = group.Versions.Concat(group.Duplicates).Any(m => m?.Info?.CoreMod == true);
+                bool early = EarlyLoader.WasEarlyLoaded(group.ModId);
 
-                return VersionPurgeRules.Exclusion(group.ModId, core, EarlyLoader.WasEarlyLoaded(group.ModId));
+                TrMessage exclusion = Tr.Both(() => VersionPurgeRules.Exclusion(group.ModId, core, early));
+                return exclusion.English == null ? null : exclusion;
             }
             catch (Exception e)
             {
                 BetterModsModSystem.Logger?.Warning("[BetterMods] Could not decide whether a mod's versions can be purged: " + e.Message);
-                return "error";
+                failed = true;
+                return Tr.Both(() => Tr.T("error")); // tr: why a mod's versions cannot be purged
             }
         }
 
@@ -63,52 +69,56 @@ namespace BetterMods.Gui
         {
             if (cardGroup == null)
             {
-                OperationLog unknown = new OperationLog(VersionPurgeRules.MessageTitle);
-                unknown.Error("[BetterMods] Purge: the row has no mod group; nothing to do.");
-                PurgeProblem(screen, unknown, "Could not tell which mod this row is. Nothing was purged",
+                OperationLog unknown = new OperationLog(Tr.Both(() => VersionPurgeRules.MessageTitle));
+                unknown.Error(Tr.Both(() => "[BetterMods] " + Tr.T("Purge: the row has no mod group; nothing to do.")));
+                PurgeProblem(screen, unknown, Tr.Both(() => Tr.T("Could not tell which mod this row is. Nothing was purged")),
                     VersionPurgeRules.FailedToastText(null));
                 return;
             }
 
             string modId = cardGroup.ModId;
             string name = PurgeDisplayName(cardGroup);
-            OperationLog log = new OperationLog(VersionPurgeRules.ConfirmTitle(name).TrimEnd('?'));
+            OperationLog log = new OperationLog(Tr.Both(() => Tr.T("Purge unused versions of {0}", name))); // tr: title of the window with the log of it; {0} is a mod's name
 
             try
             {
-                log.Info("[BetterMods] Purge: '" + modId + "' - " + cardGroup.Versions.Count + " version(s), "
-                    + cardGroup.Duplicates.Count + " duplicate(s) in the mod list.");
+                // tr: {0} is "2 versions", {1} is "3 duplicates"
+                log.Info(PurgeLine(modId, () => Tr.T("{0}, {1} in the mod list.",
+                    Tr.N(cardGroup.Versions.Count, "{0} version", "{0} versions"),
+                    Tr.N(cardGroup.Duplicates.Count, "{0} duplicate", "{0} duplicates"))));
 
                 if (PurgeBusy())
                 {
-                    log.Info("[BetterMods] Purge: '" + modId + "' - not now, " + BusyReason() + ".");
-                    PurgeNote(log, VersionPurgeRules.BusyText, null);
+                    log.Info(PurgeLine(modId, () => Tr.T("not now, {0}.", BusyReason()))); // tr: {0} is what is running instead
+                    PurgeNote(log, Tr.Both(() => VersionPurgeRules.BusyText), null);
                     return;
                 }
 
-                if (!PurgePlanFor(modId, cardGroup, log, out PurgePlan plan, out int ignored, out string keptReasons, out string problem, out bool problemIsError))
+                if (!PurgePlanFor(modId, cardGroup, log, out PurgePlan plan, out int ignored, out TrMessage keptReasons, out TrMessage problem, out bool problemIsError))
                 {
                     if (problemIsError)
                     {
-                        log.Error("[BetterMods] Purge: '" + modId + "' - refused: " + problem + ".");
+                        log.Error(PurgeLine(modId, () => Tr.T("refused: {0}.", problem)));
                         PurgeProblem(screen, log, problem, VersionPurgeRules.FailedToastText(name));
                     }
                     else
                     {
-                        log.Info("[BetterMods] Purge: '" + modId + "' - refused: " + problem + ".");
+                        log.Info(PurgeLine(modId, () => Tr.T("refused: {0}.", problem)));
                         PurgeNote(log, problem, null);
                     }
 
                     return;
                 }
 
-                log.Info("[BetterMods] Purge: '" + modId + "' plan - " + plan.Purge.Count + " to remove, "
-                    + plan.Kept.Count + " kept (Mods-folder copies only; " + ignored + " other cop" + (ignored == 1 ? "y" : "ies") + " ignored)."
-                    + (string.IsNullOrEmpty(keptReasons) ? "" : " Kept: " + keptReasons + "."));
+                log.Info(Tr.Both(() => "[BetterMods] " +
+                    // tr: a line of a log; {1} is a mod's id, {2} and {3} count the copies of it
+                    Tr.N(ignored, "Purge: '{1}' plan - {2} to remove, {3} kept (Mods-folder copies only; {0} other copy ignored).",
+                        "Purge: '{1}' plan - {2} to remove, {3} kept (Mods-folder copies only; {0} other copies ignored).", modId, plan.Purge.Count, plan.Kept.Count) +
+                    (string.IsNullOrEmpty(keptReasons.English) ? "" : " " + Tr.T("Kept: {0}.", keptReasons)))); // tr: {0} lists versions and what uses them
 
                 if (!plan.HasWork)
                 {
-                    PurgeNote(log, VersionPurgeRules.NothingToPurgeText(name), VersionPurgeRules.NothingToPurgeReason(plan.Kept.Count, keptReasons));
+                    PurgeNote(log, Tr.Both(() => VersionPurgeRules.NothingToPurgeText(name)), VersionPurgeRules.NothingToPurgeReason(plan.Kept.Count, keptReasons.Local));
                     return;
                 }
 
@@ -119,22 +129,27 @@ namespace BetterMods.Gui
                 string title = uninstall ? VersionPurgeRules.UninstallTitle(name) : VersionPurgeRules.ConfirmTitle(name);
                 string body = PurgeVtml(uninstall
                     ? VersionPurgeRules.UninstallBody(name, plan, recycle, ignored)
-                    : VersionPurgeRules.ConfirmBody(name, plan, recycle, keptReasons));
-                string button = uninstall ? VersionPurgeRules.UninstallButton : recycle ? "Purge" : "Delete";
+                    : VersionPurgeRules.ConfirmBody(name, plan, recycle, keptReasons.Local));
+                string button = uninstall
+                    ? VersionPurgeRules.UninstallButton
+                    : recycle
+                        ? Tr.T("Purge") // tr: button, moves the unused versions of a mod to the Recycle Bin
+                        : Tr.T("Delete");
 
-                log.Info("[BetterMods] Purge: '" + modId + "' - asking to confirm (" + (recycle ? "Recycle Bin" : "permanent")
-                    + (uninstall ? ", every copy: uninstall" : "") + ").");
+                log.Info(PurgeLine(modId, () => uninstall
+                    ? (recycle ? Tr.T("asking to confirm (Recycle Bin, every copy: uninstall).") : Tr.T("asking to confirm (permanent, every copy: uninstall)."))
+                    : (recycle ? Tr.T("asking to confirm (Recycle Bin).") : Tr.T("asking to confirm (permanent)."))));
                 screen?.ElementComposer?.Api?.Gui.PlaySound("menubutton");
                 ShowConfirm(screen, title, body, button, confirmed =>
                 {
-                    log.Info("[BetterMods] Purge: '" + modId + "' - " + (confirmed ? "confirmed." : "cancelled (or the question could not be shown)."));
+                    log.Info(PurgeLine(modId, () => confirmed ? Tr.T("confirmed.") : Tr.T("cancelled (or the question could not be shown).")));
                     if (!confirmed) return;
 
                     // Something may have started while the question was up.
                     if (PurgeBusy())
                     {
-                        log.Info("[BetterMods] Purge: '" + modId + "' - not now, " + BusyReason() + ".");
-                        PurgeNote(log, VersionPurgeRules.BusyText, null);
+                        log.Info(PurgeLine(modId, () => Tr.T("not now, {0}.", BusyReason()))); // tr: {0} is what is running instead
+                        PurgeNote(log, Tr.Both(() => VersionPurgeRules.BusyText), null);
                         return;
                     }
 
@@ -143,19 +158,25 @@ namespace BetterMods.Gui
             }
             catch (Exception e)
             {
-                log.Error("[BetterMods] Purge: could not purge the unused versions of '" + modId + "'.", e);
-                PurgeProblem(screen, log, "Could not purge the unused versions of " + name + " (see the log)", VersionPurgeRules.FailedToastText(name));
+                log.Error(Tr.Both(() => "[BetterMods] " + Tr.T("Purge: could not purge the unused versions of '{0}'.", modId)), e);
+                PurgeProblem(screen, log, Tr.Both(() => Tr.T("Could not purge the unused versions of {0} (see the log)", name)), VersionPurgeRules.FailedToastText(name));
             }
+        }
+
+        /// <summary>A step of the purge of <paramref name="modId"/> for the log and its window; <paramref name="step"/> builds the text and may run twice.</summary>
+        private static TrMessage PurgeLine(string modId, Func<string> step)
+        {
+            return Tr.Both(() => "[BetterMods] " + Tr.T("Purge: '{0}' - {1}", modId, step())); // tr: a line of a log; {0} is a mod's id, {1} what happened, such as "confirmed."
         }
 
         /// <summary>Which of <see cref="PurgeBusy"/>'s conditions holds, for the log.</summary>
         private static string BusyReason()
         {
-            if (ModFilePurger.IsRunning) return "another purge is running";
-            if (ModUpdateService.IsInstalling) return "an update install is running";
-            if (DependencyFixService.IsRunning) return "Fix dependencies is running";
-            if (ModInstallQueue.IsRunning) return "the install queue is running";
-            return "busy";
+            if (ModFilePurger.IsRunning) return Tr.T("another purge is running");
+            if (ModUpdateService.IsInstalling) return Tr.T("an update install is running");
+            if (DependencyFixService.IsRunning) return Tr.T("Fix dependencies is running"); // tr: Fix dependencies is a button's name
+            if (ModInstallQueue.IsRunning) return Tr.T("the install queue is running");
+            return Tr.T("busy");
         }
 
         /// <summary>
@@ -163,17 +184,17 @@ namespace BetterMods.Gui
         /// and a brief, click-through info toast, since the native header may not show the status line at
         /// all. No window. Never throws.
         /// </summary>
-        private static void PurgeNote(OperationLog log, string line, string detail)
+        private static void PurgeNote(OperationLog log, TrMessage line, string detail)
         {
             try
             {
-                ModUpdateService.ReportSummary(line, isError: false);
-                BetterModsToast.ShowInfo(line, detail);
-                log?.Info("[BetterMods] Purge: told the player - " + line);
+                ModUpdateService.ReportSummary(line.Local, isError: false);
+                BetterModsToast.ShowInfo(line.Local, detail);
+                log?.Info(Tr.Both(() => "[BetterMods] " + Tr.T("Purge: told the player - {0}", line)));
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Purge: could not tell the player '" + line + "': " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Purge: could not tell the player '" + line?.English + "': " + e.Message);
             }
         }
 
@@ -182,12 +203,12 @@ namespace BetterMods.Gui
         /// toast reading <paramref name="toastText"/>; clicking it opens <paramref name="log"/> in
         /// <see cref="GuiScreenBetterModsLog"/> over whatever main-menu screen is up then. Never throws.
         /// </summary>
-        private static void PurgeProblem(GuiScreenMods screen, OperationLog log, string line, string toastText)
+        private static void PurgeProblem(GuiScreenMods screen, OperationLog log, TrMessage line, string toastText)
         {
             try
             {
-                ModUpdateService.ReportSummary(line, isError: true);
-                log?.Info("[BetterMods] Purge: told the player - " + line);
+                ModUpdateService.ReportSummary(line.Local, isError: true);
+                log?.Info(Tr.Both(() => "[BetterMods] " + Tr.T("Purge: told the player - {0}", line)));
 
                 ScreenManager manager = screen?.ScreenManager;
                 BetterModsToast.ShowError(toastText, VersionPurgeRules.ToastDetail, () =>
@@ -201,7 +222,7 @@ namespace BetterMods.Gui
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Warning("[BetterMods] Purge: could not show the problem '" + line + "': " + e.Message);
+                BetterModsModSystem.Logger?.Warning("[BetterMods] Purge: could not show the problem '" + line?.English + "': " + e.Message);
             }
         }
 
@@ -228,7 +249,7 @@ namespace BetterMods.Gui
         /// </summary>
         private static bool PurgePlanFor(
             string modId, ModVersionGroup cardGroup, OperationLog log,
-            out PurgePlan plan, out int ignored, out string keptReasons, out string problem, out bool problemIsError)
+            out PurgePlan plan, out int ignored, out TrMessage keptReasons, out TrMessage problem, out bool problemIsError)
         {
             plan = null;
             ignored = 0;
@@ -238,17 +259,18 @@ namespace BetterMods.Gui
 
             if (!GroupsByModId.TryGetValue(modId ?? "", out ModVersionGroup group)) group = cardGroup;
 
-            string exclusion = PurgeExclusion(group);
+            string name = PurgeDisplayName(group);
+            TrMessage exclusion = PurgeExclusion(group, out bool exclusionFailed);
             if (exclusion != null)
             {
-                problem = "Cannot purge " + PurgeDisplayName(group) + ": " + exclusion;
-                problemIsError = exclusion == "error";
+                problem = Tr.Both(() => Tr.T("Cannot purge {0}: {1}", name, exclusion)); // tr: {0} is a mod's name, {1} the reason
+                problemIsError = exclusionFailed;
                 return false;
             }
 
             if (!ProfileStore.TryGetLiveDisabledMods(out List<string> live))
             {
-                problem = "Not purging: the game's own mod settings could not be read";
+                problem = Tr.Both(() => Tr.T("Not purging: the game's own mod settings could not be read"));
                 problemIsError = true;
                 return false;
             }
@@ -256,11 +278,67 @@ namespace BetterMods.Gui
             List<PurgeCopy> copies = PurgeCopies(group);
             if (copies.Count == 0)
             {
-                problem = "Not purging: the installed copies of " + PurgeDisplayName(group) + " could not be listed";
+                problem = Tr.Both(() => Tr.T("Not purging: the installed copies of {0} could not be listed", name));
                 problemIsError = true;
                 return false;
             }
 
+            bool self = SharedModRule.IsShared(group.ModId);
+
+            SelfCopies selfCopies = null;
+            if (self)
+            {
+                // Never purge BetterMods on a guess: both copies it must keep have to be known first.
+                selfCopies = SelfCopiesNow(out string nextProblem);
+                log?.Info(Tr.Both(() =>
+                {
+                    string next = !selfCopies.NextKnown ? Tr.T("(unknown: {0})", nextProblem) // tr: after "the next start loads"; {0} is the reason
+                        : selfCopies.NextVersion == null ? Tr.T("nothing (switched off)") // tr: after "the next start loads"
+                        : Tr.T("{0} from '{1}'", selfCopies.NextVersion, selfCopies.NextPath); // tr: a version and its folder
+
+                    // tr: a line of a log; {0} is a mod's id, {1} a version, {2} a folder, {3} a version and its folder
+                    return "[BetterMods] " + Tr.T("Purge: '{0}' is BetterMods itself - running {1} from '{2}'; the next start loads {3}.", group.ModId,
+                        selfCopies.RunningVersion ?? Tr.T("(version unknown)"), selfCopies.RunningDirectory ?? Tr.T("(unknown)"), next);
+                }));
+
+                if (SelfPurgeRules.MissingSignal(selfCopies) != null)
+                {
+                    problem = Tr.Both(() => Tr.T("Not purging {0}: {1}", name, SelfPurgeRules.MissingSignal(selfCopies))); // tr: {0} is a mod's name, {1} the reason
+                    problemIsError = true;
+                    return false;
+                }
+            }
+
+            ignored = copies.Count(c => !c.InModsFolder);
+            plan = PurgePlanNow(group, copies, live, selfCopies, out _);
+
+            if (self)
+            {
+                PurgePlan refused = plan;
+                if (SelfPurgeRules.Refusal(refused) != null)
+                {
+                    problem = Tr.Both(() => Tr.T("Not purging {0}: {1}", name, SelfPurgeRules.Refusal(refused))); // tr: {0} is a mod's name, {1} the reason
+                    problemIsError = true;
+                    plan = null;
+                    return false;
+                }
+            }
+
+            // The reasons are texts, so they are gathered once per language.
+            keptReasons = Tr.Both(() =>
+            {
+                PurgePlan explained = PurgePlanNow(group, copies, live, selfCopies, out Dictionary<string, List<string>> reasons);
+                return VersionPurgeRules.KeptReasonsText(explained.Kept, reasons);
+            });
+            return true;
+        }
+
+        /// <summary>
+        /// The plan itself, and in <paramref name="reasons"/> what uses each version, in the language asked for.
+        /// <paramref name="selfCopies"/> only for BetterMods itself, else null. Reads and changes nothing on disk.
+        /// </summary>
+        private static PurgePlan PurgePlanNow(ModVersionGroup group, List<PurgeCopy> copies, List<string> live, SelfCopies selfCopies, out Dictionary<string, List<string>> reasons)
+        {
             // A reference with the mod off uses nothing (no remembered pick); off in all of them, nothing
             // keeps a copy and purging uninstalls the mod (VersionPurgeRules.UsedKeys).
             List<PurgeReference> references = new List<PurgeReference>();
@@ -270,7 +348,7 @@ namespace BetterMods.Gui
                 references.Add(new PurgeReference
                 {
                     DisabledMods = ProfileStore.GetDisabledMods(profile.Id),
-                    Label = "profile '" + profile.Name + "'"
+                    Label = Tr.T("profile '{0}'", profile.Name) // tr: what uses a version of a mod, in a list
                 });
             }
 
@@ -281,68 +359,31 @@ namespace BetterMods.Gui
                 references.Add(new PurgeReference
                 {
                     DisabledMods = new List<string>(profile.DisabledMods ?? new List<string>()),
-                    Label = "profile '" + profile.Name + "' (" + ProfileGameVersionRules.Label(profile.GameVersion) + ")"
+                    Label = Tr.T("profile '{0}' ({1})", profile.Name, ProfileGameVersionRules.Label(profile.GameVersion)) // tr: what uses a version of a mod, in a list; {1} is a game version
                 });
             }
 
             references.Add(new PurgeReference
             {
                 DisabledMods = live,
-                Label = "the game's mod settings"
+                Label = Tr.T("the game's mod settings") // tr: what uses a version of a mod, in a list
             });
 
-            Dictionary<string, List<string>> reasons = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
-            bool self = SharedModRule.IsShared(group.ModId);
-
-            SelfCopies selfCopies = null;
-            if (self)
-            {
-                // Never purge BetterMods on a guess: both copies it must keep have to be known first.
-                selfCopies = SelfCopiesNow(out string nextProblem);
-                log?.Info("[BetterMods] Purge: '" + group.ModId + "' is BetterMods itself - running " + (selfCopies.RunningVersion ?? "(version unknown)")
-                          + " from '" + (selfCopies.RunningDirectory ?? "(unknown)") + "'; the next start loads "
-                          + (!selfCopies.NextKnown ? "(unknown: " + nextProblem + ")"
-                              : selfCopies.NextVersion == null ? "nothing (switched off)"
-                              : selfCopies.NextVersion + " from '" + selfCopies.NextPath + "'") + ".");
-
-                string missing = SelfPurgeRules.MissingSignal(selfCopies);
-                if (missing != null)
-                {
-                    problem = "Not purging " + PurgeDisplayName(group) + ": " + missing;
-                    problemIsError = true;
-                    return false;
-                }
-            }
+            reasons = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
 
             // BetterMods' running copy is SelfPurgeRules' business ("running now"), not "loaded this session".
             HashSet<string> used = VersionPurgeRules.UsedKeys(
                 group.ModId,
                 copies,
                 references,
-                self ? null : LoadedModVersions.ResidentVersion(group.ModId),
+                selfCopies != null ? null : LoadedModVersions.ResidentVersion(group.ModId),
                 group.SelectedKey,
                 reasons,
                 shownOn: group.Enabled);
 
-            ignored = copies.Count(c => !c.InModsFolder);
-            plan = self
+            return selfCopies != null
                 ? SelfPurgeRules.Plan(group.ModId, copies, used, selfCopies, reasons)
                 : VersionPurgeRules.Plan(copies, used);
-
-            if (self)
-            {
-                string refusal = SelfPurgeRules.Refusal(plan);
-                if (refusal != null)
-                {
-                    problem = "Not purging " + PurgeDisplayName(group) + ": " + refusal;
-                    problemIsError = true;
-                    plan = null;
-                    return false;
-                }
-            }
-
-            keptReasons = VersionPurgeRules.KeptReasonsText(plan.Kept, reasons);
-            return true;
         }
 
         /// <summary>
@@ -444,7 +485,9 @@ namespace BetterMods.Gui
         private static void RunPurge(GuiScreenMods screen, string modId, string name, PurgePlan plan, IReadOnlyList<PurgeCopy> copies, bool permanent, OperationLog log)
         {
             int total = copies?.Count ?? 0;
-            log.Info("[BetterMods] Purge: '" + modId + "' - removing " + total + " copy(ies)" + (permanent ? " permanently." : " to the Recycle Bin."));
+            log.Info(PurgeLine(modId, () => permanent
+                ? Tr.N(total, "removing {0} copy permanently.", "removing {0} copies permanently.")
+                : Tr.N(total, "removing {0} copy to the Recycle Bin.", "removing {0} copies to the Recycle Bin.")));
 
             bool started = ModFilePurger.Start(copies, permanent, results =>
             {
@@ -454,8 +497,8 @@ namespace BetterMods.Gui
                 }
                 catch (Exception e)
                 {
-                    log.Error("[BetterMods] Purge: '" + modId + "' - reporting the result failed.", e);
-                    PurgeProblem(screen, log, "Could not report the purge of " + name + " (see the log)", VersionPurgeRules.FailedToastText(name));
+                    log.Error(PurgeLine(modId, () => Tr.T("reporting the result failed.")), e);
+                    PurgeProblem(screen, log, Tr.Both(() => Tr.T("Could not report the purge of {0} (see the log)", name)), VersionPurgeRules.FailedToastText(name));
                 }
             }, log);
 
@@ -463,13 +506,13 @@ namespace BetterMods.Gui
 
             if (PurgeBusy())
             {
-                log.Info("[BetterMods] Purge: '" + modId + "' - the purger did not start (" + BusyReason() + ").");
-                PurgeNote(log, VersionPurgeRules.BusyText, null);
+                log.Info(PurgeLine(modId, () => Tr.T("the purger did not start ({0}).", BusyReason()))); // tr: {0} is the reason
+                PurgeNote(log, Tr.Both(() => VersionPurgeRules.BusyText), null);
                 return;
             }
 
-            log.Error("[BetterMods] Purge: '" + modId + "' - the purger did not start; nothing was removed.");
-            PurgeProblem(screen, log, "Could not start purging " + name + "; nothing was removed", VersionPurgeRules.FailedToastText(name));
+            log.Error(PurgeLine(modId, () => Tr.T("the purger did not start; nothing was removed.")));
+            PurgeProblem(screen, log, Tr.Both(() => Tr.T("Could not start purging {0}; nothing was removed", name)), VersionPurgeRules.FailedToastText(name));
         }
 
         /// <summary>What one <see cref="ModFilePurger"/> run did: status line, reload, the permanent-delete question, and a toast for any problem.</summary>
@@ -483,15 +526,16 @@ namespace BetterMods.Gui
 
             // A copy the purger never got to (it threw part-way) has no result at all.
             int unreached = Math.Max(0, total - results.Count);
-            if (unreached > 0) log.Error("[BetterMods] Purge: '" + modId + "' - " + unreached + " copy(ies) were never reached.");
+            if (unreached > 0) log.Error(PurgeLine(modId, () => Tr.N(unreached, "{0} copy was never reached.", "{0} copies were never reached.")));
             failed += unreached;
 
             int versions = VersionPurgeRules.VersionCount(gone.Where(c => !keptKeys.Contains(c.Key ?? "")));
             int extras = gone.Count(c => keptKeys.Contains(c.Key ?? ""));
             int problems = inUse + failed;
 
-            string resultLine = "[BetterMods] Purge: '" + modId + "' result - " + gone.Count + " removed, " + inUse + " in use, "
-                                + failed + " failed, " + noBin.Count + " without a Recycle Bin.";
+            // tr: a line of a log; {0} is a mod's id, the others count its copies
+            TrMessage resultLine = Tr.Both(() => "[BetterMods] " + Tr.T("Purge: '{0}' result - {1} removed, {2} in use, {3} failed, {4} without a Recycle Bin.",
+                modId, gone.Count, inUse, failed, noBin.Count));
             if (problems > 0) log.Error(resultLine);
             else log.Info(resultLine);
 
@@ -503,24 +547,24 @@ namespace BetterMods.Gui
             // question below does, when it returns to the screen).
             if (gone.Count > 0) ReloadModsAfterPurge(screen);
 
-            string summary = VersionPurgeRules.SummaryText(name, versions, extras, inUse, failed);
+            TrMessage summary = Tr.Both(() => VersionPurgeRules.SummaryText(name, versions, extras, inUse, failed));
 
             if (problems > 0) PurgeProblem(screen, log, summary, VersionPurgeRules.ProblemToastText(problems, total));
             else if (cleanupFailed) PurgeProblem(screen, log, summary, VersionPurgeRules.CleanupFailedToastText(name));
-            else ModUpdateService.ReportSummary(summary, isError: false);
+            else ModUpdateService.ReportSummary(summary.Local, isError: false);
 
             if (noBin.Count == 0) return;
 
-            log.Info("[BetterMods] Purge: '" + modId + "' - asking to delete permanently instead.");
-            ShowConfirm(screen, VersionPurgeRules.ConfirmTitle(name), PurgeVtml(VersionPurgeRules.PermanentFallbackBody(name, noBin)), "Delete", confirmed =>
+            log.Info(PurgeLine(modId, () => Tr.T("asking to delete permanently instead.")));
+            ShowConfirm(screen, VersionPurgeRules.ConfirmTitle(name), PurgeVtml(VersionPurgeRules.PermanentFallbackBody(name, noBin)), Tr.T("Delete"), confirmed =>
             {
-                log.Info("[BetterMods] Purge: '" + modId + "' - permanent delete " + (confirmed ? "confirmed." : "cancelled."));
+                log.Info(PurgeLine(modId, () => confirmed ? Tr.T("permanent delete confirmed.") : Tr.T("permanent delete cancelled.")));
                 if (!confirmed) return;
 
                 if (PurgeBusy())
                 {
-                    log.Info("[BetterMods] Purge: '" + modId + "' - not now, " + BusyReason() + ".");
-                    PurgeNote(log, VersionPurgeRules.BusyText, null);
+                    log.Info(PurgeLine(modId, () => Tr.T("not now, {0}.", BusyReason()))); // tr: {0} is what is running instead
+                    PurgeNote(log, Tr.Both(() => VersionPurgeRules.BusyText), null);
                     return;
                 }
 
@@ -545,7 +589,7 @@ namespace BetterMods.Gui
                 List<ModContainer> listed = InstalledModScanner.MenuMods(screen?.ScreenManager ?? ClientProgram.screenManager, out bool reliable);
                 if (!reliable)
                 {
-                    log.Error("[BetterMods] Purge: '" + modId + "' - the mod list could not be read, so the disabled lists were not cleaned.");
+                    log.Error(PurgeLine(modId, () => Tr.T("the mod list could not be read, so the disabled lists were not cleaned.")));
                     return false;
                 }
 
@@ -565,17 +609,19 @@ namespace BetterMods.Gui
                 HashSet<string> stale = VersionPurgeRules.StaleDisabledKeys((gone ?? new List<PurgeCopy>()).Select(c => c.Key), remaining);
 
                 PurgeKeyCleanup cleanup = ProfileStore.CleanDisabledListsAfterPurge(modId, stale, remaining, modsFolderRemaining);
-                log.Info(VersionPurgeRules.StaleCleanupLogText(modId, cleanup) + " Stale keys: "
-                         + (stale.Count == 0 ? "none" : string.Join(", ", stale.OrderBy(k => k, StringComparer.OrdinalIgnoreCase))) + ".");
+                string staleKeys = string.Join(", ", stale.OrderBy(k => k, StringComparer.OrdinalIgnoreCase));
+                log.Info(Tr.Both(() => VersionPurgeRules.StaleCleanupLogText(modId, cleanup) + " " + (stale.Count == 0
+                    ? Tr.T("Stale keys: none.") // tr: entries removed from the list of switched off mods
+                    : Tr.T("Stale keys: {0}.", staleKeys)))); // tr: entries removed from the list of switched off mods
 
                 if (cleanup.Problem == null) return true;
 
-                log.Error("[BetterMods] Purge: '" + modId + "' - the disabled lists were not all cleaned: " + cleanup.Problem + ".");
+                log.Error(PurgeLine(modId, () => Tr.T("the disabled lists were not all cleaned: {0}.", cleanup.Problem)));
                 return false;
             }
             catch (Exception e)
             {
-                log.Error("[BetterMods] Purge: '" + modId + "' - cleaning the disabled lists failed.", e);
+                log.Error(PurgeLine(modId, () => Tr.T("cleaning the disabled lists failed.")), e);
                 return false;
             }
         }
@@ -606,7 +652,7 @@ namespace BetterMods.Gui
         {
             string name = group?.Selected?.Info?.Name;
             if (string.IsNullOrWhiteSpace(name)) name = group?.ModId;
-            return ModUpdateRules.AsciiLine(name, 60);
+            return ModUpdateRules.DisplayLine(name, 60);
         }
     }
 }

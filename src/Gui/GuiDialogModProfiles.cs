@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 using BetterMods.Config;
+using BetterMods.Localization;
 using BetterMods.Profiles;
 using BetterMods.Startup;
 using BetterMods.Updates;
@@ -56,7 +57,7 @@ namespace BetterMods.Gui
         /// <summary>Which strip the tab element remembers its scroll position under.</summary>
         private const string TabScrollKey = "ingame";
 
-        private const string DefaultNotice = "Toggles edit this profile; BetterMods is shared by all. Apply Profile affects the next world.";
+        private static string DefaultNotice => Tr.T("Toggles edit this profile; BetterMods is shared by all. Apply Profile affects the next world."); // tr: one line, a second one overlaps the buttons; Apply Profile is the button's name; max 100
 
         private readonly List<ModContainer> installedMods = new List<ModContainer>();
 
@@ -76,8 +77,8 @@ namespace BetterMods.Gui
         private string fixSummary;
         private bool fixSummaryIsError;
 
-        /// <summary>The write problem <see cref="fixSummary"/> is showing, so the next change that works clears it.</summary>
-        private string shownWriteProblem;
+        /// <summary><see cref="fixSummary"/> is showing a write problem, so the next change that works clears it.</summary>
+        private bool showingWriteProblem;
 
         /// <summary>The player pressed Add Shortcut since this dialog opened: its outcome owns the notice line.</summary>
         private bool showShortcutResult;
@@ -192,7 +193,7 @@ namespace BetterMods.Gui
             // Opening always lands on the active profile, matching the main-menu screen.
             viewedProfileId = ProfileStore.ActiveProfile?.Id;
             fixSummary = null;
-            shownWriteProblem = null;
+            showingWriteProblem = false;
             showShortcutResult = false;
 
             // Every open starts with the whole list, in name order.
@@ -366,7 +367,7 @@ namespace BetterMods.Gui
                 SingleComposer?.Dispose();
                 GuiComposer composer = capi.Gui.CreateCompo(ComposerName, ElementStdBounds.AutosizedMainDialog)
                     .AddShadedDialogBG(bgBounds)
-                    .AddDialogTitleBar("Mod Profiles", OnTitleBarClose)
+                    .AddDialogTitleBar(Tr.T("Mod Profiles"), OnTitleBarClose)
                     .BeginChildElements(bgBounds)
                         .AddInteractiveElement(tabs, TabsKey);
 
@@ -466,8 +467,8 @@ namespace BetterMods.Gui
             // (BuildCells, above, refreshed the shortcut state it reads).
             bool readOnly = ProfileStore.PersistenceSuspended;
             string shortcut = !showShortcutResult ? null
-                : StartupOffer.LastError != null ? "Add Shortcut failed: " + StartupOffer.LastError
-                : StartupOffer.LastSucceeded ? "Created \"" + DesktopShortcut.ShortcutName + "\" on your desktop. Start the game from it to have profiles on the main menu."
+                : StartupOffer.LastError != null ? Tr.T("Add Shortcut failed: {0}", StartupOffer.LastError) // tr: Add Shortcut is the button's name
+                : StartupOffer.LastSucceeded ? Tr.T("Created \"{0}\" on your desktop. Start the game from it to have profiles on the main menu.", DesktopShortcut.ShortcutName) // tr: one line, a second one overlaps the buttons; {0} is the shortcut's name; max 90
                 : null;
             string restart = readOnly ? null : RestartNotice();
             string fix = readOnly || fixSummary == null
@@ -626,7 +627,7 @@ namespace BetterMods.Gui
 
         private static string LoadErrorLine(ModContainer mod)
         {
-            return mod?.Error.HasValue == true ? "This mod could not be loaded (" + mod.Error.Value + ")." : "";
+            return mod?.Error.HasValue == true ? Tr.T("This mod could not be loaded ({0}).", mod.Error.Value) : "";
         }
 
         /// <summary>
@@ -707,8 +708,9 @@ namespace BetterMods.Gui
                 CanDownload = false,
                 Report = (text, isError) =>
                 {
-                    fixSummary = ModUpdateRules.AsciiLine(text, 300);
+                    fixSummary = ModUpdateRules.DisplayLine(text.Local, 300);
                     fixSummaryIsError = isError;
+                    showingWriteProblem = false;
                     RecomposeDeferred();
                 }
             });
@@ -1108,16 +1110,12 @@ namespace BetterMods.Gui
         /// </summary>
         private void ShowWriteProblem()
         {
-            string problem = ProfileStore.TakeWriteProblem();
-            if (problem == null && (shownWriteProblem == null || fixSummary != shownWriteProblem))
-            {
-                shownWriteProblem = null;
-                return;
-            }
+            TrMessage problem = ProfileStore.TakeWriteProblem();
+            if (problem == null && !showingWriteProblem) return;
 
-            fixSummary = problem;
+            fixSummary = problem?.Local;
             fixSummaryIsError = problem != null;
-            shownWriteProblem = problem;
+            showingWriteProblem = problem != null;
             RecomposeDeferred();
         }
 
@@ -1265,6 +1263,7 @@ namespace BetterMods.Gui
 
                 viewedProfileId = profile.Id;
                 fixSummary = null;
+                showingWriteProblem = false;
                 RecomposeDeferred();
             }
             catch (Exception e)
@@ -1305,13 +1304,14 @@ namespace BetterMods.Gui
             {
                 ModProfile profile = ProfileStore.FindProfile(ViewedProfileId);
                 bool applied = ProfileStore.ApplyProfile(ViewedProfileId);
-                string problem = ProfileStore.TakeWriteProblem();
+                string problem = ProfileStore.TakeWriteProblem()?.Local;
 
                 // Nothing was applied, or not all of it reached the disk. That outranks the rest.
                 if (!applied || problem != null)
                 {
                     SingleComposer?.GetDynamicText(NoticeKey)?.SetNewText(
-                        (applied ? "Applied. " : "") + (problem ?? "The profile could not be applied (see the log)"));
+                        (applied ? Tr.T("Applied.") + " " : "") + // tr: the mod profile was; what went wrong follows
+                        (problem ?? Tr.T("The profile could not be applied (see the log)")));
                     return true;
                 }
 
@@ -1325,10 +1325,10 @@ namespace BetterMods.Gui
                 SingleComposer?.GetDynamicText(NoticeKey)?.SetNewText(
                     ProfileStore.PersistenceSuspended
                         ? ModsScreenProfileUi.ReadOnlyNotice
-                        : "Applied \"" + (profile?.Name ?? "") + "\"." +
+                        : Tr.T("Applied \"{0}\".", profile?.Name ?? "") + // tr: {0} is a profile's name
                           (needsRestart
                               ? LoadedModVersions.AppliedSuffixFor(groupsByModId.Values, restartIds)
-                              : " It takes effect the next time you load a world."));
+                              : " " + Tr.T("It takes effect the next time you load a world."))); // tr: after "Applied ...": the profile
             }
             catch (Exception e)
             {
@@ -1352,9 +1352,9 @@ namespace BetterMods.Gui
             RecomposeDeferred();
         }
 
-        private const string ApplyLabel = "Apply Profile";
-        private const string BrowseLabel = "Browse mods online";
-        private const string CloseLabel = "Close";
+        private static string ApplyLabel => ModsScreenProfileUi.ApplyButtonLabel;
+        private static string BrowseLabel => Tr.T("Browse mods online");
+        private static string CloseLabel => Tr.T("Close");
         private const double ButtonGap = 10.0;
 
         /// <summary>
@@ -1366,8 +1366,11 @@ namespace BetterMods.Gui
             double room = listWidth / 2.0 - ProfileShareUi.ButtonWidth(BrowseLabel, guiScale) / 2.0
                           - ProfileShareUi.ButtonWidth(CloseLabel, guiScale) - 2.0 * ButtonGap;
 
-            if (ProfileShareUi.ButtonWidth("Other configs", guiScale) <= room) return "Other configs";
-            return ProfileShareUi.ButtonWidth("Configs", guiScale) <= room ? "Configs" : null;
+            string label = Tr.T("Other configs");
+            if (ProfileShareUi.ButtonWidth(label, guiScale) <= room) return label;
+
+            label = Tr.T("Configs"); // tr: button, short for "Other configs"; left out when it does not fit; max 10
+            return ProfileShareUi.ButtonWidth(label, guiScale) <= room ? label : null;
         }
 
         /// <summary>Opens the config editor on the files no installed mod claims (deferred by the editor itself).</summary>
@@ -1386,8 +1389,11 @@ namespace BetterMods.Gui
             double room = listWidth / 2.0 - ProfileShareUi.ButtonWidth(BrowseLabel, guiScale) / 2.0
                           - ProfileShareUi.ButtonWidth(ApplyLabel, guiScale) - 2.0 * ButtonGap;
 
-            if (ProfileShareUi.ButtonWidth("Export profile", guiScale) <= room) return "Export profile";
-            return ProfileShareUi.ButtonWidth("Export", guiScale) <= room ? "Export" : null;
+            string label = ModManagerLayoutRules.ExportProfileLabel;
+            if (ProfileShareUi.ButtonWidth(label, guiScale) <= room) return label;
+
+            label = Tr.T("Export");
+            return ProfileShareUi.ButtonWidth(label, guiScale) <= room ? label : null;
         }
 
         /// <summary>
@@ -1406,8 +1412,9 @@ namespace BetterMods.Gui
 
                     if (path != null)
                     {
-                        capi.ShowChatMessage("[BetterMods] Profile exported to " + path +
-                                             (copied ? " - also copied to the clipboard." : " - the clipboard could not be set."));
+                        capi.ShowChatMessage("[BetterMods] " + (copied
+                            ? Tr.T("Profile exported to {0} - also copied to the clipboard.", path)
+                            : Tr.T("Profile exported to {0} - the clipboard could not be set.", path)));
                     }
 
                     if (!isError) capi.Gui.PlaySound("menubutton");

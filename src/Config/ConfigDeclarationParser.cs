@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using BetterMods.Localization;
 using Newtonsoft.Json.Linq;
 
 namespace BetterMods.Config
@@ -25,7 +26,12 @@ namespace BetterMods.Config
         {
             string where = string.IsNullOrEmpty(source) ? "bettermods-config.json" : source;
 
-            JObject root = ConfigJson.TryReadObject(json, keepComments: false, out _, out _, out string error);
+            JObject root = null;
+            string error = Tr.English(() => // for the log
+            {
+                root = ConfigJson.TryReadObject(json, keepComments: false, out _, out _, out string reason);
+                return reason;
+            });
             if (root == null)
             {
                 Warn(warnings, where + ": ignored, not valid JSON (" + error + ")");
