@@ -198,17 +198,19 @@ namespace BetterMods.Gui
                 // button that does nothing must not push out Settings.
                 if (ownCard)
                 {
-                    Action addShortcut = actions.AddShortcut;
-                    ModCard.AddButton(cell, StartupOffer.CanAdd
-                        ? new ModCardButton(StartupOffer.ButtonLabel, ModCardButtonPriority.Normal, ModCardButtonStyle.Button, addShortcut, ModCardActionKind.AddShortcut)
-                        : new ModCardButton(StartupOffer.ButtonLabel, ModCardButtonPriority.Optional, ModCardButtonStyle.DisabledButton, null, ModCardActionKind.AddShortcut));
-
                     // Optional: on a narrow card it goes before Settings, Fix dependencies and the update
-                    // action. The README has the same text to type.
+                    // action. Added before Add Shortcut, because the first of two optional buttons keeps its
+                    // place longer, and that one is optional exactly when it is disabled. The "..." menu has
+                    // its own order (ModManagerLayoutRules.MenuOrder).
                     if (actions.CopySteamOptions != null && StartupOffer.CanCopySteamOptions)
                     {
                         ModCard.AddButton(cell, new ModCardButton(StartupOffer.SteamButtonLabel, ModCardButtonPriority.Optional, ModCardButtonStyle.Button, actions.CopySteamOptions, ModCardActionKind.CopySteamOptions) { CardLabel = StartupOffer.SteamCardLabel });
                     }
+
+                    Action addShortcut = actions.AddShortcut;
+                    ModCard.AddButton(cell, StartupOffer.CanAdd
+                        ? new ModCardButton(StartupOffer.ButtonLabel, ModCardButtonPriority.Normal, ModCardButtonStyle.Button, addShortcut, ModCardActionKind.AddShortcut)
+                        : new ModCardButton(StartupOffer.ButtonLabel, ModCardButtonPriority.Optional, ModCardButtonStyle.DisabledButton, null, ModCardActionKind.AddShortcut));
                 }
 
                 // The mod's config files. Normal priority: it outlasts the mod page link and sits left of
