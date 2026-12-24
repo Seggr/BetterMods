@@ -1,10 +1,12 @@
 using System;
 using System.Buffers.Binary;
 using System.Collections.Generic;
+using System.IO;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using BetterMods.Hook;
+using Newtonsoft.Json.Linq;
 
 namespace BetterMods.Licensing
 {
@@ -47,7 +49,45 @@ namespace BetterMods.Licensing
         /// <summary>Largest license or agreement text that is read, in bytes.</summary>
         public const int MaxTextBytes = 1024 * 1024;
 
+        /// <summary>Largest <c>modinfo.json</c> that is read, in bytes. The game has no limit; this only stops a broken or hostile file.</summary>
+        public const int MaxModInfoBytes = 16 * 1024 * 1024;
+
         // ---------------------------------------------------------------- the declaration
+
+        /// <summary>
+        /// A <c>modinfo.json</c> as the game reads it, rewritten as strict JSON. The game uses Newtonsoft, which
+        /// also takes single quotes and unquoted names: such a mod loads, so its license counts. Null, with
+        /// <paramref name="problem"/>, when Newtonsoft cannot read it either. Never throws.
+        /// <para>
+        /// The startup hook reads strict JSON only (it has no Newtonsoft yet), and does not early-load a mod it
+        /// cannot read. So nothing it does load is read differently here.
+        /// </para>
+        /// </summary>
+        public static string ToStrictJson(string modInfoJson, out string problem)
+        {
+            problem = null;
+            try
+            {
+                using Newtonsoft.Json.JsonTextReader reader = new Newtonsoft.Json.JsonTextReader(new StringReader((modInfoJson ?? "").TrimStart('\uFEFF')))
+                {
+                    DateParseHandling = Newtonsoft.Json.DateParseHandling.None
+                };
+                JObject root = JObject.Load(reader);
+
+                // As in the game, only comments may follow.
+                while (reader.Read())
+                {
+                }
+
+                // Half a surrogate pair is fine for Newtonsoft and not for System.Text.Json.
+                return Encoding.UTF8.GetString(Encoding.UTF8.GetBytes(root.ToString(Newtonsoft.Json.Formatting.None)));
+            }
+            catch (Newtonsoft.Json.JsonException e)
+            {
+                problem = "modinfo.json cannot be read (" + e.Message + ")";
+                return null;
+            }
+        }
 
         /// <summary>
         /// Reads the license block of a <c>modinfo.json</c>: <c>custom.license</c>, or the legacy top-level
@@ -55,7 +95,7 @@ namespace BetterMods.Licensing
         /// reads the rest of the file. A <c>custom.license</c> that is there wins even when it is broken.
         /// <para>
         /// Null with a null <paramref name="problem"/>: nothing declared. Null with one: declared, unusable,
-        /// and why (English, for the author, in the log). A top-level <c>license</c> that is not an object is
+        /// and why (English, for the author, in the log), or the file cannot be read at all. A top-level <c>license</c> that is not an object is
         /// not a declaration: that key never meant anything to the game, and a mod may well put a name in it.
         /// Never throws.
         /// </para>
@@ -65,14 +105,13 @@ namespace BetterMods.Licensing
             problem = null;
             if (string.IsNullOrWhiteSpace(modInfoJson)) return null;
 
+            string strict = ToStrictJson(modInfoJson, out problem);
+            if (strict == null) return null;
+
             try
             {
-                using JsonDocument document = JsonDocument.Parse(
-                    modInfoJson.TrimStart('\uFEFF'),
-                    new JsonDocumentOptions { AllowTrailingCommas = true, CommentHandling = JsonCommentHandling.Skip });
-
+                using JsonDocument document = JsonDocument.Parse(strict);
                 JsonElement root = document.RootElement;
-                if (root.ValueKind != JsonValueKind.Object) return null;
 
                 if (Find(root, "custom") is { ValueKind: JsonValueKind.Object } custom && Find(custom, "license") is { } block)
                 {
@@ -85,9 +124,10 @@ namespace BetterMods.Licensing
                 if (Find(root, "license") is { ValueKind: JsonValueKind.Object } legacy) return Read(legacy, "license", out problem);
                 return null;
             }
-            catch (JsonException)
+            catch (JsonException e)
             {
-                // The game cannot read this mod either, and says so itself.
+                // JavaScript that is not JSON at all, such as "undefined".
+                problem = "modinfo.json cannot be read (" + e.Message + ")";
                 return null;
             }
         }

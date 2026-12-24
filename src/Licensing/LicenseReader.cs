@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
 using System.Text;
@@ -33,7 +34,10 @@ namespace BetterMods.Licensing
         /// <summary><see cref="LicenseRules.Fingerprint"/>; null without a <see cref="Declaration"/>.</summary>
         public string Fingerprint;
 
-        /// <summary>Why a license could not be read (English, for the log), or null.</summary>
+        /// <summary>The <c>dependencies</c> of its <c>modinfo.json</c>, mod id to requested version.</summary>
+        public IReadOnlyList<KeyValuePair<string, string>> Dependencies = Array.Empty<KeyValuePair<string, string>>();
+
+        /// <summary>Why a license, or the <c>modinfo.json</c>, could not be read (English, for the log), or null.</summary>
         public string Problem;
 
         /// <summary>The problem is the file access, not the mod: it may be gone the next time.</summary>
@@ -43,7 +47,7 @@ namespace BetterMods.Licensing
     }
 
     /// <summary>
-    /// Reads a mod's license declaration and its texts from its zip or folder. Framework only, and never
+    /// Reads a mod's license declaration and its texts from its zip or folder. No game types, and never
     /// throws. The archive is opened shared, as the game may have it open, and nothing is unpacked.
     /// Loose <c>.dll</c> / <c>.cs</c> mods have no <c>modinfo.json</c>, hence no declaration.
     /// </summary>
@@ -92,17 +96,30 @@ namespace BetterMods.Licensing
         private static void Read(LicenseInfo info, Opener open)
         {
             // The game reads exactly this name, too.
-            string modInfo = ReadText(open, ModInfoFileName, out _);
+            string modInfo = ReadText(open, ModInfoFileName, LicenseRules.MaxModInfoBytes, out string problem);
+            if (problem != null)
+            {
+                info.Problem = "modinfo.json " + problem;
+                return;
+            }
+
+            // Not a mod.
             if (modInfo == null) return;
 
-            HookModLocator.ModSource source = HookModLocator.ParseModInfo(modInfo);
-            if (source == null) return;
+            string strict = LicenseRules.ToStrictJson(modInfo, out problem);
+            HookModLocator.ModSource source = strict == null ? null : HookModLocator.ParseModInfo(strict);
+            if (source == null)
+            {
+                info.Problem = problem ?? "modinfo.json has no usable mod id";
+                return;
+            }
 
             info.ModId = source.ModId;
             info.Version = source.Version ?? "";
-            info.Name = DisplayName(modInfo) ?? source.ModId;
+            info.Name = DisplayName(strict) ?? source.ModId;
+            info.Dependencies = source.Dependencies;
 
-            LicenseDeclaration declaration = LicenseRules.ParseDeclaration(modInfo, out string problem);
+            LicenseDeclaration declaration = LicenseRules.ParseDeclaration(strict, out problem);
             if (declaration == null)
             {
                 info.Problem = problem;
@@ -130,7 +147,7 @@ namespace BetterMods.Licensing
 
         private static string ReadLicense(Opener open, string field, string relativePath, out string problem)
         {
-            string text = ReadText(open, relativePath, out problem);
+            string text = ReadText(open, relativePath, LicenseRules.MaxTextBytes, out problem);
             if (problem == null && text == null) problem = "is not in the mod";
             else if (problem == null && string.IsNullOrWhiteSpace(text)) problem = "is empty";
             else if (problem == null && text.Contains('\0')) problem = "is not a text file";
@@ -146,7 +163,7 @@ namespace BetterMods.Licensing
         /// with <paramref name="problem"/> when it is too large. The size is counted while reading: the one a
         /// zip states need not be true.
         /// </summary>
-        private static string ReadText(Opener open, string relativePath, out string problem)
+        private static string ReadText(Opener open, string relativePath, int maxBytes, out string problem)
         {
             problem = null;
 
@@ -158,9 +175,9 @@ namespace BetterMods.Licensing
             int read;
             while ((read = stream.Read(buffer, 0, buffer.Length)) > 0)
             {
-                if (bytes.Length + read > LicenseRules.MaxTextBytes)
+                if (bytes.Length + read > maxBytes)
                 {
-                    problem = "is larger than 1 MB";
+                    problem = "is larger than " + maxBytes / (1024 * 1024) + " MB";
                     return null;
                 }
 
@@ -192,13 +209,11 @@ namespace BetterMods.Licensing
             return similar;
         }
 
-        private static string DisplayName(string modInfo)
+        private static string DisplayName(string strictJson)
         {
             try
             {
-                using JsonDocument document = JsonDocument.Parse(
-                    modInfo.TrimStart('\uFEFF'),
-                    new JsonDocumentOptions { AllowTrailingCommas = true, CommentHandling = JsonCommentHandling.Skip });
+                using JsonDocument document = JsonDocument.Parse(strictJson);
 
                 string name = null;
                 foreach (JsonProperty property in document.RootElement.EnumerateObject())

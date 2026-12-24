@@ -32,8 +32,8 @@ namespace BetterMods.Licensing
     /// not only the last, so going back to an older version does not ask again.
     /// <para>
     /// The file is read again whenever it changed, and right before it is written, so two running games do
-    /// not undo each other's entries. A file that is not (wholly) usable is moved aside before the first
-    /// write, never overwritten; one that cannot be read at all is not written either. An acceptance that
+    /// not undo each other's entries. A file that is not (wholly) usable is copied aside before it is
+    /// replaced; one that cannot be read at all is not written either. An acceptance that
     /// could not be saved still counts until the game is closed, and is written with the next one.
     /// </para>
     /// <para>Free of game types. Any thread. Never throws.</para>
@@ -46,6 +46,7 @@ namespace BetterMods.Licensing
         private readonly string path;
         private readonly Func<DateTime> utcNow;
         private readonly Action<string> log;
+        private readonly Func<string, string, TrMessage> write;
 
         private List<LicenseRecord> saved = new List<LicenseRecord>();
         private readonly List<LicenseRecord> unsaved = new List<LicenseRecord>();
@@ -55,11 +56,16 @@ namespace BetterMods.Licensing
         private bool unreadable;
         private bool damaged;
 
+        /// <summary>The damaged file that a copy was made of already, so a write that fails again and again makes only one.</summary>
+        private (DateTime Written, long Length)? preserved;
+
         /// <param name="path">The file. Its folder is created when something is saved.</param>
         /// <param name="utcNow">The clock.</param>
         /// <param name="log">Takes each problem with the file, in English, once.</param>
-        public LicenseRecords(string path, Func<DateTime> utcNow, Action<string> log)
+        /// <param name="write">Replaces the file by a text; null, or what went wrong. Without it, atomically on disk.</param>
+        public LicenseRecords(string path, Func<DateTime> utcNow, Action<string> log, Func<string, string, TrMessage> write = null)
         {
+            this.write = write ?? ((file, text) => ConfigFileIo.WriteAtomically(file, text, out TrMessage problem) ? null : problem);
             this.path = path;
             this.utcNow = utcNow;
             this.log = log;
@@ -138,7 +144,8 @@ namespace BetterMods.Licensing
                     }
                 }
 
-                if (!ConfigFileIo.WriteAtomically(path, Serialize(all), out error)) return false;
+                error = write(path, Serialize(all));
+                if (error != null) return false;
 
                 saved = all;
                 unsaved.Clear();
@@ -196,15 +203,20 @@ namespace BetterMods.Licensing
             }
         }
 
-        /// <summary>Moves the damaged file aside. The first one keeps the plain name: it is the closest to whatever went wrong.</summary>
+        /// <summary>
+        /// Copies the damaged file aside. The original stays until the new file replaces it: should that fail, its
+        /// usable entries still count. The first copy keeps the plain name: it is the closest to whatever went wrong.
+        /// </summary>
         private void PreserveDamaged()
         {
-            if (!File.Exists(path)) return;
+            (DateTime, long)? stamp = Stamp();
+            if (stamp == null || stamp.Equals(preserved)) return;
 
             string target = path + ".corrupt";
             for (int i = 2; File.Exists(target); i++) target = path + "." + i.ToString(CultureInfo.InvariantCulture) + ".corrupt";
 
-            File.Move(path, target);
+            File.Copy(path, target);
+            preserved = stamp;
             log?.Invoke("The damaged record of accepted licenses was kept as " + target + ".");
         }
 
@@ -234,20 +246,23 @@ namespace BetterMods.Licensing
                 damaged = false;
                 foreach (JsonElement item in list.EnumerateArray())
                 {
+                    bool unusable = false;
                     LicenseRecord record = item.ValueKind != JsonValueKind.Object ? null : new LicenseRecord
                     {
-                        ModId = Text(item, "modId"),
-                        Fingerprint = Text(item, "fingerprint"),
-                        LicenseType = Text(item, "licenseType"),
-                        ModVersion = Text(item, "modVersion"),
-                        AcceptedUtc = Text(item, "acceptedUtc")
+                        ModId = Text(item, "modId", ref unusable),
+                        Fingerprint = Text(item, "fingerprint", ref unusable),
+                        LicenseType = Text(item, "licenseType", ref unusable),
+                        ModVersion = Text(item, "modVersion", ref unusable),
+                        AcceptedUtc = Text(item, "acceptedUtc", ref unusable)
                     };
 
-                    if (string.IsNullOrWhiteSpace(record?.ModId) || string.IsNullOrWhiteSpace(record.Fingerprint)) damaged = true;
+                    if (string.IsNullOrWhiteSpace(record?.ModId) || string.IsNullOrWhiteSpace(record.Fingerprint)) unusable = true;
                     else records.Add(record);
+
+                    damaged |= unusable;
                 }
             }
-            catch (JsonException)
+            catch (Exception e) when (e is JsonException || e is ArgumentException || e is InvalidOperationException)
             {
                 damaged = true;
             }
@@ -281,9 +296,18 @@ namespace BetterMods.Licensing
             return Encoding.UTF8.GetString(stream.ToArray()) + "\n";
         }
 
-        private static string Text(JsonElement item, string name)
+        private static string Text(JsonElement item, string name, ref bool unusable)
         {
-            return item.TryGetProperty(name, out JsonElement value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
+            try
+            {
+                return item.TryGetProperty(name, out JsonElement value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
+            }
+            catch (InvalidOperationException)
+            {
+                // Valid JSON, but not a text: half of a surrogate pair, written as an escape.
+                unusable = true;
+                return null;
+            }
         }
 
         private static bool SameMod(string a, string b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);

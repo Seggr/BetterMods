@@ -65,6 +65,45 @@ namespace BetterMods.Tests
             Assert.Null(info.Problem);
         }
 
+        [Fact]
+        public void LenientModInfo_IsReadAsTheGameDoes()
+        {
+            using ConfigTempFolder temp = new ConfigTempFolder();
+            AssertRead(LicenseReader.Read(temp.Zip("a.zip", ("modinfo.json", ModInfo.Replace('"', '\'')), ("LICENSE.txt", "license\ntext"), ("legal/EULA.txt", "agreement"))));
+        }
+
+        [Fact]
+        public void LargeModInfo_IsRead()
+        {
+            using ConfigTempFolder temp = new ConfigTempFolder();
+            string large = ModInfo.Replace("{\"type\":\"code\"", "{\"description\":\"" + new string('a', 1024 * 1024) + "\",\"type\":\"code\"");
+            AssertRead(LicenseReader.Read(temp.Zip("a.zip", ("modinfo.json", large), ("LICENSE.txt", "license\ntext"), ("legal/EULA.txt", "agreement"))));
+        }
+
+        [Theory]
+        [InlineData("{ \"modid\": \"alpha\", ")]
+        [InlineData("[]")]
+        [InlineData("{\"version\":\"1.0.0\"}")]
+        [InlineData("")]
+        public void UnreadableModInfo_IsAProblem(string modInfo)
+        {
+            using ConfigTempFolder temp = new ConfigTempFolder();
+            LicenseInfo info = LicenseReader.Read(temp.Zip("a.zip", ("modinfo.json", modInfo)));
+
+            Assert.Null(info.ModId);
+            Assert.Contains("modinfo.json", info.Problem);
+            Assert.False(info.Transient);
+        }
+
+        [Fact]
+        public void Dependencies_AreRead()
+        {
+            using ConfigTempFolder temp = new ConfigTempFolder();
+            LicenseInfo info = LicenseReader.Read(temp.Zip("a.zip", ("modinfo.json", "{modid:'alpha',dependencies:{game:'1.22.0',lib:''}}")));
+
+            Assert.Equal(new[] { "game@1.22.0", "lib@" }, System.Linq.Enumerable.Select(info.Dependencies, d => d.Key + "@" + d.Value));
+        }
+
         [Theory]
         [InlineData("mod.dll")]
         [InlineData("mod.cs")]

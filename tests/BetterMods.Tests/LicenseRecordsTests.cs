@@ -118,6 +118,45 @@ namespace BetterMods.Tests
         }
 
         [Fact]
+        public void DamagedFile_WhenTheWriteFails_ItsEntriesStillCount()
+        {
+            using ConfigTempFolder temp = new ConfigTempFolder();
+            const string content = "{\"version\":1,\"acceptances\":[{\"modId\":\"alpha\",\"fingerprint\":\"f1\"},5]}";
+            string path = temp.Write("a.json", content);
+            LicenseRecords records = new LicenseRecords(path, () => Now, log.Add, (_, _) => TrMessage.Raw("disk full"));
+
+            Assert.False(records.Accept(Info("beta", "f2"), out TrMessage error));
+            Assert.Equal("disk full", error.English);
+            Assert.Equal(LicenseStatus.Accepted, records.StatusOf("alpha", "f1"));
+            Assert.Equal(LicenseStatus.Accepted, Open(path).StatusOf("alpha", "f1"));
+            Assert.Equal(content, File.ReadAllText(path));
+
+            // Trying again does not pile up copies.
+            Assert.False(records.Accept(Info("gamma", "f3"), out _));
+            Assert.Equal(content, File.ReadAllText(path + ".corrupt"));
+            Assert.False(File.Exists(path + ".2.corrupt"));
+        }
+
+        [Theory]
+        [InlineData("{\"modId\":\"b\",\"fingerprint\":\"\\uD800\"}", 1)]
+        [InlineData("{\"modId\":\"\\uDC00\",\"fingerprint\":\"f\"}", 1)]
+        [InlineData("{\"modId\":\"b\",\"fingerprint\":\"f\",\"licenseType\":\"\\uD800\"}", 2)]
+        public void HalfASurrogatePair_IsDamage_NotAFailure(string entry, int readable)
+        {
+            using ConfigTempFolder temp = new ConfigTempFolder();
+            string content = "{\"version\":1,\"acceptances\":[{\"modId\":\"a\",\"fingerprint\":\"f\"}," + entry + "]}";
+
+            Assert.Equal(readable, LicenseRecords.Parse(content, out bool damaged).Count);
+            Assert.True(damaged);
+
+            string path = temp.Write("a.json", content);
+            LicenseRecords records = Open(path);
+            Assert.Equal(LicenseStatus.Accepted, records.StatusOf("a", "f"));
+            Assert.True(records.Accept(Info("c", "f"), out _));
+            Assert.Equal(content, File.ReadAllText(path + ".corrupt"));
+        }
+
+        [Fact]
         public void DamagedEntry_KeepsTheRest()
         {
             List<LicenseRecord> records = LicenseRecords.Parse(

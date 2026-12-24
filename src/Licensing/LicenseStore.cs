@@ -69,7 +69,9 @@ namespace BetterMods.Licensing
                 LicenseInfo info = LicenseReader.Read(path);
                 if (info.Problem != null)
                 {
-                    LogOnce(info.Transient
+                    LogOnce(info.ModId == null && !info.Transient
+                        ? "[BetterMods] Could not read the mod '" + path + "', so it is not known whether it has a license to accept, and none was asked for: " + info.Problem + "."
+                        : info.Transient
                         ? "[BetterMods] Could not check whether " + info + " ('" + path + "') has a license to accept, so it was not asked for: " + info.Problem + "."
                         : "[BetterMods] The mod " + info + " declares a license that cannot be shown, so it was not asked for and nothing was recorded: " +
                           info.Problem + ". This is a mistake in that mod, for its author to fix ('" + path + "').");
@@ -195,7 +197,7 @@ namespace BetterMods.Licensing
 
         // ---------------------------------------------------------------- the log
 
-        private static void LogOnce(string message)
+        public static void LogOnce(string message)
         {
             lock (Sync)
             {

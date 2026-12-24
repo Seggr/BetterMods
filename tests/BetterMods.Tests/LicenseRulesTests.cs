@@ -41,8 +41,6 @@ namespace BetterMods.Tests
         [Theory]
         [InlineData(null)]
         [InlineData("")]
-        [InlineData("not json")]
-        [InlineData("[]")]
         [InlineData("{\"modid\":\"a\"}")]
         [InlineData("{\"custom\":null}")]
         [InlineData("{\"custom\":{\"other\":1}}")]
@@ -52,6 +50,37 @@ namespace BetterMods.Tests
         {
             Assert.Null(Parse(json, out string problem));
             Assert.Null(problem);
+        }
+
+        [Theory]
+        [InlineData("not json")]
+        [InlineData("[]")]
+        [InlineData("{\"custom\":")]
+        [InlineData("{\"modid\":\"a\"} trailing")]
+        public void Declaration_InAnUnreadableFile_IsAProblem(string json)
+        {
+            Assert.Null(Parse(json, out string problem));
+            Assert.Contains("modinfo.json", problem);
+        }
+
+        [Theory]
+        [InlineData("{'custom':{'license':{'type':'MIT','baseLicense':'L.txt'}}}")]
+        [InlineData("{custom:{license:{type:\"MIT\",baseLicense:\"L.txt\"}}}")]
+        [InlineData("// note\n{\"custom\":{\"license\":{\"type\":\"MIT\",\"baseLicense\":\"L.txt\",}, /* x */ },}")]
+        [InlineData("{\"description\":\"\\uD800\",\"custom\":{\"license\":{\"type\":\"MIT\",\"baseLicense\":\"L.txt\"}}}")]
+        public void Declaration_WhateverTheGameReads_IsRead(string json)
+        {
+            LicenseDeclaration declaration = Parse(json, out string problem);
+
+            Assert.Null(problem);
+            Assert.Equal("MIT", declaration.Type);
+            Assert.Equal("L.txt", declaration.BaseLicense);
+        }
+
+        [Fact]
+        public void Declaration_DatesStayTexts()
+        {
+            Assert.Equal("2026-01-02T03:04:05Z", Parse(Custom("{\"type\":\"2026-01-02T03:04:05Z\",\"baseLicense\":\"L.txt\"}"), out _).Type);
         }
 
         [Fact]
