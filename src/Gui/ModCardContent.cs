@@ -190,12 +190,7 @@ namespace BetterMods.Gui
                     ModCard.AddButton(cell, DiagnosticsToggleButton(actions.ToggleDiagnostics));
                 }
 
-                // BetterMods' own card only, added first so it is the leftmost and the update action
-                // keeps the corner.
-                // Normal priority: it outlasts the mod page link, goes before the update action.
-                // Disabled once our shortcut is on the desktop, and always off Windows, where the
-                // tooltip carries the launch command instead. Then only optional: on a narrow card a
-                // button that does nothing must not push out Settings.
+                // BetterMods' own card only.
                 if (ownCard)
                 {
                     // Optional: on a narrow card it goes before Settings, Fix dependencies and the update
@@ -207,6 +202,12 @@ namespace BetterMods.Gui
                         ModCard.AddButton(cell, new ModCardButton(StartupOffer.SteamButtonLabel, ModCardButtonPriority.Optional, ModCardButtonStyle.Button, actions.CopySteamOptions, ModCardActionKind.CopySteamOptions) { CardLabel = StartupOffer.SteamCardLabel });
                     }
 
+                    // Added before Settings and the rest, so of the text buttons only the Steam one is left of
+                    // it and the update action keeps the corner.
+                    // Normal priority: it outlasts the mod page link, goes before the update action.
+                    // Disabled once our shortcut is on the desktop, and always off Windows, where the
+                    // tooltip carries the launch command instead. Then only optional: on a narrow card a
+                    // button that does nothing must not push out Settings.
                     Action addShortcut = actions.AddShortcut;
                     ModCard.AddButton(cell, StartupOffer.CanAdd
                         ? new ModCardButton(StartupOffer.ButtonLabel, ModCardButtonPriority.Normal, ModCardButtonStyle.Button, addShortcut, ModCardActionKind.AddShortcut)
