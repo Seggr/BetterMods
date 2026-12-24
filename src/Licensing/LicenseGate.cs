@@ -2,14 +2,17 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Net;
 using System.Threading.Tasks;
 using BetterMods.Gui;
+using BetterMods.Hook;
 using BetterMods.Localization;
 using BetterMods.Profiles;
 using BetterMods.Updates;
 using Vintagestory.API.Client;
 using Vintagestory.API.Common;
 using Vintagestory.API.Config;
+using Vintagestory.API.Util;
 using Vintagestory.Client;
 using Vintagestory.Client.NoObf;
 using Vintagestory.Common;
@@ -23,7 +26,7 @@ namespace BetterMods.Licensing
     /// </summary>
     internal static class LicenseGate
     {
-        /// <summary>The world and the server whose prompts were just answered: their second start is not asked again.</summary>
+        /// <summary>The world and the server whose prompts were just answered: the start that follows is not held up again.</summary>
         private static StartServerArgs allowedWorld;
         private static string allowedServer;
 
@@ -36,6 +39,9 @@ namespace BetterMods.Licensing
 
         private static StartUpCheck startUp;
 
+        /// <summary>The licenses of the open world's mods, or null in the main menu. Replaced as a whole: read on any thread.</summary>
+        private static volatile LoadedLicenses loadedLicenses;
+
         // ---------------------------------------------------------------- switching mods on
 
         /// <summary>
@@ -45,19 +51,36 @@ namespace BetterMods.Licensing
         /// </summary>
         public static bool AskFirst(LicensePromptKind kind, IEnumerable<ModContainer> mods, Action<LicenseOutcome> then)
         {
+            return AskFirst(kind, mods, null, then);
+        }
+
+        /// <summary>
+        /// <see cref="AskFirst(LicensePromptKind, IEnumerable{ModContainer}, Action{LicenseOutcome})"/> for mods
+        /// that are switched on together in a profile: those that need a declined one stay off as well
+        /// (<see cref="LicenseOutcome.IsOff"/>).
+        /// </summary>
+        public static bool AskBeforeEnable(LicensePromptKind kind, string profileId, IEnumerable<ModContainer> installed,
+            IReadOnlyList<ModContainer> mods, Action<LicenseOutcome> then)
+        {
+            if (kind != LicensePromptKind.Enable || mods.Count < 2) return AskFirst(kind, mods, then);
+
+            return AskFirst(kind, mods, () =>
+            {
+                HashSet<string> keys = new HashSet<string>(mods.Select(InstalledModScanner.EntryKey).Where(key => key != null), StringComparer.OrdinalIgnoreCase);
+                HashSet<string> ids = new HashSet<string>(mods.Select(InstalledModScanner.ModIdOf).Where(id => id != null), StringComparer.OrdinalIgnoreCase);
+
+                // As the profile will be. Mods that are on already do not get worse by this.
+                List<LicensedCopy> copies = CopiesOf(ModGrouping.Build(installed.Where(m => m?.Info != null).ToList(), profileId),
+                    (group, i) => ids.Contains(group.ModId) ? keys.Contains(group.Keys[i]) : group.Enabled && i == group.SelectedIndex);
+                return PlannerFor(copies, ids.Contains);
+            }, then);
+        }
+
+        private static bool AskFirst(LicensePromptKind kind, IEnumerable<ModContainer> mods, Func<LicenseDeclinePlanner> planner, Action<LicenseOutcome> then)
+        {
             try
             {
-                List<LicenseInfo> pending = new List<LicenseInfo>();
-                foreach (ModContainer mod in mods)
-                {
-                    LicenseInfo info = LicenseStore.Inspect(mod?.SourcePath);
-                    if (LicenseStore.MustAsk(info)) pending.Add(info);
-                }
-
-                if (pending.Count == 0) return false;
-
-                LicensePrompts.Ask(kind, pending, then);
-                return true;
+                return AskFor(kind, mods.Select(mod => LicenseStore.Inspect(mod?.SourcePath)), planner, then);
             }
             catch (Exception e)
             {
@@ -66,26 +89,41 @@ namespace BetterMods.Licensing
             }
         }
 
+        private static bool AskFor(LicensePromptKind kind, IEnumerable<LicenseInfo> licenses, Func<LicenseDeclinePlanner> planner, Action<LicenseOutcome> then)
+        {
+            List<LicenseInfo> pending = licenses.Where(LicenseStore.MustAsk).ToList();
+            if (pending.Count == 0) return false;
+
+            LicensePrompts.Ask(kind, pending, then, planner?.Invoke());
+            return true;
+        }
+
         /// <summary>
-        /// Before a profile is applied: asks for every mod it has switched on. The mods the player declines
-        /// are switched off in it before <paramref name="apply"/> runs; when the question is closed it does
-        /// not run at all. False: nothing to ask, apply it.
+        /// Before a profile is applied: asks for every mod it has switched on. The mods the player declines, and
+        /// those that need them, are switched off in it before <paramref name="apply"/> runs. When the question
+        /// is closed, or that cannot be stored, it does not run at all. False: nothing to ask, apply it.
         /// </summary>
         public static bool AskBeforeApply(string profileId, IEnumerable<ModContainer> installed, Action apply)
         {
             try
             {
                 List<ModVersionGroup> groups = ModGrouping.Build(installed.Where(m => m?.Info != null).ToList(), profileId);
+                LicenseDeclinePlanner planner = PlannerFor(CopiesOf(groups, (group, i) => group.Enabled && i == group.SelectedIndex), _ => true);
 
-                return AskFirst(LicensePromptKind.Profile, groups.Where(g => g.Enabled).Select(g => g.Selected), outcome =>
+                return AskFirst(LicensePromptKind.Profile, groups.Where(g => g.Enabled).Select(g => g.Selected), () => planner, outcome =>
                 {
                     if (outcome.Cancelled) return;
 
-                    List<KeyValuePair<List<string>, string>> off = groups
-                        .Where(g => IsDeclined(outcome, g.ModId))
-                        .Select(g => new KeyValuePair<List<string>, string>(g.Keys, null))
-                        .ToList();
-                    if (off.Count > 0) ProfileStore.SetVersionSelections(profileId, off);
+                    if (outcome.Declined.Count > 0 &&
+                        !ProfileStore.SetVersionSelections(profileId, planner.Plan(outcome.Declined).Selections).TrueForAll(held => held))
+                    {
+                        // It would switch the declined mod on.
+                        string reason = ProfileStore.TakeWriteProblem()?.Local ?? Tr.T("unexpected error, see the log");
+                        BetterModsModSystem.Logger?.Error("[BetterMods] Profile '{0}' was not applied: {1} could not be switched off in it after their licenses were declined.",
+                            profileId, string.Join(", ", outcome.Declined));
+                        LicensePrompts.Tell(LicensePromptText.NotApplied(LicensePromptText.List(outcome.Declined), reason));
+                        return;
+                    }
 
                     apply();
                 });
@@ -95,11 +133,6 @@ namespace BetterMods.Licensing
                 LicenseStore.LogFailure(e);
                 return false;
             }
-        }
-
-        public static bool IsDeclined(LicenseOutcome outcome, string modId)
-        {
-            return outcome.Declined.Exists(info => string.Equals(info.ModId, modId, StringComparison.OrdinalIgnoreCase));
         }
 
         // ---------------------------------------------------------------- the start of the game
@@ -144,7 +177,7 @@ namespace BetterMods.Licensing
                     return;
                 }
 
-                LicensePrompts.Ask(LicensePromptKind.StartUp, pending, outcome =>
+                Ask(LicensePromptKind.StartUp, pending, outcome =>
                 {
                     if (outcome.NotShown)
                     {
@@ -155,8 +188,15 @@ namespace BetterMods.Licensing
                     startUp = StartUpCheck.Done;
                     if (outcome.Declined.Count == 0) return;
 
-                    if (SwitchOff(outcome.Declined, out TrMessage problem)) BetterModsToast.ShowInfo(LicensePromptText.SwitchedOff(LicensePromptText.List(outcome.Declined)));
-                    else TellNotSwitchedOff(outcome.Declined, problem);
+                    if (!SwitchOff(outcome.Declined, out List<string> dependents, out TrMessage problem))
+                    {
+                        TellNotSwitchedOff(outcome.Declined, problem);
+                        return;
+                    }
+
+                    string done = LicensePromptText.SwitchedOff(LicensePromptText.List(outcome.Declined));
+                    if (dependents.Count > 0) done += "\n" + LicensePromptText.AlsoSwitchedOff(LicensePromptText.Names(dependents, 10));
+                    BetterModsToast.ShowInfo(done);
                 });
             }
             catch (Exception e)
@@ -178,21 +218,17 @@ namespace BetterMods.Licensing
         {
             try
             {
-                List<LicenseInfo> pending = Pending(null);
-                if (pending.Count == 0) return true;
-
-                LicensePrompts.Ask(LicensePromptKind.WorldStart, pending, outcome =>
+                return LicenseRounds.Settle(() => Pending(null), (pending, answered) => Ask(LicensePromptKind.WorldStart, pending, answered), outcome =>
                 {
                     TrMessage problem = null;
-                    bool start = !outcome.Cancelled && (outcome.Declined.Count == 0 || SwitchOff(outcome.Declined, out problem));
-                    if (!start)
-                    {
-                        // Never into a world with a mod whose license was just declined.
-                        if (!outcome.Cancelled) TellNotSwitchedOff(outcome.Declined, problem);
-                        screenManager.LoadAndCacheScreen(typeof(GuiScreenSingleplayer));
-                        return;
-                    }
+                    if (!outcome.Cancelled && (outcome.Declined.Count == 0 || SwitchOff(outcome.Declined, out _, out problem))) return true;
 
+                    // Never into a world with a mod whose license was just declined.
+                    if (!outcome.Cancelled) TellNotSwitchedOff(outcome.Declined, problem);
+                    screenManager.LoadAndCacheScreen(typeof(GuiScreenSingleplayer));
+                    return false;
+                }, () =>
+                {
                     SavegameProfileGate.SyncServerArgs(args);
                     allowedWorld = args;
                     try
@@ -204,7 +240,6 @@ namespace BetterMods.Licensing
                         allowedWorld = null;
                     }
                 });
-                return false;
             }
             catch (Exception e)
             {
@@ -231,23 +266,9 @@ namespace BetterMods.Licensing
                 if (host == null || host.Contains("vintagestoryjoin://")) return true;
                 if (allowedServer != null && allowedServer == host) return true;
 
-                List<LicenseInfo> pending = Pending(ServerFolder(host));
-                if (pending.Count == 0) return true;
+                if (!NeedsLookup(host)) return SettleJoin(screenManager, host, password, FolderOf(host));
 
-                LicensePrompts.Ask(LicensePromptKind.ServerJoin, pending, outcome =>
-                {
-                    if (!outcome.AllAllowed) return;
-
-                    allowedServer = host;
-                    try
-                    {
-                        screenManager.ConnectToMultiplayer(host, password);
-                    }
-                    finally
-                    {
-                        allowedServer = null;
-                    }
-                });
+                LookUpAndJoin(screenManager, host, password);
                 return false;
             }
             catch (Exception e)
@@ -257,15 +278,101 @@ namespace BetterMods.Licensing
             }
         }
 
-        /// <summary>Where the game keeps the mods it downloaded for a server, or null when it has none.</summary>
-        private static string ServerFolder(string host)
+        private static bool SettleJoin(ScreenManager screenManager, string host, string password, string folder)
         {
-            // Resolving the address may ask a DNS server, so only when it can matter.
-            if (!Directory.Exists(GamePaths.DataPathServerMods) || !Directory.EnumerateDirectories(GamePaths.DataPathServerMods).Any()) return null;
+            return LicenseRounds.Settle(() => Pending(folder), (pending, answered) => LicensePrompts.Ask(LicensePromptKind.ServerJoin, pending, answered),
+                outcome => outcome.AllAllowed, () => Join(screenManager, host, password));
+        }
 
+        private static void Join(ScreenManager screenManager, string host, string password)
+        {
+            allowedServer = host;
             try
             {
-                return ServerFolder(ServerConnectData.FromHost(host));
+                screenManager.ConnectToMultiplayer(host, password);
+            }
+            finally
+            {
+                allowedServer = null;
+            }
+        }
+
+        /// <summary>
+        /// Whether finding the server's mod folder asks the network: the game looks up a name without a port, and
+        /// the address of a rented server. That can take many seconds, so it only counts when the folder can
+        /// exist at all.
+        /// </summary>
+        private static bool NeedsLookup(string host)
+        {
+            if (!Directory.Exists(GamePaths.DataPathServerMods) || !Directory.EnumerateDirectories(GamePaths.DataPathServerMods).Any()) return false;
+            if (host.StartsWith("vh-", StringComparison.Ordinal)) return true;
+
+            UriInfo address = NetUtil.getUriInfo(host, out _);
+            return !address.Port.HasValue && !IPAddress.TryParse(address.Hostname, out _);
+        }
+
+        /// <summary>
+        /// Looks the server's address up in the background, behind a window with Cancel, and then goes on as
+        /// without the lookup. An address that cannot be found only leaves out the mods the game downloaded for
+        /// it: the game itself then says what is wrong with it.
+        /// </summary>
+        private static void LookUpAndJoin(ScreenManager screenManager, string host, string password)
+        {
+            GuiScreen from = RestartGate.Behind(RestartGate.CurrentScreen);
+            bool cancelled = false;
+            GuiScreenBetterModsProgress window = new GuiScreenBetterModsProgress(Tr.T("Joining the server"), // tr: window title
+                () => Tr.T("Looking up the server's address..."), screenManager, from, () =>
+                {
+                    if (cancelled) return;
+                    cancelled = true;
+                    ScreenManager.EnqueueMainThreadTask(() => RestartGate.GoBack(screenManager, from));
+                });
+            screenManager.LoadScreen(window);
+
+            Task.Run(() =>
+            {
+                string folder = FolderOf(host);
+                ScreenManager.EnqueueMainThreadTask(() =>
+                {
+                    try
+                    {
+                        if (cancelled) return;
+                        if (!IsOpen(window))
+                        {
+                            BetterModsModSystem.Logger?.Notification("[BetterMods] Not joining {0}: another screen was opened while its address was looked up.", host);
+                            return;
+                        }
+
+                        RestartGate.GoBack(screenManager, from);
+                        if (!SettleJoin(screenManager, host, password, folder)) return;
+                    }
+                    catch (Exception e)
+                    {
+                        LicenseStore.LogFailure(e);
+                    }
+
+                    Join(screenManager, host, password);
+                });
+            });
+        }
+
+        /// <summary>On screen, or under one that leads back to it.</summary>
+        private static bool IsOpen(GuiScreen screen)
+        {
+            for (GuiScreen open = RestartGate.CurrentScreen; open != null; open = open.ParentScreen)
+            {
+                if (ReferenceEquals(open, screen)) return true;
+            }
+
+            return false;
+        }
+
+        /// <summary>Where the game keeps the mods it downloaded for a server, or null when it has none or the address is no use.</summary>
+        private static string FolderOf(string host)
+        {
+            try
+            {
+                return Directory.Exists(GamePaths.DataPathServerMods) ? ServerFolder(ServerConnectData.FromHost(host)) : null;
             }
             catch (Exception)
             {
@@ -315,6 +422,36 @@ namespace BetterMods.Licensing
         }
 
         /// <summary>
+        /// Notes the licenses of the mods a world was loaded with, while their files are still the ones that were
+        /// loaded.
+        /// </summary>
+        public static void CaptureLoaded(IModLoader modLoader)
+        {
+            try
+            {
+                loadedLicenses = new LoadedLicenses(modLoader.Mods.OfType<ModContainer>().Select(mod => new LoadedMod
+                {
+                    ModId = InstalledModScanner.ModIdOf(mod),
+                    Version = mod.Info?.Version ?? "",
+                    Path = mod.SourcePath,
+                    CannotDeclare = mod.SourceType == EnumModSourceType.CS || mod.SourceType == EnumModSourceType.DLL
+                                    || mod.Info?.CoreMod == true || DependencyRules.IsGameProvided(InstalledModScanner.ModIdOf(mod), null)
+                }), path =>
+                {
+                    LicenseInfo info = LicenseStore.Inspect(path);
+                    if (info == null) LicenseStore.LogOnce("[BetterMods] A loaded mod is no longer at '" + path + "', so it is not known whether it has a license to accept.");
+                    return info;
+                });
+            }
+            catch (Exception e)
+            {
+                LicenseStore.LogFailure(e);
+            }
+        }
+
+        public static void ForgetLoaded() => loadedLicenses = null;
+
+        /// <summary>
         /// A world is up. Asks for loaded mods with an open license - the ones that got past the checks
         /// before: a server switches on its own mods even where the player has them off, which is not known
         /// before the join.
@@ -325,8 +462,8 @@ namespace BetterMods.Licensing
             {
                 try
                 {
-                    List<ModContainer> loaded = api.ModLoader.Mods.OfType<ModContainer>().ToList();
-                    AskFirst(LicensePromptKind.Loaded, loaded, _ => { });
+                    LoadedLicenses loaded = loadedLicenses;
+                    if (loaded != null) AskFor(LicensePromptKind.Loaded, loaded.All, null, _ => { });
                 }
                 catch (Exception e)
                 {
@@ -362,28 +499,86 @@ namespace BetterMods.Licensing
             }
         }
 
-        /// <summary>
-        /// Switches every installed copy of <paramref name="mods"/> off, as the mods screen does: in the
-        /// profile in use and in the game's settings. False when that did not reach the settings.
-        /// </summary>
-        private static bool SwitchOff(List<LicenseInfo> mods, out TrMessage problem)
+        /// <summary>Asks about mods that are switched off when they are declined, in the profile in use and the game's settings.</summary>
+        private static void Ask(LicensePromptKind kind, List<LicenseInfo> pending, Action<LicenseOutcome> done)
         {
-            List<LicenseInfo> onDisk = LicenseStore.Installed();
-            List<ModContainer> listed = InstalledModScanner.MenuMods(ClientProgram.screenManager, out bool _);
+            LicensePrompts.Ask(kind, pending, done, PlannerFor(LiveCopies(), _ => true));
+        }
 
-            List<KeyValuePair<List<string>, string>> off = new List<KeyValuePair<List<string>, string>>();
-            foreach (LicenseInfo mod in mods)
+        private static LicenseDeclinePlanner PlannerFor(IReadOnlyList<LicensedCopy> copies, System.Func<string, bool> mayGoOff)
+        {
+            return new LicenseDeclinePlanner(copies, copy => LicenseStore.MustAsk(LicenseStore.Inspect(copy.Path)), DependencyRules.Satisfies,
+                modId => !SharedModRule.IsShared(modId) && !DependencyRules.IsGameProvided(modId, null) && mayGoOff(modId));
+        }
+
+        /// <summary>Every installed copy as the game has it switched now: from disk, and the loose files from the menu's list.</summary>
+        private static List<LicensedCopy> LiveCopies()
+        {
+            if (!ProfileStore.TryGetLiveDisabledMods(out List<string> disabled)) disabled = new List<string>();
+
+            List<LicensedCopy> copies = LicenseStore.Installed().ConvertAll(info => new LicensedCopy
             {
-                List<string> keys = onDisk.Where(copy => Same(copy.ModId, mod.ModId)).Select(copy => copy.ModId + "@" + copy.Version)
-                    .Concat(listed.Where(copy => Same(InstalledModScanner.ModIdOf(copy), mod.ModId)).Select(InstalledModScanner.EntryKey))
-                    .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-                off.Add(new KeyValuePair<List<string>, string>(keys, null));
+                ModId = info.ModId,
+                Version = info.Version,
+                Name = LicensePromptText.NameOf(info),
+                Path = info.Path,
+                Dependencies = info.Dependencies
+            });
 
-                // What the mods screen shows until the list is read again.
-                foreach (ModContainer copy in listed)
+            HashSet<string> onDisk = new HashSet<string>(copies.Select(copy => copy.Path), StringComparer.OrdinalIgnoreCase);
+            foreach (ModContainer mod in InstalledModScanner.MenuMods(ClientProgram.screenManager, out bool _))
+            {
+                if (InstalledModScanner.ModIdOf(mod) != null && !onDisk.Contains(mod.SourcePath) && File.Exists(mod.SourcePath)) copies.Add(CopyOf(mod));
+            }
+
+            foreach (LicensedCopy copy in copies) copy.Enabled = !HookModLocator.IsDisabled(disabled, copy.ModId, copy.Version);
+            return copies;
+        }
+
+        private static List<LicensedCopy> CopiesOf(IEnumerable<ModVersionGroup> groups, System.Func<ModVersionGroup, int, bool> isOn)
+        {
+            List<LicensedCopy> copies = new List<LicensedCopy>();
+            foreach (ModVersionGroup group in groups)
+            {
+                for (int i = 0; i < group.Versions.Count; i++)
                 {
-                    if (copy.Status == ModStatus.Enabled && Same(InstalledModScanner.ModIdOf(copy), mod.ModId)) copy.Status = ModStatus.Disabled;
+                    LicensedCopy copy = CopyOf(group.Versions[i]);
+                    copy.Enabled = isOn(group, i);
+                    copies.Add(copy);
                 }
+            }
+
+            return copies;
+        }
+
+        private static LicensedCopy CopyOf(ModContainer mod)
+        {
+            return new LicensedCopy
+            {
+                ModId = InstalledModScanner.ModIdOf(mod),
+                Version = mod.Info.Version,
+                Name = InstalledModScanner.DisplayName(mod) + (string.IsNullOrEmpty(mod.Info.Version) ? "" : " " + mod.Info.Version),
+                Path = mod.SourcePath,
+                Dependencies = DependencyFixService.DependenciesOf(mod.Info)
+            };
+        }
+
+        /// <summary>
+        /// Switches <paramref name="mods"/> and those that need them (<paramref name="dependents"/>, by name) off,
+        /// as the mods screen does: in the profile in use and in the game's settings. False when that did not
+        /// reach the settings.
+        /// </summary>
+        private static bool SwitchOff(List<LicenseInfo> mods, out List<string> dependents, out TrMessage problem)
+        {
+            LicenseDeclinePlan plan = PlannerFor(LiveCopies(), _ => true).Plan(mods);
+            List<KeyValuePair<List<string>, string>> off = plan.Selections;
+            dependents = plan.Dependents.ConvertAll(copy => copy.Name);
+
+            // What the mods screen shows until the list is read again.
+            foreach (ModContainer copy in InstalledModScanner.MenuMods(ClientProgram.screenManager, out bool _))
+            {
+                string key = InstalledModScanner.EntryKey(copy);
+                if (key != null && copy.Status == ModStatus.Enabled && off.Exists(mod => mod.Value != key && mod.Key.Contains(key))) copy.Status = ModStatus.Disabled;
             }
 
             // The profile whose mods are the live ones, even when it is for another game version.
@@ -392,9 +587,11 @@ namespace BetterMods.Licensing
             bool live = ProfileStore.PushGroupsToClientSettings(off);
             problem = ProfileStore.TakeWriteProblem();
 
-            bool done = live && ProfileStore.TryGetLiveDisabledMods(out List<string> disabled) && off.TrueForAll(group => group.Key.TrueForAll(disabled.Contains));
-            BetterModsModSystem.Logger?.Notification("[BetterMods] {0} after their licenses were declined: {1} (profile '{2}'{3}).",
-                done ? "Switched off" : "Could not switch off", string.Join(", ", mods), profile?.Name, stored ? "" : ", not stored in it");
+            bool done = live && ProfileStore.TryGetLiveDisabledMods(out List<string> disabled)
+                             && off.TrueForAll(mod => mod.Key.TrueForAll(key => key == mod.Value || disabled.Contains(key)));
+            BetterModsModSystem.Logger?.Notification("[BetterMods] {0} after their licenses were declined: {1}{2} (profile '{3}'{4}).",
+                done ? "Switched off" : "Could not switch off", string.Join(", ", mods),
+                dependents.Count > 0 ? "; and because they need those: " + string.Join(", ", dependents) : "", profile?.Name, stored ? "" : ", not stored in it");
             return done;
         }
 
@@ -408,9 +605,8 @@ namespace BetterMods.Licensing
         // ---------------------------------------------------------------- for the API
 
         /// <summary>
-        /// The copy of a mod that its status is about: the one loaded in this world; else the one the game
-        /// would load; else, when it is switched off, the newest installed. False when there is none.
-        /// <paramref name="copy"/> is null for a loose .dll or .cs file, which cannot declare a license.
+        /// The copy of a mod that its status is about: the one loaded in this world, as it was then; else the one
+        /// the game would load; else, when it is switched off, the newest installed. False when there is none.
         /// </summary>
         public static bool TryFindCopy(string modId, out LicenseInfo copy)
         {
@@ -418,12 +614,7 @@ namespace BetterMods.Licensing
             if (string.IsNullOrWhiteSpace(modId)) return false;
             modId = modId.Trim();
 
-            ModContainer loaded = BetterModsModSystem.LoadedMods?.Mods.OfType<ModContainer>().FirstOrDefault(mod => Same(InstalledModScanner.ModIdOf(mod), modId));
-            if (loaded != null)
-            {
-                copy = LicenseStore.Inspect(loaded.SourcePath);
-                return true;
-            }
+            if (loadedLicenses is { } loaded && loaded.TryGet(modId, out copy)) return true;
 
             List<LicenseInfo> copies = LicenseStore.Installed().FindAll(info => Same(info.ModId, modId));
             if (!ProfileStore.TryGetLiveDisabledMods(out List<string> disabled)) disabled = new List<string>();

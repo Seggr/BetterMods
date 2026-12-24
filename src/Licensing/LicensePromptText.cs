@@ -48,6 +48,9 @@ namespace BetterMods.Licensing
     /// <summary>One page of the license texts: the heading of its document and a piece of its text, both VTML.</summary>
     public sealed class LicensePage
     {
+        /// <summary>Which text it belongs to: 0 for the license, 1 for the agreement.</summary>
+        public int Document;
+
         public string Heading;
         public string Body;
     }
@@ -74,14 +77,32 @@ namespace BetterMods.Licensing
                 : Tr.T("Mod license"); // tr: window title
         }
 
-        /// <summary>Which mod, what kind of license, whether it changed, and what declining does.</summary>
-        public static string HeaderVtml(LicenseInfo info, LicensePromptKind kind, bool changed)
+        /// <summary>Which mod, what kind of license, its texts when there are two, whether it changed, and what declining does.</summary>
+        /// <param name="info">The license.</param>
+        /// <param name="kind">Why it is asked about.</param>
+        /// <param name="changed">The player accepted another license of this mod before.</param>
+        /// <param name="dependents">The names of the mods that go off with it, or null.</param>
+        public static string HeaderVtml(LicenseInfo info, LicensePromptKind kind, bool changed, IReadOnlyList<string> dependents = null)
         {
             StringBuilder header = new StringBuilder();
             header.Append("<strong>").Append(Line(NameOf(info), 90)).Append("</strong>\n");
             header.Append(Tr.T("License type: {0}", Line(info.Declaration.Type, 80)));
             if (changed) header.Append('\n').Append(Tr.T("The license of this mod has changed since you last accepted it."));
+            if (info.AgreementText != null)
+            {
+                header.Append('\n').Append(Tr.T("You are asked to accept two texts: the license ({0}) and the end user license agreement ({1}).", // tr: two file names
+                    Line(info.Declaration.BaseLicense, 60), Line(info.Declaration.EndUserAgreement, 60)));
+            }
+
             header.Append('\n').Append(DeclineMeans(kind));
+            if (dependents?.Count > 0)
+            {
+                string mods = Line(Names(dependents, 10), 700);
+                header.Append('\n').Append(kind == LicensePromptKind.Enable
+                    ? Tr.T("These mods need it and stay switched off as well: {0}", mods) // tr: "it" is the mod whose license is declined
+                    : Tr.T("Declining also switches off these mods, which need it: {0}", mods)); // tr: "it" is the mod whose license is declined
+            }
+
             return header.ToString();
         }
 
@@ -118,6 +139,21 @@ namespace BetterMods.Licensing
             }
         }
 
+        /// <summary>The button that leads to one of the texts.</summary>
+        public static string OpenLabel(int document)
+        {
+            return document == 0
+                ? Tr.T("Show license") // tr: button: shows the license text of a mod
+                : Tr.T("Show agreement"); // tr: button: shows the end user license agreement of a mod
+        }
+
+        /// <summary>Why Accept cannot be used yet, as VTML; empty when it can.</summary>
+        /// <param name="unopened">The headings of the texts the player has not opened, VTML already.</param>
+        public static string AcceptBlockedVtml(IReadOnlyList<string> unopened)
+        {
+            return unopened.Count == 0 ? "" : Tr.T("Accept is available once you have opened: {0}", string.Join(", ", unopened)); // tr: {0} is a text with its file name
+        }
+
         // ---------------------------------------------------------------- the texts
 
         /// <summary>
@@ -127,20 +163,20 @@ namespace BetterMods.Licensing
         public static List<LicensePage> Pages(LicenseInfo info, int columns = Columns, int maxLines = MaxLines)
         {
             List<LicensePage> pages = new List<LicensePage>();
-            Add(pages, Tr.T("License ({0})", Line(info.Declaration.BaseLicense, 80)), info.BaseText, columns, maxLines); // tr: heading; {0} is a file name
+            Add(pages, 0, Tr.T("License ({0})", Line(info.Declaration.BaseLicense, 80)), info.BaseText, columns, maxLines); // tr: heading; {0} is a file name
             if (info.AgreementText != null)
             {
-                Add(pages, Tr.T("End user license agreement ({0})", Line(info.Declaration.EndUserAgreement, 80)), info.AgreementText, columns, maxLines); // tr: heading; {0} is a file name
+                Add(pages, 1, Tr.T("End user license agreement ({0})", Line(info.Declaration.EndUserAgreement, 80)), info.AgreementText, columns, maxLines); // tr: heading; {0} is a file name
             }
 
             return pages;
         }
 
-        private static void Add(List<LicensePage> pages, string heading, string text, int columns, int maxLines)
+        private static void Add(List<LicensePage> pages, int document, string heading, string text, int columns, int maxLines)
         {
             foreach (string page in Split(text, columns, maxLines))
             {
-                pages.Add(new LicensePage { Heading = heading, Body = Vtml(page) });
+                pages.Add(new LicensePage { Document = document, Heading = heading, Body = Vtml(page) });
             }
         }
 
@@ -230,11 +266,18 @@ namespace BetterMods.Licensing
         // ---------------------------------------------------------------- outcomes
 
         /// <summary>Why something was not installed, after "Could not install x: " and the like.</summary>
-        public static string DeclinedReason => Tr.T("you declined its license"); // tr: why a mod was not installed or switched on
+        public static string DeclinedReason => Tr.T("you did not accept its license"); // tr: why a mod was not installed or switched on
 
-        public static string NotInstalled(string mods) => Tr.T("Not installed, because you declined the license: {0}", mods); // tr: {0} lists mods
+        public static string NotInstalled(string mods) => Tr.T("Not installed, because you did not accept the license: {0}", mods); // tr: {0} lists mods
 
         public static string SwitchedOff(string mods) => Tr.T("Switched off, because you declined the license: {0}", mods); // tr: {0} lists mods
+
+        public static string AlsoSwitchedOff(string mods) => Tr.T("Also switched off, because they need it: {0}", mods); // tr: "they" are the mods in {0}, "it" the mod whose license was declined
+
+        public static string NotApplied(string mods, string reason)
+        {
+            return Tr.T("The profile was not applied, because {0} could not be switched off in it: {1}", mods, reason); // tr: {0} lists mods, {1} the reason
+        }
 
         public static string NotSwitchedOff(string mods, string reason)
         {
@@ -254,12 +297,19 @@ namespace BetterMods.Licensing
         /// <summary>Several mods by name and version, on one line.</summary>
         public static string List(IReadOnlyList<LicenseInfo> mods)
         {
-            const int shown = 3;
             List<string> names = new List<string>();
-            for (int i = 0; i < mods.Count && i < shown; i++) names.Add(ModUpdateRules.DisplayLine(NameOf(mods[i]), 60));
+            foreach (LicenseInfo mod in mods) names.Add(NameOf(mod));
+            return Names(names);
+        }
 
-            string joined = string.Join(", ", names);
-            int rest = mods.Count - shown;
+        /// <summary>Several names on one line, with the number of those left out.</summary>
+        public static string Names(IReadOnlyList<string> names, int shown = 3)
+        {
+            List<string> some = new List<string>();
+            for (int i = 0; i < names.Count && i < shown; i++) some.Add(ModUpdateRules.DisplayLine(names[i], 60));
+
+            string joined = string.Join(", ", some);
+            int rest = names.Count - shown;
             return rest > 0 ? Tr.N(rest, "{1} and {0} more", "{1} and {0} more", joined) : joined; // tr: {1} is a list of mods
         }
     }

@@ -226,7 +226,7 @@ namespace BetterMods.Profiles
             return result;
         }
 
-        private static string DisplayName(ModContainer mod)
+        internal static string DisplayName(ModContainer mod)
         {
             string name = mod?.Info?.Name;
             return string.IsNullOrWhiteSpace(name) ? (mod?.FileName ?? "") : name;

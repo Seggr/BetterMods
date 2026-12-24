@@ -115,6 +115,10 @@
     <Compile Include="..\..\src\Licensing\LicenseReader.cs" Link="Licensing\LicenseReader.cs" />
     <Compile Include="..\..\src\Licensing\LicenseRecords.cs" Link="Licensing\LicenseRecords.cs" />
     <Compile Include="..\..\src\Licensing\LicensePromptText.cs" Link="Licensing\LicensePromptText.cs" />
+    <Compile Include="..\..\src\Licensing\LicenseReading.cs" Link="Licensing\LicenseReading.cs" />
+    <Compile Include="..\..\src\Licensing\LicenseDeclinePlanner.cs" Link="Licensing\LicenseDeclinePlanner.cs" />
+    <Compile Include="..\..\src\Licensing\LicenseQueue.cs" Link="Licensing\LicenseQueue.cs" />
+    <Compile Include="..\..\src\Licensing\LoadedLicenses.cs" Link="Licensing\LoadedLicenses.cs" />
     <Compile Include="..\..\BetterModsHook\HookModLocator.cs" Link="Hook\HookModLocator.cs" />
     <Compile Include="..\..\BetterModsHook\HookPaths.cs" Link="Hook\HookPaths.cs" />
     <Compile Include="..\..\BetterModsHook\HookLog.cs" Link="Hook\HookLog.cs" />

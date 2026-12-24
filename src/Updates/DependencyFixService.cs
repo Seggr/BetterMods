@@ -201,7 +201,7 @@ namespace BetterMods.Updates
             return mods;
         }
 
-        private static List<KeyValuePair<string, string>> DependenciesOf(ModInfo info)
+        internal static List<KeyValuePair<string, string>> DependenciesOf(ModInfo info)
         {
             List<KeyValuePair<string, string>> dependencies = new List<KeyValuePair<string, string>>();
             if (info?.Dependencies == null) return dependencies;
@@ -391,7 +391,7 @@ namespace BetterMods.Updates
                     foreach (ModContainer mod in mods)
                     {
                         string modId = InstalledModScanner.ModIdOf(mod);
-                        if (LicenseGate.IsDeclined(outcome, modId) || (outcome.Cancelled && LicenseStore.MustAsk(LicenseStore.Inspect(mod.SourcePath))))
+                        if (outcome.IsDeclined(modId) || (outcome.Cancelled && LicenseStore.MustAsk(LicenseStore.Inspect(mod.SourcePath))))
                         {
                             run.LicenseDeclined.Add(modId);
                         }

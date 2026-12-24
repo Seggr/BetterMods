@@ -331,16 +331,16 @@ namespace BetterMods.Gui
         /// <summary>
         /// Before <paramref name="mods"/> are switched on in a profile: asks for their licenses where that is
         /// due. False: nothing to ask, go ahead. True: leave everything as it is; the mods whose license is
-        /// accepted are switched on, at exactly these versions, once the player has answered. Closing the
-        /// question changes nothing.
+        /// accepted are switched on, at exactly these versions, once the player has answered - without those that
+        /// need a declined one. Closing the question changes nothing.
         /// </summary>
         public static bool AskLicenses(GuiScreenMods screen, LicensePromptKind kind, string profileId, IReadOnlyList<ModContainer> mods)
         {
-            return LicenseGate.AskFirst(kind, mods, outcome =>
+            return LicenseGate.AskBeforeEnable(kind, profileId, InstalledModScanner.MenuMods(ClientProgram.screenManager, out bool _), mods, outcome =>
             {
                 if (outcome.Cancelled) return;
 
-                List<string> keys = mods.Where(mod => !LicenseGate.IsDeclined(outcome, InstalledModScanner.ModIdOf(mod)))
+                List<string> keys = mods.Where(mod => !outcome.IsOff(InstalledModScanner.ModIdOf(mod)))
                     .Select(InstalledModScanner.EntryKey).Where(key => key != null).ToList();
                 if (keys.Count == 0) return;
 

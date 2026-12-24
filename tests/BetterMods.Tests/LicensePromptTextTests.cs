@@ -42,6 +42,37 @@ namespace BetterMods.Tests
         }
 
         [Fact]
+        public void Header_NamesBothTexts()
+        {
+            string header = LicensePromptText.HeaderVtml(Info(agreement: "agreement"), LicensePromptKind.Install, changed: false);
+
+            Assert.Contains("LICENSE.txt", header);
+            Assert.Contains("EULA.txt", header);
+        }
+
+        [Fact]
+        public void Header_NamesWhatGoesOffWithIt_AsPlainText()
+        {
+            string header = LicensePromptText.HeaderVtml(Info(), LicensePromptKind.WorldStart, false, new[] { "Beta 1.0.0", "<i>Gamma" });
+
+            Assert.Contains("also switches off", header);
+            Assert.Contains("Beta 1.0.0", header);
+            Assert.Contains("&lt;i&gt;Gamma", header);
+            Assert.DoesNotContain("also switches off", LicensePromptText.HeaderVtml(Info(), LicensePromptKind.WorldStart, false, new string[0]));
+            Assert.Contains("stay switched off", LicensePromptText.HeaderVtml(Info(), LicensePromptKind.Enable, false, new[] { "Beta" }));
+        }
+
+        [Fact]
+        public void Pages_KnowTheirText_AndTheBlockedLineNamesIt()
+        {
+            List<LicensePage> pages = LicensePromptText.Pages(Info("a\nb\nc", "agreement"), 80, 2);
+
+            Assert.Equal(new[] { 0, 0, 1 }, pages.Select(page => page.Document));
+            Assert.Contains("EULA.txt", LicensePromptText.AcceptBlockedVtml(new[] { pages[2].Heading }));
+            Assert.Equal("", LicensePromptText.AcceptBlockedVtml(new string[0]));
+        }
+
+        [Fact]
         public void EveryKind_SaysWhatDecliningDoes()
         {
             foreach (LicensePromptKind kind in Enum.GetValues<LicensePromptKind>())

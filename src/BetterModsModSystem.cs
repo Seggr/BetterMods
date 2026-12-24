@@ -30,9 +30,6 @@ namespace BetterMods
         /// <summary>Set once the client side starts. Null while the player is in the main menu.</summary>
         public static ICoreClientAPI ClientApi { get; private set; }
 
-        /// <summary>The mods of the world being loaded or played, some phases before <see cref="ClientApi"/>. Null in the main menu.</summary>
-        internal static IModLoader LoadedMods { get; private set; }
-
         /// <summary>
         /// A logger that works everywhere. Prefers the client API's logger, and falls back to the
         /// platform logger, which is the only one available in main-menu context (there is no
@@ -59,7 +56,7 @@ namespace BetterMods
 
         public override bool ShouldLoad(EnumAppSide side) => side == EnumAppSide.Client;
 
-        public override void StartPre(ICoreAPI api) => LoadedMods = api.ModLoader;
+        public override void StartPre(ICoreAPI api) => Licensing.LicenseGate.CaptureLoaded(api.ModLoader);
 
         public override void StartClientSide(ICoreClientAPI api)
         {
@@ -247,7 +244,7 @@ namespace BetterMods
         public override void Dispose()
         {
             ClientApi = null;
-            LoadedMods = null;
+            Licensing.LicenseGate.ForgetLoaded();
             // An open license dialog goes with the world.
             Licensing.LicensePrompts.OnWorldLeave();
             // Tick timing belongs to the window of the world being left; the figures stay readable.

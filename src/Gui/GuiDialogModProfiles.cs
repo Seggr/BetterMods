@@ -1327,11 +1327,11 @@ namespace BetterMods.Gui
         private bool AskLicenses(LicensePromptKind kind, IReadOnlyList<ModContainer> mods)
         {
             string profileId = ViewedProfileId;
-            return LicenseGate.AskFirst(kind, mods, outcome =>
+            return LicenseGate.AskBeforeEnable(kind, profileId, InstalledModScanner.Scan(capi), mods, outcome =>
             {
                 if (outcome.Cancelled) return;
 
-                List<string> keys = mods.Where(mod => !LicenseGate.IsDeclined(outcome, InstalledModScanner.ModIdOf(mod)))
+                List<string> keys = mods.Where(mod => !outcome.IsOff(InstalledModScanner.ModIdOf(mod)))
                     .Select(InstalledModScanner.EntryKey).Where(key => key != null).ToList();
                 if (keys.Count == 0) return;
 
