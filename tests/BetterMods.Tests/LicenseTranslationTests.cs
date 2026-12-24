@@ -243,27 +243,105 @@ namespace BetterMods.Tests
             Assert.Null(empty.Declaration);
         }
 
+        /// <summary>"License" in Russian.</summary>
+        private const string Russian = "\u041b\u0438\u0446\u0435\u043d\u0437\u0438\u044f";
+
+        /// <summary>The same in Windows-1251, and "license" in Chinese in GBK.</summary>
+        private static readonly byte[] Windows1251 = { 0xCB, 0xE8, 0xF6, 0xE5, 0xED, 0xE7, 0xE8, 0xFF };
+        private static readonly byte[] Gbk = { 0xD0, 0xED, 0xBF, 0xC9, 0xD6, 0xA4 };
+
+        /// <summary>A mod, as a folder or a zip, with these bytes as one of its files.</summary>
+        private static LicenseInfo WithBytes(ConfigTempFolder temp, bool zip, string name, byte[] bytes)
+        {
+            string folder = Create(temp, false, ("modinfo.json", ModInfo("LICENSE.txt")), ("LICENSE.txt", "english"));
+            File.WriteAllBytes(Path.Combine(folder, name), bytes);
+            if (!zip) return LicenseReader.Read(folder);
+
+            System.IO.Compression.ZipFile.CreateFromDirectory(folder, folder + ".zip");
+            return LicenseReader.Read(folder + ".zip");
+        }
+
+        public static TheoryData<string, byte[]> UnicodeFiles() => new TheoryData<string, byte[]>
+        {
+            { "UTF-8", new UTF8Encoding(false).GetBytes(Russian + "\r\n") },
+            { "UTF-8 with a mark", Marked(Encoding.UTF8) },
+            { "UTF-16 LE with a mark", Marked(Encoding.Unicode) },
+            { "UTF-16 BE with a mark", Marked(Encoding.BigEndianUnicode) },
+            { "UTF-32 LE with a mark", Marked(Encoding.UTF32) }
+        };
+
+        private static byte[] Marked(Encoding encoding) => encoding.GetPreamble().Concat(encoding.GetBytes(Russian + "\r\n")).ToArray();
+
+        [Theory]
+        [MemberData(nameof(UnicodeFiles))]
+        public void UnicodeTranslation_IsRead(string encoding, byte[] bytes)
+        {
+            foreach (bool zip in new[] { true, false })
+            {
+                using ConfigTempFolder temp = new ConfigTempFolder();
+                LicenseTexts texts = LicenseReader.ReadTexts(WithBytes(temp, zip, "LICENSE.ru.txt", bytes), "ru");
+
+                Assert.True(texts.Problems.Count == 0, encoding);
+                Assert.Equal(Russian + "\n", texts.License.Text);
+            }
+        }
+
+        public static TheoryData<string, byte[]> OtherFiles() => new TheoryData<string, byte[]>
+        {
+            { "ru", Windows1251 },
+            { "zh-cn", Gbk },
+            { "ru", Encoding.UTF8.GetPreamble().Concat(Windows1251).ToArray() },
+
+            // Half a character at the end of UTF-16.
+            { "ru", Marked(Encoding.Unicode).SkipLast(1).ToArray() }
+        };
+
+        [Theory]
+        [MemberData(nameof(OtherFiles))]
+        public void TranslationInAnotherEncoding_ShowsEnglish_AndIsTheAuthorsProblem(string language, byte[] bytes)
+        {
+            foreach (bool zip in new[] { true, false })
+            {
+                using ConfigTempFolder temp = new ConfigTempFolder();
+                LicenseTexts texts = LicenseReader.ReadTexts(WithBytes(temp, zip, "LICENSE." + language + ".txt", bytes), language);
+
+                AssertEnglish(texts.License, "LICENSE.txt");
+                Assert.Null(texts.Failure);
+                string problem = Assert.Single(texts.Problems);
+                Assert.Contains("LICENSE." + language + ".txt", problem);
+                Assert.Contains("is not valid UTF-8", problem);
+            }
+        }
+
+        /// <summary>Players accepted such texts with the replacement characters in them: the fingerprint must stay.</summary>
         [Fact]
-        public void Utf16Translation_IsRead()
+        public void EnglishInAnotherEncoding_IsReadAsBefore()
         {
             using ConfigTempFolder temp = new ConfigTempFolder();
-            Create(temp, false, ("modinfo.json", ModInfo("LICENSE.txt")), ("LICENSE.txt", "english"));
-            File.WriteAllText(temp.File("alpha/LICENSE.ru.txt"), "\u041b\u0438\u0446\u0435\u043d\u0437\u0438\u044f\r\n", Encoding.Unicode);
+            LicenseInfo info = WithBytes(temp, false, "LICENSE.txt", new byte[] { (byte)'(', 0xA9, (byte)')' });
 
-            Assert.Equal("\u041b\u0438\u0446\u0435\u043d\u0437\u0438\u044f\n", LicenseReader.ReadTexts(LicenseReader.Read(temp.File("alpha")), "ru").License.Text);
+            Assert.Null(info.Problem);
+            Assert.Equal("(\uFFFD)", info.BaseText);
+            Assert.Equal(LicenseRules.Fingerprint("Proprietary", "(\uFFFD)", null), info.Fingerprint);
         }
 
         [Theory]
-        [InlineData(true)]
-        [InlineData(false)]
-        public void ModChangedOrGoneSinceItWasRead_ShowsTheEnglishTextThatWasRead(bool gone)
+        [InlineData(true, true)]
+        [InlineData(true, false)]
+        [InlineData(false, true)]
+        [InlineData(false, false)]
+        public void ModChangedOrGoneSinceItWasRead_ShowsTheEnglishTextThatWasRead(bool zip, bool gone)
         {
             using ConfigTempFolder temp = new ConfigTempFolder();
-            LicenseInfo info = LicenseReader.Read(Create(temp, false,
-                ("modinfo.json", ModInfo("LICENSE.txt")), ("LICENSE.txt", "english"), ("LICENSE.de.txt", "Lizenz")));
+            string Make(string english) => Create(temp, zip, ("modinfo.json", ModInfo("LICENSE.txt")), ("LICENSE.txt", english), ("LICENSE.de.txt", "Lizenz"));
 
-            if (gone) Directory.Delete(temp.File("alpha"), recursive: true);
-            else temp.Write("alpha/LICENSE.txt", "another license");
+            string path = Make("english");
+            LicenseInfo info = LicenseReader.Read(path);
+            Assert.Equal("Lizenz", LicenseReader.ReadTexts(info, "de").License.Text);
+
+            if (zip) File.Delete(path);
+            else Directory.Delete(path, recursive: true);
+            if (!gone) Make("another license");
 
             LicenseTexts texts = LicenseReader.ReadTexts(info, "de");
             AssertEnglish(texts.License, "LICENSE.txt");
@@ -272,7 +350,7 @@ namespace BetterMods.Tests
 
             // What Accept records is what was on screen, and the changed mod is asked about again.
             Assert.Equal(LicenseRules.Fingerprint(info.Declaration.Type, texts.License.Text, null), info.Fingerprint);
-            if (!gone) Assert.NotEqual(info.Fingerprint, LicenseReader.Read(temp.File("alpha")).Fingerprint);
+            if (!gone) Assert.NotEqual(info.Fingerprint, LicenseReader.Read(path).Fingerprint);
         }
 
         // ---------------------------------------------------------------- the acceptance

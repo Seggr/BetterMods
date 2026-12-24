@@ -156,7 +156,7 @@ namespace BetterMods.Licensing
         {
             try
             {
-                return ReadLicense(_ => open(), "", out problem);
+                return ReadLicense(_ => open(), "", out problem, strict: true);
             }
             catch (InvalidDataException e)
             {
@@ -244,9 +244,9 @@ namespace BetterMods.Licensing
         }
 
         /// <summary>A usable text, line endings normalised; or null, and what is wrong with the file.</summary>
-        private static string ReadLicense(Opener open, string relativePath, out string problem)
+        private static string ReadLicense(Opener open, string relativePath, out string problem, bool strict = false)
         {
-            string text = ReadText(open, relativePath, LicenseRules.MaxTextBytes, out problem);
+            string text = ReadText(open, relativePath, LicenseRules.MaxTextBytes, out problem, strict);
             if (problem == null && text == null) problem = "is not in the mod";
             else if (problem == null && string.IsNullOrWhiteSpace(text)) problem = "is empty";
             else if (problem == null && text.Contains('\0')) problem = "is not a text file";
@@ -258,8 +258,12 @@ namespace BetterMods.Licensing
         /// A whole text file: UTF-8, or UTF-16 with a byte-order mark. Null when there is no such file, or
         /// with <paramref name="problem"/> when it is too large. The size is counted while reading: the one a
         /// zip states need not be true.
+        /// <para>
+        /// <paramref name="strict"/>: also a problem when the bytes are not in that encoding. Only for translations.
+        /// In an English file such bytes become U+FFFD, and that has to stay: it is in the fingerprints players accepted.
+        /// </para>
         /// </summary>
-        private static string ReadText(Opener open, string relativePath, int maxBytes, out string problem)
+        private static string ReadText(Opener open, string relativePath, int maxBytes, out string problem, bool strict = false)
         {
             problem = null;
 
@@ -280,9 +284,42 @@ namespace BetterMods.Licensing
                 bytes.Write(buffer, 0, read);
             }
 
+            if (strict) return Decode(bytes.GetBuffer(), (int)bytes.Length, out problem);
+
             bytes.Position = 0;
             using StreamReader reader = new StreamReader(bytes, Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
             return reader.ReadToEnd();
+        }
+
+        /// <summary>As <see cref="StreamReader"/> does it, which does not stay strict once it finds a byte-order mark.</summary>
+        private static string Decode(byte[] bytes, int length, out string problem)
+        {
+            problem = null;
+            Encoding[] marked =
+            {
+                // UTF-32 first: its little-endian mark starts with the one of UTF-16.
+                new UTF32Encoding(bigEndian: false, byteOrderMark: true, throwOnInvalidCharacters: true),
+                new UTF32Encoding(bigEndian: true, byteOrderMark: true, throwOnInvalidCharacters: true),
+                new UnicodeEncoding(bigEndian: false, byteOrderMark: true, throwOnInvalidBytes: true),
+                new UnicodeEncoding(bigEndian: true, byteOrderMark: true, throwOnInvalidBytes: true),
+                new UTF8Encoding(encoderShouldEmitUTF8Identifier: true, throwOnInvalidBytes: true)
+            };
+
+            ReadOnlySpan<byte> all = bytes.AsSpan(0, length);
+            try
+            {
+                foreach (Encoding encoding in marked)
+                {
+                    if (all.StartsWith(encoding.Preamble)) return encoding.GetString(all.Slice(encoding.Preamble.Length));
+                }
+
+                return new UTF8Encoding(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true).GetString(all);
+            }
+            catch (DecoderFallbackException)
+            {
+                problem = "is not valid UTF-8, so it has to be saved again as UTF-8";
+                return null;
+            }
         }
 
         /// <summary>
