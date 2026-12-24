@@ -251,6 +251,41 @@ namespace BetterMods.Tests
         }
 
         [Fact]
+        public void Named_OnlyWhenThePromptsNamedExactlyThose()
+        {
+            LicenseOutcome outcome = new LicenseOutcome();
+            Assert.True(outcome.Named(new LicensedCopy[0]));
+
+            outcome.AlsoOff.Add("Beta");
+            Assert.True(outcome.Named(new[] { new LicensedCopy { ModId = "beta" } }));
+            Assert.False(outcome.Named(new LicensedCopy[0]));
+            Assert.False(outcome.Named(new[] { new LicensedCopy { ModId = "beta" }, new LicensedCopy { ModId = "gamma" } }));
+        }
+
+        [Theory]
+        [InlineData(false, false, true, "apply")]
+        [InlineData(false, true, true, "store apply")]
+        [InlineData(false, true, false, "store refuse")]
+        [InlineData(true, false, true, "")]
+        [InlineData(true, true, true, "")]
+        public void Profile_IsAppliedOnly_WhenTheDeclinedModsAreOffInIt(bool closed, bool declined, bool held, string expected)
+        {
+            List<string> done = new List<string>();
+            LicenseOutcome outcome = new LicenseOutcome { Cancelled = closed };
+            if (declined) outcome.Declined.Add(new LicenseInfo { ModId = "alpha", Version = "1.0.0" });
+            LicenseDeclinePlanner planner = new LicenseDeclinePlanner(
+                new[] { new LicensedCopy { ModId = "alpha", Version = "1.0.0", Enabled = true } }, _ => true, (_, _) => true, _ => true);
+
+            LicenseRounds.Apply(outcome, planner, off =>
+            {
+                done.Add("store");
+                return off.ConvertAll(_ => held);
+            }, () => done.Add("apply"), () => done.Add("refuse"));
+
+            Assert.Equal(expected, string.Join(" ", done));
+        }
+
+        [Fact]
         public void Rounds_NothingOpen_GoesAheadAtOnce()
         {
             Assert.True(LicenseRounds.Settle(() => new List<LicenseInfo>(), (_, _) => Assert.Fail("asked"), _ => true, () => Assert.Fail("went on by itself")));

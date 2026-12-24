@@ -30,6 +30,9 @@ namespace BetterMods.Licensing
         private static StartServerArgs allowedWorld;
         private static string allowedServer;
 
+        /// <summary>Of several joins and world starts, only the latest goes on.</summary>
+        private static readonly JoinTurns Turns = new JoinTurns();
+
         private enum StartUpCheck
         {
             NotStarted,
@@ -111,22 +114,13 @@ namespace BetterMods.Licensing
                 LicenseDeclinePlanner planner = PlannerFor(CopiesOf(groups, (group, i) => group.Enabled && i == group.SelectedIndex), _ => true);
 
                 return AskFirst(LicensePromptKind.Profile, groups.Where(g => g.Enabled).Select(g => g.Selected), () => planner, outcome =>
-                {
-                    if (outcome.Cancelled) return;
-
-                    if (outcome.Declined.Count > 0 &&
-                        !ProfileStore.SetVersionSelections(profileId, planner.Plan(outcome.Declined).Selections).TrueForAll(held => held))
+                    LicenseRounds.Apply(outcome, planner, off => ProfileStore.SetVersionSelections(profileId, off), apply, () =>
                     {
-                        // It would switch the declined mod on.
                         string reason = ProfileStore.TakeWriteProblem()?.Local ?? Tr.T("unexpected error, see the log");
                         BetterModsModSystem.Logger?.Error("[BetterMods] Profile '{0}' was not applied: {1} could not be switched off in it after their licenses were declined.",
                             profileId, string.Join(", ", outcome.Declined));
                         LicensePrompts.Tell(LicensePromptText.NotApplied(LicensePromptText.List(outcome.Declined), reason));
-                        return;
-                    }
-
-                    apply();
-                });
+                    }));
             }
             catch (Exception e)
             {
@@ -188,15 +182,8 @@ namespace BetterMods.Licensing
                     startUp = StartUpCheck.Done;
                     if (outcome.Declined.Count == 0) return;
 
-                    if (!SwitchOff(outcome.Declined, out List<string> dependents, out TrMessage problem))
-                    {
-                        TellNotSwitchedOff(outcome.Declined, problem);
-                        return;
-                    }
-
-                    string done = LicensePromptText.SwitchedOff(LicensePromptText.List(outcome.Declined));
-                    if (dependents.Count > 0) done += "\n" + LicensePromptText.AlsoSwitchedOff(LicensePromptText.Names(dependents, 10));
-                    BetterModsToast.ShowInfo(done);
+                    if (SwitchOff(outcome.Declined, out List<LicensedCopy> dependents, out TrMessage problem)) TellSwitchedOff(outcome.Declined, dependents);
+                    else TellNotSwitchedOff(outcome.Declined, problem);
                 });
             }
             catch (Exception e)
@@ -208,6 +195,9 @@ namespace BetterMods.Licensing
 
         // ---------------------------------------------------------------- starting a world
 
+        /// <summary>The player started a world, whatever is still asked about it: a join that is not through yet is over.</summary>
+        public static void OnWorldStart() => Turns.Begin();
+
         /// <summary>
         /// The last check before a world starts, once the restore offer and the profile question have
         /// settled which mods it gets - read from disk, so a file copied in while the game runs counts.
@@ -218,13 +208,25 @@ namespace BetterMods.Licensing
         {
             try
             {
+                int turn = Turns.Begin();
                 return LicenseRounds.Settle(() => Pending(null), (pending, answered) => Ask(LicensePromptKind.WorldStart, pending, answered), outcome =>
                 {
-                    TrMessage problem = null;
-                    if (!outcome.Cancelled && (outcome.Declined.Count == 0 || SwitchOff(outcome.Declined, out _, out problem))) return true;
+                    // Something newer has the screen, and must keep it.
+                    if (!Turns.IsCurrent(turn)) return false;
 
-                    // Never into a world with a mod whose license was just declined.
-                    if (!outcome.Cancelled) TellNotSwitchedOff(outcome.Declined, problem);
+                    if (!outcome.Cancelled)
+                    {
+                        if (outcome.Declined.Count == 0) return true;
+                        if (SwitchOff(outcome.Declined, out List<LicensedCopy> dependents, out TrMessage problem))
+                        {
+                            if (!outcome.Named(dependents)) TellSwitchedOff(outcome.Declined, dependents);
+                            return true;
+                        }
+
+                        // Never into a world with a mod whose license was just declined.
+                        TellNotSwitchedOff(outcome.Declined, problem);
+                    }
+
                     screenManager.LoadAndCacheScreen(typeof(GuiScreenSingleplayer));
                     return false;
                 }, () =>
@@ -266,9 +268,10 @@ namespace BetterMods.Licensing
                 if (host == null || host.Contains("vintagestoryjoin://")) return true;
                 if (allowedServer != null && allowedServer == host) return true;
 
-                if (!NeedsLookup(host)) return SettleJoin(screenManager, host, password, FolderOf(host));
+                int turn = Turns.Begin();
+                if (!NeedsLookup(host)) return SettleJoin(screenManager, host, password, FolderOf(host), turn);
 
-                LookUpAndJoin(screenManager, host, password);
+                LookUpAndJoin(screenManager, host, password, turn);
                 return false;
             }
             catch (Exception e)
@@ -278,10 +281,10 @@ namespace BetterMods.Licensing
             }
         }
 
-        private static bool SettleJoin(ScreenManager screenManager, string host, string password, string folder)
+        private static bool SettleJoin(ScreenManager screenManager, string host, string password, string folder, int turn)
         {
             return LicenseRounds.Settle(() => Pending(folder), (pending, answered) => LicensePrompts.Ask(LicensePromptKind.ServerJoin, pending, answered),
-                outcome => outcome.AllAllowed, () => Join(screenManager, host, password));
+                outcome => outcome.AllAllowed && Turns.IsCurrent(turn), () => Join(screenManager, host, password));
         }
 
         private static void Join(ScreenManager screenManager, string host, string password)
@@ -316,44 +319,59 @@ namespace BetterMods.Licensing
         /// without the lookup. An address that cannot be found only leaves out the mods the game downloaded for
         /// it: the game itself then says what is wrong with it.
         /// </summary>
-        private static void LookUpAndJoin(ScreenManager screenManager, string host, string password)
+        private static void LookUpAndJoin(ScreenManager screenManager, string host, string password, int turn)
         {
             GuiScreen from = RestartGate.Behind(RestartGate.CurrentScreen);
-            bool cancelled = false;
-            GuiScreenBetterModsProgress window = new GuiScreenBetterModsProgress(Tr.T("Joining the server"), // tr: window title
+            GuiScreenBetterModsProgress window = null;
+            window = new GuiScreenBetterModsProgress(Tr.T("Joining the server"), // tr: window title
                 () => Tr.T("Looking up the server's address..."), screenManager, from, () =>
                 {
-                    if (cancelled) return;
-                    cancelled = true;
-                    ScreenManager.EnqueueMainThreadTask(() => RestartGate.GoBack(screenManager, from));
+                    Turns.End(turn);
+                    ScreenManager.EnqueueMainThreadTask(() =>
+                    {
+                        if (ReferenceEquals(RestartGate.CurrentScreen, window)) RestartGate.GoBack(screenManager, from);
+                    });
                 });
             screenManager.LoadScreen(window);
 
             Task.Run(() =>
             {
                 string folder = FolderOf(host);
-                ScreenManager.EnqueueMainThreadTask(() =>
-                {
-                    try
-                    {
-                        if (cancelled) return;
-                        if (!IsOpen(window))
-                        {
-                            BetterModsModSystem.Logger?.Notification("[BetterMods] Not joining {0}: another screen was opened while its address was looked up.", host);
-                            return;
-                        }
-
-                        RestartGate.GoBack(screenManager, from);
-                        if (!SettleJoin(screenManager, host, password, folder)) return;
-                    }
-                    catch (Exception e)
-                    {
-                        LicenseStore.LogFailure(e);
-                    }
-
-                    Join(screenManager, host, password);
-                });
+                ScreenManager.EnqueueMainThreadTask(() => AfterLookup(screenManager, host, password, folder, turn, window, from));
             });
+        }
+
+        /// <summary>
+        /// Goes on with the join only from its own window. A question over it, such as whether to follow a join
+        /// link, is answered first: Cancel there leads back to this window, and accepting it starts a newer join.
+        /// </summary>
+        private static void AfterLookup(ScreenManager screenManager, string host, string password, string folder, int turn,
+            GuiScreen window, GuiScreen from)
+        {
+            try
+            {
+                switch (Turns.AfterLookup(turn, ReferenceEquals(RestartGate.CurrentScreen, window), IsOpen(window)))
+                {
+                    case JoinStep.Wait:
+                        ScreenManager.EnqueueCallBack(() => AfterLookup(screenManager, host, password, folder, turn, window, from), 200, "bettermods-license-lookup");
+                        return;
+
+                    case JoinStep.Drop:
+                        Turns.End(turn);
+                        BetterModsModSystem.Logger?.Notification("[BetterMods] Not joining {0}: it was cancelled, or something else was started while its address was looked up.", host);
+                        return;
+                }
+
+                RestartGate.GoBack(screenManager, from);
+                if (!SettleJoin(screenManager, host, password, folder, turn)) return;
+            }
+            catch (Exception e)
+            {
+                LicenseStore.LogFailure(e);
+                if (!Turns.IsCurrent(turn)) return;
+            }
+
+            Join(screenManager, host, password);
         }
 
         /// <summary>On screen, or under one that leads back to it.</summary>
@@ -574,15 +592,15 @@ namespace BetterMods.Licensing
         }
 
         /// <summary>
-        /// Switches <paramref name="mods"/> and those that need them (<paramref name="dependents"/>, by name) off,
+        /// Switches <paramref name="mods"/> and those that need them (<paramref name="dependents"/>) off,
         /// as the mods screen does: in the profile in use and in the game's settings. False when that did not
         /// reach the settings.
         /// </summary>
-        private static bool SwitchOff(List<LicenseInfo> mods, out List<string> dependents, out TrMessage problem)
+        private static bool SwitchOff(List<LicenseInfo> mods, out List<LicensedCopy> dependents, out TrMessage problem)
         {
             LicenseDeclinePlan plan = PlannerFor(LiveCopies(), _ => true).Plan(mods);
             List<KeyValuePair<List<string>, string>> off = plan.Selections;
-            dependents = plan.Dependents.ConvertAll(copy => copy.Name);
+            dependents = plan.Dependents;
 
             // What the mods screen shows until the list is read again.
             foreach (ModContainer copy in InstalledModScanner.MenuMods(ClientProgram.screenManager, out bool _))
@@ -601,8 +619,15 @@ namespace BetterMods.Licensing
                              && off.TrueForAll(mod => mod.Key.TrueForAll(key => key == mod.Value || disabled.Contains(key)));
             BetterModsModSystem.Logger?.Notification("[BetterMods] {0} after their licenses were declined: {1}{2} (profile '{3}'{4}).",
                 done ? "Switched off" : "Could not switch off", string.Join(", ", mods),
-                dependents.Count > 0 ? "; and because they need those: " + string.Join(", ", dependents) : "", profile?.Name, stored ? "" : ", not stored in it");
+                dependents.Count > 0 ? "; and because they need those: " + string.Join(", ", dependents.Select(copy => copy.Name)) : "", profile?.Name, stored ? "" : ", not stored in it");
             return done;
+        }
+
+        private static void TellSwitchedOff(List<LicenseInfo> mods, List<LicensedCopy> dependents)
+        {
+            string done = LicensePromptText.SwitchedOff(LicensePromptText.List(mods));
+            if (dependents.Count > 0) done += "\n" + LicensePromptText.AlsoSwitchedOff(LicensePromptText.Names(dependents.ConvertAll(copy => copy.Name), 10));
+            BetterModsToast.ShowInfo(done);
         }
 
         private static void TellNotSwitchedOff(List<LicenseInfo> mods, TrMessage problem)

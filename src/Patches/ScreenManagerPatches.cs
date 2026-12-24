@@ -34,6 +34,8 @@ namespace BetterMods.Patches
         {
             if (!RestartAllows(__instance)) return false;
 
+            LicenseGate.OnWorldStart();
+
             // Licenses last: only then is it settled which mods the world gets. A start that comes from
             // their answers has the rest behind it.
             return LicenseGate.IsAnswered(serverargs)

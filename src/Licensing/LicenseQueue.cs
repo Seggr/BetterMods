@@ -27,6 +27,17 @@ namespace BetterMods.Licensing
 
         /// <summary>Whether the answers mean that this mod is not used.</summary>
         public bool IsOff(string modId) => IsDeclined(modId) || (modId != null && AlsoOff.Contains(modId));
+
+        /// <summary>
+        /// Whether exactly the mods the prompts named went off because of the declined ones. They were named when
+        /// the question was asked; mods can be added or removed until it is answered.
+        /// </summary>
+        public bool Named(IEnumerable<LicensedCopy> dependents)
+        {
+            HashSet<string> ids = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (LicensedCopy copy in dependents) ids.Add(copy.ModId);
+            return AlsoOff.SetEquals(ids);
+        }
     }
 
     /// <summary>Some licenses to ask about, and what happens with the answers.</summary>
@@ -332,6 +343,24 @@ namespace BetterMods.Licensing
                 if (Settle(open, ask, act, goOn, unasked)) goOn();
             });
             return false;
+        }
+
+        /// <summary>
+        /// The answers to the licenses of a profile that is about to be applied: the declined mods, and those that
+        /// need them, are switched off in it first.
+        /// </summary>
+        /// <param name="outcome">The answers. Closing the question applies nothing.</param>
+        /// <param name="planner">What declining switches off.</param>
+        /// <param name="store">Writes the selections into the profile; says for each whether it is in there.</param>
+        /// <param name="apply">Applies the profile.</param>
+        /// <param name="refused">Runs instead when one could not be written: the profile would switch a declined mod on.</param>
+        public static void Apply(LicenseOutcome outcome, LicenseDeclinePlanner planner,
+            Func<List<KeyValuePair<List<string>, string>>, List<bool>> store, Action apply, Action refused)
+        {
+            if (outcome.Cancelled) return;
+
+            if (outcome.Declined.Count > 0 && !store(planner.Plan(outcome.Declined).Selections).TrueForAll(held => held)) refused();
+            else apply();
         }
 
         private static bool IsSame(LicenseInfo a, LicenseInfo b)

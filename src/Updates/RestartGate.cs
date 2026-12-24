@@ -609,7 +609,8 @@ namespace BetterMods.Updates
 
         /// <summary>
         /// <paramref name="screen"/>, or for one that has had its answer and cannot be used again (a
-        /// question, the mod download screen), the one it was opened from. Null when there is none.
+        /// question, the mod download screen, a wait that can be cancelled), the one it was opened from. Null
+        /// when there is none.
         /// </summary>
         internal static GuiScreen Behind(GuiScreen screen)
         {
@@ -636,7 +637,7 @@ namespace BetterMods.Updates
         private static bool IsPassing(GuiScreen screen)
         {
             return screen is GuiScreenBetterModsConfirm || screen is GuiScreenBetterModsTextPrompt || screen is GuiScreenLicensePrompt
-                   || screen is GuiScreenProfileMismatch || screen is GuiScreenDownloadMods
+                   || screen is GuiScreenProfileMismatch || screen is GuiScreenDownloadMods || screen is GuiScreenBetterModsProgress { CanCancel: true }
                    || IsNamed(screen, "GuiScreenConfirmAction");
         }
 
