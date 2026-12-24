@@ -553,10 +553,12 @@ namespace BetterMods.Updates
         /// Screens skipped on the way are not disposed. The game may still hold one (a second join link
         /// returns to the first one's question, and a download goes on using its screen), and their
         /// composers go anyway with the next one of the same name or the next <c>StartMainMenu</c>.
+        /// <para>The screen of a world that a redirect ended leads to Home: it cannot be drawn any more.</para>
         /// </summary>
         internal static void GoBack(ScreenManager screenManager, GuiScreen backTo)
         {
             popup = null;
+            if (backTo is GuiScreenRunningGame running && RunningGameRef != null && RunningGameRef(running) == null) backTo = null;
 
             try
             {

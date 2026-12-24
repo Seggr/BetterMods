@@ -2,17 +2,17 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Net;
+using System.Reflection;
 using System.Threading.Tasks;
 using BetterMods.Gui;
 using BetterMods.Hook;
 using BetterMods.Localization;
 using BetterMods.Profiles;
 using BetterMods.Updates;
+using HarmonyLib;
 using Vintagestory.API.Client;
 using Vintagestory.API.Common;
 using Vintagestory.API.Config;
-using Vintagestory.API.Util;
 using Vintagestory.Client;
 using Vintagestory.Client.NoObf;
 using Vintagestory.Common;
@@ -26,9 +26,13 @@ namespace BetterMods.Licensing
     /// </summary>
     internal static class LicenseGate
     {
-        /// <summary>The world and the server whose prompts were just answered: the start that follows is not held up again.</summary>
+        /// <summary>The world and the join whose prompts were just answered: the start that follows is not held up again.</summary>
         private static StartServerArgs allowedWorld;
-        private static string allowedServer;
+        private static Task<ServerConnectData> allowedJoin;
+
+        /// <summary>Internal in the game since 1.23. Never null where it is used: its patch leads there.</summary>
+        private static readonly MethodInfo ConnectToMultiplayer = AccessTools.Method(typeof(ScreenManager), "ConnectToMultiplayer",
+            new[] { typeof(Task<ServerConnectData>), typeof(string) });
 
         /// <summary>Of several joins and world starts, only the latest goes on.</summary>
         private static readonly JoinTurns Turns = new JoinTurns();
@@ -259,19 +263,24 @@ namespace BetterMods.Licensing
         /// Before a server is joined: the player's own mods, and those the game downloaded for this server
         /// into its own folder. The first join, before that download, has no such folder and asks only for
         /// the player's own. False: the player is being asked, and accepting everything joins.
+        /// <para>
+        /// Links and redirects are only asked about here, after the player's yes to the game's own question
+        /// (<c>AskForConnectToMultiplayer</c>): it comes to the same method as every other join.
+        /// </para>
         /// </summary>
-        public static bool AllowServerJoin(ScreenManager screenManager, string host, string password)
+        /// <param name="screenManager">The game's.</param>
+        /// <param name="connection">The address lookup the game started for this join, and for no other. The join goes on with the same one.</param>
+        /// <param name="password">The server's, or null.</param>
+        public static bool AllowServerJoin(ScreenManager screenManager, Task<ServerConnectData> connection, string password)
         {
             try
             {
-                // Only the game's question whether to follow a link. Its yes comes back here with the address.
-                if (host == null || host.Contains("vintagestoryjoin://")) return true;
-                if (allowedServer != null && allowedServer == host) return true;
+                if (connection == null || ReferenceEquals(allowedJoin, connection)) return true;
 
                 int turn = Turns.Begin();
-                if (!NeedsLookup(host)) return SettleJoin(screenManager, host, password, FolderOf(host), turn);
+                if (connection.IsCompleted || !HasServerFolders()) return SettleJoin(screenManager, connection, password, turn);
 
-                LookUpAndJoin(screenManager, host, password, turn);
+                LookUpAndJoin(screenManager, connection, password, turn);
                 return false;
             }
             catch (Exception e)
@@ -281,45 +290,43 @@ namespace BetterMods.Licensing
             }
         }
 
-        private static bool SettleJoin(ScreenManager screenManager, string host, string password, string folder, int turn)
+        private static bool SettleJoin(ScreenManager screenManager, Task<ServerConnectData> connection, string password, int turn)
         {
+            // No such server: the game says so, and loads nothing.
+            if (connection.IsFaulted || connection.IsCanceled) return true;
+
+            string folder = connection.IsCompleted ? ServerFolder(connection.Result) : null;
             return LicenseRounds.Settle(() => Pending(folder), (pending, answered) => LicensePrompts.Ask(LicensePromptKind.ServerJoin, pending, answered),
-                outcome => outcome.AllAllowed && Turns.IsCurrent(turn), () => Join(screenManager, host, password));
+                outcome => outcome.AllAllowed && Turns.IsCurrent(turn), () => Join(screenManager, connection, password));
         }
 
-        private static void Join(ScreenManager screenManager, string host, string password)
+        private static void Join(ScreenManager screenManager, Task<ServerConnectData> connection, string password)
         {
-            allowedServer = host;
+            allowedJoin = connection;
             try
             {
-                screenManager.ConnectToMultiplayer(host, password);
+                ConnectToMultiplayer.Invoke(screenManager, new object[] { connection, password });
             }
             finally
             {
-                allowedServer = null;
+                allowedJoin = null;
             }
         }
 
         /// <summary>
-        /// Whether finding the server's mod folder asks the network: the game looks up a name without a port, and
-        /// the address of a rented server. That can take many seconds, so it only counts when the folder can
-        /// exist at all.
+        /// Whether the game has downloaded mods for any server. Only then does the address matter here; without,
+        /// a lookup that still runs is left to the game, which waits for it.
         /// </summary>
-        private static bool NeedsLookup(string host)
+        private static bool HasServerFolders()
         {
-            if (!Directory.Exists(GamePaths.DataPathServerMods) || !Directory.EnumerateDirectories(GamePaths.DataPathServerMods).Any()) return false;
-            if (host.StartsWith("vh-", StringComparison.Ordinal)) return true;
-
-            UriInfo address = NetUtil.getUriInfo(host, out _);
-            return !address.Port.HasValue && !IPAddress.TryParse(address.Hostname, out _);
+            return Directory.Exists(GamePaths.DataPathServerMods) && Directory.EnumerateDirectories(GamePaths.DataPathServerMods).Any();
         }
 
         /// <summary>
-        /// Looks the server's address up in the background, behind a window with Cancel, and then goes on as
-        /// without the lookup. An address that cannot be found only leaves out the mods the game downloaded for
-        /// it: the game itself then says what is wrong with it.
+        /// Waits for the game's lookup of the server's address, behind a window with Cancel, and then goes on as
+        /// without the wait. It can take many seconds: a name without a port, or a rented server.
         /// </summary>
-        private static void LookUpAndJoin(ScreenManager screenManager, string host, string password, int turn)
+        private static void LookUpAndJoin(ScreenManager screenManager, Task<ServerConnectData> connection, string password, int turn)
         {
             GuiScreen from = RestartGate.Behind(RestartGate.CurrentScreen);
             GuiScreenBetterModsProgress window = null;
@@ -334,18 +341,15 @@ namespace BetterMods.Licensing
                 });
             screenManager.LoadScreen(window);
 
-            Task.Run(() =>
-            {
-                string folder = FolderOf(host);
-                ScreenManager.EnqueueMainThreadTask(() => AfterLookup(screenManager, host, password, folder, turn, window, from));
-            });
+            connection.ContinueWith(_ => ScreenManager.EnqueueMainThreadTask(() => AfterLookup(screenManager, connection, password, turn, window, from)),
+                TaskScheduler.Default);
         }
 
         /// <summary>
         /// Goes on with the join only from its own window. A question over it, such as whether to follow a join
         /// link, is answered first: Cancel there leads back to this window, and accepting it starts a newer join.
         /// </summary>
-        private static void AfterLookup(ScreenManager screenManager, string host, string password, string folder, int turn,
+        private static void AfterLookup(ScreenManager screenManager, Task<ServerConnectData> connection, string password, int turn,
             GuiScreen window, GuiScreen from)
         {
             try
@@ -353,17 +357,18 @@ namespace BetterMods.Licensing
                 switch (Turns.AfterLookup(turn, ReferenceEquals(RestartGate.CurrentScreen, window), IsOpen(window)))
                 {
                     case JoinStep.Wait:
-                        ScreenManager.EnqueueCallBack(() => AfterLookup(screenManager, host, password, folder, turn, window, from), 200, "bettermods-license-lookup");
+                        ScreenManager.EnqueueCallBack(() => AfterLookup(screenManager, connection, password, turn, window, from), 200, "bettermods-license-lookup");
                         return;
 
                     case JoinStep.Drop:
                         Turns.End(turn);
-                        BetterModsModSystem.Logger?.Notification("[BetterMods] Not joining {0}: it was cancelled, or something else was started while its address was looked up.", host);
+                        BetterModsModSystem.Logger?.Notification("[BetterMods] Not joining {0}: it was cancelled, or something else was started while its address was looked up.",
+                            connection.IsCompletedSuccessfully ? connection.Result.Host : "the server");
                         return;
                 }
 
                 RestartGate.GoBack(screenManager, from);
-                if (!SettleJoin(screenManager, host, password, folder, turn)) return;
+                if (!SettleJoin(screenManager, connection, password, turn)) return;
             }
             catch (Exception e)
             {
@@ -371,7 +376,7 @@ namespace BetterMods.Licensing
                 if (!Turns.IsCurrent(turn)) return;
             }
 
-            Join(screenManager, host, password);
+            Join(screenManager, connection, password);
         }
 
         /// <summary>On screen, or under one that leads back to it.</summary>
@@ -385,25 +390,12 @@ namespace BetterMods.Licensing
             return false;
         }
 
-        /// <summary>Where the game keeps the mods it downloaded for a server, or null when it has none or the address is no use.</summary>
-        private static string FolderOf(string host)
-        {
-            try
-            {
-                return Directory.Exists(GamePaths.DataPathServerMods) ? ServerFolder(ServerConnectData.FromHost(host)) : null;
-            }
-            catch (Exception)
-            {
-                // Not an address: the game says so itself when it tries.
-                return null;
-            }
-        }
-
+        /// <summary>Where the game keeps the mods it downloaded for a server, or null when it has none.</summary>
         private static string ServerFolder(ServerConnectData data)
         {
             if (data?.Host == null) return null;
 
-            // SystemModHandler.OnServerIdentificationReceived (1.22.8).
+            // SystemModHandler.OnServerIdentificationReceived (1.23.0-pre.4).
             string folder = Path.Combine(GamePaths.DataPathServerMods, GamePaths.ReplaceInvalidChars(data.Host + "-" + data.Port));
             return Directory.Exists(folder) ? folder : null;
         }
@@ -413,13 +405,17 @@ namespace BetterMods.Licensing
         /// <summary>
         /// Before the game leaves a world to load it again. It would not come back to the menu, so there is
         /// no moment to ask: with a license open, the player stays in the world and is told why.
+        /// <para>
+        /// Since 1.23 a redirect comes this way too. It is let through: the client has already left that server,
+        /// and <see cref="AllowServerJoin"/> asks before the new one is joined.
+        /// </para>
         /// </summary>
         public static bool AllowReload(GuiScreenRunningGame screen, bool reconnect)
         {
             try
             {
                 ClientMain game = RestartGate.GameOf(screen);
-                if (game == null) return true;
+                if (game == null || (reconnect && game.GetRedirect() != null)) return true;
 
                 List<LicenseInfo> pending = Pending(game.IsSingleplayer ? null : ServerFolder(game.Connectdata));
                 if (pending.Count == 0) return true;

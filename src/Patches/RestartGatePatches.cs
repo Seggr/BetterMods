@@ -36,7 +36,8 @@ namespace BetterMods.Patches
 
     /// <summary>
     /// New in 1.23: join links, a second game started with -c, and redirects, before the question and
-    /// the address lookup. Without this patch they are stopped after the question instead.
+    /// the address lookup. Without this patch they are stopped after the question instead. Licenses are
+    /// asked about after it, in <c>ConnectToMultiplayer</c>, so that nobody is asked about a join they do not want.
     /// </summary>
     [HarmonyPatch(typeof(ScreenManager), "AskForConnectToMultiplayer")]
     public static class ScreenManager_AskForConnectToMultiplayer_Patch
