@@ -328,10 +328,15 @@ namespace BetterMods.Licensing
         }
 
         /// <summary>
-        /// The copies this client would load. New in 1.23 (<c>ModLoader.LoadMods</c>): on someone else's server
-        /// (<paramref name="onServer"/>) a mod whose <c>side</c> does not include the client is switched off. That comes
-        /// after the newest copy was chosen, so no older one takes its place. In singleplayer such a mod counts, as
-        /// the game's own server loads it. So does one whose side cannot be read.
+        /// The copies this client would load, as far as is known before a join. New in 1.23
+        /// (<c>ModLoader.LoadMods</c>): on someone else's server (<paramref name="onServer"/>) a mod whose <c>side</c>
+        /// does not include the client is switched off. In singleplayer such a mod counts, as the game's own server
+        /// loads it. So does one whose side cannot be read.
+        /// <para>
+        /// The side is checked on the newest copy only. The game first switches off copies of another version than
+        /// the server's (<c>SystemModHandler</c>), so an older one can load after all. The server's list is not known
+        /// yet here: <c>LicenseGate.OnWorldStarted</c> asks about that copy, once it is loaded.
+        /// </para>
         /// </summary>
         public static List<LicenseInfo> WillLoad(IEnumerable<LicenseInfo> copies, ICollection<string> disabled, bool onServer)
         {

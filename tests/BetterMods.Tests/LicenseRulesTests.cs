@@ -222,7 +222,7 @@ namespace BetterMods.Tests
         }
 
         [Fact]
-        public void WillLoad_OnAServer_NewestIsServerSide_NoOlderCopyTakesItsPlace()
+        public void WillLoad_OnAServer_ChecksTheSideOfTheNewestEnabledCopyOnly()
         {
             LicenseInfo older = Copy("1.0.0", "universal");
             LicenseInfo newest = Copy("2.0.0", "server");
