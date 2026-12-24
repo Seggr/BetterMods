@@ -302,7 +302,7 @@ namespace BetterMods.Tests
         }
 
         [Fact]
-        public void Record_KeepsTheShownLanguage_AndReadsFilesWithoutIt()
+        public void Record_KeepsTheLanguageOfEachText_AndReadsFilesWithoutIt()
         {
             using ConfigTempFolder temp = new ConfigTempFolder();
             const string old = "{\"version\":1,\"acceptances\":[{\"modId\":\"old\",\"fingerprint\":\"f\",\"licenseType\":\"MIT\",\"modVersion\":\"1.0.0\",\"acceptedUtc\":\"t\"}]}";
@@ -310,15 +310,26 @@ namespace BetterMods.Tests
             LicenseRecords records = new LicenseRecords(path, () => DateTime.UnixEpoch, problem => Assert.Fail(problem));
 
             Assert.Equal(LicenseStatus.Accepted, records.StatusOf("old", "f"));
-            Assert.True(records.Accept(new LicenseInfo { ModId = "alpha", Fingerprint = "f" }, out _, "pt-br"));
-            Assert.True(records.Accept(new LicenseInfo { ModId = "beta", Fingerprint = "f" }, out _));
+            Assert.True(records.Accept(new LicenseInfo { ModId = "both", Fingerprint = "f" }, out _, Shown("pt-br", "pt")));
+            Assert.True(records.Accept(new LicenseInfo { ModId = "license", Fingerprint = "f" }, out _, Shown("de", null)));
+            Assert.True(records.Accept(new LicenseInfo { ModId = "agreement", Fingerprint = "f" }, out _, Shown(null, "de")));
+            Assert.True(records.Accept(new LicenseInfo { ModId = "one", Fingerprint = "f" }, out _, new LicenseTexts { License = new LicenseDocument { Language = "de" } }));
+            Assert.True(records.Accept(new LicenseInfo { ModId = "english", Fingerprint = "f" }, out _, Shown(null, null)));
 
             string saved = File.ReadAllText(path);
-            Assert.Equal(new[] { "old:", "alpha:pt-br", "beta:" },
-                LicenseRecords.Parse(saved, out bool damaged).Select(record => record.ModId + ":" + record.ShownLanguage));
+            Assert.Equal(new[] { "old::", "both:pt-br:pt", "license:de:", "agreement::de", "one:de:", "english::" },
+                LicenseRecords.Parse(saved, out bool damaged).Select(record => record.ModId + ":" + record.LicenseLanguage + ":" + record.AgreementLanguage));
             Assert.False(damaged);
-            Assert.Equal(1, saved.Split("\"shownLanguage\"").Length - 1);
+
+            // English is not written at all.
+            Assert.Equal(3, saved.Split("\"licenseLanguage\"").Length - 1);
+            Assert.Equal(2, saved.Split("\"agreementLanguage\"").Length - 1);
             Assert.False(File.Exists(path + ".corrupt"));
+        }
+
+        private static LicenseTexts Shown(string license, string agreement)
+        {
+            return new LicenseTexts { License = new LicenseDocument { Language = license }, Agreement = new LicenseDocument { Language = agreement } };
         }
     }
 }

@@ -117,7 +117,8 @@ namespace BetterMods.Licensing
             }
             catch (Exception e)
             {
-                LogFailure(e);
+                StartupLog.Error("[BetterMods] The license of " + info + " could not be checked for a translation, so it is shown in English.");
+                StartupLog.Error(e);
                 return LicenseTexts.English(info);
             }
         }
@@ -146,12 +147,12 @@ namespace BetterMods.Licensing
         /// <summary>Records the player's Accept. False, with the reason, when it could not be saved and only holds until the game is closed.</summary>
         /// <param name="info">The license.</param>
         /// <param name="error">The reason.</param>
-        /// <param name="shownLanguage"><see cref="LicenseRecord.ShownLanguage"/>.</param>
-        public static bool Accept(LicenseInfo info, out TrMessage error, string shownLanguage = null)
+        /// <param name="shown">The texts the player was shown; null for the English ones.</param>
+        public static bool Accept(LicenseInfo info, out TrMessage error, LicenseTexts shown = null)
         {
             try
             {
-                if (Records.Accept(info, out error, shownLanguage))
+                if (Records.Accept(info, out error, shown))
                 {
                     StartupLog.Notification("[BetterMods] The player accepted the license (" + info.Declaration.Type + ") of " + info + ".");
                     return true;
