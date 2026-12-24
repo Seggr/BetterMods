@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using BetterMods.Hook;
 using BetterMods.Localization;
 using BetterMods.Profiles;
@@ -217,6 +218,7 @@ namespace BetterMods.Licensing
                 foreach (FileSystemInfo entry in folder.GetFileSystemInfos())
                 {
                     if (entry is FileInfo && !entry.Extension.Equals(".zip", StringComparison.OrdinalIgnoreCase)) continue;
+                    if (IsPassedOver(entry)) continue;
 
                     LicenseInfo info = Inspect(entry.FullName);
                     if (info?.ModId != null) found.Add(info);
@@ -228,6 +230,26 @@ namespace BetterMods.Licensing
             }
 
             return found;
+        }
+
+        /// <summary>
+        /// New in 1.23 (<c>ModLoader.CollectMods</c>, <c>ModContainer.GetSourceType</c>): a name that starts with a dot
+        /// is no mod, nor is a folder without a <c>modinfo.json</c> in exactly that spelling. Taking one for a mod
+        /// could hide the copy that does load.
+        /// </summary>
+        private static bool IsPassedOver(FileSystemInfo entry)
+        {
+            if (entry.Name.StartsWith('.')) return true;
+
+            try
+            {
+                return entry is DirectoryInfo folder && !folder.EnumerateFiles("modinfo.json").Any(file => file.Name == "modinfo.json");
+            }
+            catch (Exception)
+            {
+                // Inspect says what is wrong with it.
+                return false;
+            }
         }
 
         // ---------------------------------------------------------------- the log
