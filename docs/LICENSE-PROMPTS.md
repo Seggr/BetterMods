@@ -5,8 +5,9 @@ player and asks **Accept** or **Decline** before that mod is installed, switched
 again when the license changes. A small [API](#api-asking-whether-a-license-was-accepted) tells your mod
 whether the player accepted.
 
-This needs a BetterMods release after 1.2.17. Without BetterMods, nothing changes: the game ignores the
-block, and nobody is asked. Read [the limits](#what-this-is-not) before you rely on it.
+This needs a BetterMods release after 1.3.11 (after 1.2.17 on Vintage Story 1.22). Without BetterMods,
+nothing changes: the game ignores the block, and nobody is asked. Read [the limits](#what-this-is-not)
+before you rely on it.
 
 ## Declaring a license
 
@@ -279,8 +280,8 @@ once. Do not crash, and do not keep players out of worlds they already built wit
 
 Listing `bettermods` under `dependencies` makes sure that a player has it, and so gets asked. But the
 game checks dependencies **without looking at sides**: if a listed mod is missing, too old or switched
-off, the mod that lists it does not load, on a server as well. (Checked in the Vintage Story 1.22.8
-code.)
+off, the mod that lists it does not load, on a server as well. (Checked in the Vintage Story
+1.23.0-pre.4 code.)
 
 What that means in practice:
 
@@ -306,11 +307,11 @@ What that means in practice:
 | `server` | Never list it. A server has nobody to ask |
 
 ```json
-"dependencies": { "game": "1.22.0", "bettermods": "1.2.18" }
+"dependencies": { "game": "1.23.0-pre.1", "bettermods": "1.3.12" }
 ```
 
 The version is the lowest one accepted; use the first release that has the API. A newer number does not
-prove that it does (BetterMods has a separate version line for Vintage Story 1.23), so still check for null.
+prove that it does (BetterMods has a separate version line for Vintage Story 1.22), so still check for null.
 
 ## What this is not
 
