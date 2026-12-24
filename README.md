@@ -64,6 +64,7 @@ Found a wrong or clumsy one? Suggest a correction to your language's file in
     - [For mod authors: loading before a world](#for-mod-authors-loading-before-a-world)
     - [Making the shortcut by hand (Windows)](#making-the-shortcut-by-hand-windows)
     - [Linux and macOS](#linux-and-macos)
+    - [Starting from Steam](#starting-from-steam)
   - [Profiles](#profiles)
     - [The list toolbar: filter, sort, switch all](#the-list-toolbar-filter-sort-switch-all)
     - [Sharing profiles: Export and Import](#sharing-profiles-export-and-import)
@@ -351,6 +352,64 @@ steps for the script (1-9 above) work the same in Terminal.app, except paste is 
 >   there stops the game launching, every game update overwrites the file, and an uninstall leaves
 >   the setting behind.
 
+### Starting from Steam
+
+You can add the game to Steam as a **non-Steam game** and still start it with BetterMods' hook. On
+Windows this was tried and works: profiles on the first screen, the Steam overlay, the "Running"
+status and the play time. Steam starts the same command as the [shortcut](#what-the-shortcut-does),
+so the variable is set for that launch only.
+
+**Windows.** Load a world once first, so that the hook file exists.
+
+1. In Steam, choose **Games > Add a Non-Steam Game to My Library**, click **Browse** and pick
+   `Vintagestory.exe` in your game folder. Starting from the game itself gives the entry its name,
+   icon and start folder.
+2. In the game, open the **`...`** menu on **BetterMods' own row** and click **Copy Steam launch
+   options** (Mods screen or in-game dialog; in the [classic layout](#profiles) it is the **Copy Steam
+   options** button on the card, if there is room for it).
+3. Right-click the new entry in Steam and open **Properties**. Rename it if you like, then set:
+
+   | Field | Value |
+   |---|---|
+   | Target | `C:\Windows\System32\cmd.exe` |
+   | Start In | your game folder - already filled in, just check it |
+   | Launch Options | paste what the button copied |
+
+4. Start the game from that entry.
+
+Without the button, type this into **Launch Options**, with your install folder for `<GAME FOLDER>`:
+
+```bat
+/d /v:on /c set "H=%APPDATA%\VintagestoryData\ModConfig\BetterMods\BetterModsHook.dll" & (if exist "!H!" set "DOTNET_STARTUP_HOOKS=!H!") & start "" "<GAME FOLDER>\Vintagestory.exe"
+```
+
+With a custom data folder, change the hook path to
+`<your data folder>\ModConfig\BetterMods\BetterModsHook.dll` and add
+`--dataPath "<your data folder>"` at the end. The button does both for you if you started the game
+with `--dataPath`.
+
+**Linux, Steam Deck and macOS: not tested.** There is no button here; this is what should work, and
+reports are welcome.
+
+- **Linux:** make the launch script from [Linux and macOS](#linux-and-macos) and check that it starts
+  the game. Steam's file picker normally lists only `*.sh` scripts, so give it a copy with that ending:
+  `cp ~/.local/bin/vs-bettermods ~/.local/bin/vs-bettermods.sh`. Add that copy as the non-Steam game
+  and leave Launch Options empty.
+- **Steam Deck:** the same in Desktop Mode, with the Flatpak script if you installed the game from
+  Flathub.
+- **macOS:** the same with the macOS script, if Steam lets you pick it.
+
+What to know:
+
+- **Do not add the `Vintage Story (BetterMods)` desktop shortcut to Steam.** Steam may lose its
+  arguments and keep only `cmd.exe`, which does not start the game.
+- **1-click installs while the game is closed** start the game without the Steam entry, and so
+  without the hook.
+- **Moved or renamed the game folder?** The entry stops working. Copy the launch options again and
+  correct **Start In**.
+- **The Flatpak version of Steam is not supported.** It runs in a sandbox and cannot see a normal
+  install in your home folder.
+
 ## Profiles
 
 A profile is a named list of which mods are on and which are off. **Profile 1** is created from
@@ -547,6 +606,7 @@ game restart is needed, except in the version case under
 | Install from the mod browser | yes | queued for the main menu |
 | 1-click install from the mod DB website | queued; **Install selected** | queued for the main menu (chat notice) |
 | Add Shortcut | yes | yes |
+| Copy Steam launch options (Windows) | yes | yes |
 | Prompt when starting a world with the wrong profile | yes | - |
 | Offer to download a world's missing mods when it starts | yes | - |
 
@@ -564,9 +624,10 @@ followed by its badges, over a second line with the authors and the first line o
   in yellow for a mod made for another game version - in place of the game's warning icon.
 - **`...`** opens the row's menu: its actions as they apply, most important first - **Update to
   x.y.z** (**Update to x.y.z (1.22.6)**), **Fix dependencies** (marked **!**), **Settings** ([edit its
-  config](#editing-mod-configs)), **Open mod page**, **Add Shortcut** (BetterMods' own row only) and,
-  last, **[Purge unused versions](#purge-unused-versions)** (Mods screen only). An entry that cannot be used
-  right now is greyed out. A row with no actions has no `...`.
+  config](#editing-mod-configs)), **Open mod page**, **Add Shortcut** and **[Copy Steam launch
+  options](#starting-from-steam)** (BetterMods' own row only) and, last, **[Purge unused
+  versions](#purge-unused-versions)** (Mods screen only). An entry that cannot be used right now is
+  greyed out. A row with no actions has no `...`.
 - **The version** is a drop-down (with an arrow) when there is another version to pick - see
   [Several versions of one mod](#several-versions-of-one-mod) - and plain grey text otherwise.
 - **Hover a row** for details: name, mod id, version, type and side; authors, contributors and the

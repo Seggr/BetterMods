@@ -162,8 +162,8 @@ Notes for later edits:
   every `grid-area` end (the default pane's included) together. Spoilers inside a
   section use the lighter nested style (plain border, bold toggle). Text inside the grid inherits
   `line-height: 1.6` from its section, so its paragraphs and lists leave it out.
-- The file is **61,197 bytes with LF** and **61,614 bytes with CRLF** line endings (most of it inline
-  styling). The hard limit is 65,535 bytes, so **4,338** (LF) / **3,921** (CRLF) bytes are left. Check BOTH
+- The file is **61,447 bytes with LF** and **61,865 bytes with CRLF** line endings (most of it inline
+  styling). The hard limit is 65,535 bytes, so **4,088** (LF) / **3,670** (CRLF) bytes are left. Check BOTH
   counts after every edit, and keep at least 300 bytes free with CRLF. Image alt texts are short
   because the captions hold the full description; keep them short. Anything new needs an equal trim elsewhere -
   measure the byte count (not characters) after every edit.
@@ -313,6 +313,11 @@ off, and a "Mod authors:" sentence links `docs/EARLY-LOAD.md` on GitHub
 `modinfo.json` block or the rules; the README's "For mod authors: loading before a world" section
 (steps and a minimal example) and `docs/EARLY-LOAD.md` (the full reference) have those, and the
 README's data table names the switch.
+
+**Starting from Steam** has one bullet in "Load at startup", which names the **Copy Steam launch options**
+entry and links the README's "Starting from Steam" section, and that entry in the "Compact rows" bullet's
+list of `...` actions. The README has the steps, the text to type without the button, what is not tested
+(Linux, Steam Deck, macOS) and the limits.
 
 **The mod manager layout** (1.2.7) replaced the profile tabs on the page: the hero and its caption,
 the "Main menu" badge, the Features lines (Profiles sidebar, one row per mod, filter chips), the
