@@ -1,4 +1,5 @@
 using System;
+using BetterMods.Licensing;
 using BetterMods.Updates;
 using HarmonyLib;
 using Vintagestory.Client;
@@ -25,7 +26,10 @@ namespace BetterMods.Patches
         }
 
         [HarmonyPrefix]
-        public static bool Prefix(ScreenManager __instance, string host) => RestartGate.AllowStart(__instance, host ?? "");
+        public static bool Prefix(ScreenManager __instance, string host, string password)
+        {
+            return RestartGate.AllowStart(__instance, host ?? "") && LicenseGate.AllowServerJoin(__instance, host, password);
+        }
     }
 
     /// <summary>
@@ -43,7 +47,10 @@ namespace BetterMods.Patches
         }
 
         [HarmonyPrefix]
-        public static bool Prefix(GuiScreenRunningGame __instance) => RestartGate.AllowLeaveAndStart(__instance, reconnect: false);
+        public static bool Prefix(GuiScreenRunningGame __instance)
+        {
+            return RestartGate.AllowLeaveAndStart(__instance, reconnect: false) && LicenseGate.AllowReload(__instance, reconnect: false);
+        }
     }
 
     /// <summary>The <c>.reconnect</c> command, which also leaves the world first.</summary>
@@ -58,7 +65,10 @@ namespace BetterMods.Patches
         }
 
         [HarmonyPrefix]
-        public static bool Prefix(GuiScreenRunningGame __instance) => RestartGate.AllowLeaveAndStart(__instance, reconnect: true);
+        public static bool Prefix(GuiScreenRunningGame __instance)
+        {
+            return RestartGate.AllowLeaveAndStart(__instance, reconnect: true) && LicenseGate.AllowReload(__instance, reconnect: true);
+        }
     }
 
     /// <summary>
@@ -75,6 +85,10 @@ namespace BetterMods.Patches
         }
 
         [HarmonyPostfix]
-        public static void Postfix() => RestartGate.OnMainMenu();
+        public static void Postfix()
+        {
+            RestartGate.OnMainMenu();
+            LicenseGate.OnMainMenu();
+        }
     }
 }

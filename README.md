@@ -79,6 +79,7 @@ Found a wrong or clumsy one? Suggest a correction to your language's file in
     - [Fix dependencies](#fix-dependencies)
     - [Purge unused versions](#purge-unused-versions)
     - [Core-mod protection](#core-mod-protection)
+    - [Mod licenses](#mod-licenses)
   - [Editing mod configs](#editing-mod-configs)
     - [Mod tabs in the Settings window](#mod-tabs-in-the-settings-window)
     - [For mod authors: describing your config](#for-mod-authors-describing-your-config)
@@ -881,6 +882,26 @@ Switching off a core mod (`game`, `survival`, `creative` and the like) asks for 
 with the game's own warning - on the Mods screen and in the in-game dialog alike. Switching one back
 on never asks.
 
+### Mod licenses
+
+A mod can ask you to accept its license. BetterMods then shows the text, page by page, with **Accept** and
+**Decline** - once per license, and again when that mod's license changes. Mods that declare no license
+never ask.
+
+- **When:** before BetterMods installs such a mod, before you switch it on or apply a profile that has
+  it on, and when the game starts, a world starts or you join a server with one you have not answered
+  yet - for example a zip you copied into the Mods folder.
+- **Two texts:** some mods add an end user license agreement. The window has a button for each text, and
+  **Accept** becomes active once you have opened both.
+- **Decline** leaves the mod uninstalled or switched off. Mods that need it are switched off as well, since
+  the game would not start a world without it; the window names them first. When joining a server it means
+  not joining.
+- **Closing the window** accepts nothing. **Not now** at game start leaves the mod on and asks again later.
+- **What is kept:** what you accepted and when, in `ModConfig\BetterMods\license-acceptances.json` on your
+  computer. It is never sent anywhere. Delete the file to be asked again.
+- **For mod authors:** how to declare a license, and how your mod can ask whether it was accepted, is in
+  [docs/LICENSE-PROMPTS.md](docs/LICENSE-PROMPTS.md).
+
 ## Editing mod configs
 
 Most mods keep their settings in a JSON file in `%APPDATA%\VintagestoryData\ModConfig\`. BetterMods
@@ -1213,6 +1234,7 @@ and it works on any server.
 
 - What a server makes you load is up to the server and the game's own mod download screen.
   Profiles decide only what *your* client has enabled.
+- If one of those mods [asks you to accept its license](#mod-licenses), you are asked before you join.
 - The in-game dialog works while connected; changes apply the next time you load a world or join.
 - **World binding is singleplayer only.** On a server BetterMods binds no profile, records no mod
   list and posts no chat notices; the world-start prompt only appears for your own singleplayer
@@ -1263,6 +1285,7 @@ All under `%APPDATA%\VintagestoryData\` on Windows (or your `--dataPath` folder)
 | `ModConfig\bettermods.json` (+ `.bak`) | The active profile, world bindings and recorded mod lists, and [BetterMods' own settings](#bettermods-own-settings) (`AllowEarlyLoad`, `TrustedLinkHosts`, `Diagnostics`) |
 | `ModConfig\BetterMods\Profiles\*.json` | One file per profile; a deleted one is kept as `*.json.deleted` |
 | `ModConfig\bettermods.v6.bak` | A copy of `bettermods.json` from before its profiles moved into their own files (made once) |
+| `ModConfig\BetterMods\license-acceptances.json` | The [mod licenses](#mod-licenses) you accepted |
 | `ModConfig\BetterMods\BetterModsHook.dll` | The startup hook (written by BetterMods itself) |
 | `ModConfig\BetterMods\Diagnostics\` | [Diagnostics](#diagnostics) recordings and the report page - only once you turn recording on |
 | `Mods\` | Updates and dependencies BetterMods downloads, next to your other mods |

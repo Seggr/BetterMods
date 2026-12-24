@@ -56,6 +56,8 @@ namespace BetterMods
 
         public override bool ShouldLoad(EnumAppSide side) => side == EnumAppSide.Client;
 
+        public override void StartPre(ICoreAPI api) => Licensing.LicenseGate.CaptureLoaded(api.ModLoader);
+
         public override void StartClientSide(ICoreClientAPI api)
         {
             ClientApi = api;
@@ -100,6 +102,9 @@ namespace BetterMods
             // ConnectToSingleplayer prefix) covers every start where a patch was already installed;
             // this one covers the first world of a cold launch, where no third-party code had run yet.
             Profiles.SavegameProfileGate.OnWorldStarted(api);
+
+            // Loaded mods whose license the player has not accepted, once the world is up.
+            Licensing.LicenseGate.OnWorldStarted(api);
         }
 
         /// <summary>
@@ -239,6 +244,9 @@ namespace BetterMods
         public override void Dispose()
         {
             ClientApi = null;
+            Licensing.LicenseGate.ForgetLoaded();
+            // An open license dialog goes with the world.
+            Licensing.LicensePrompts.OnWorldLeave();
             // Tick timing belongs to the window of the world being left; the figures stay readable.
             Profiling.ModProfiler.Stop();
             // Diagnostics keep recording across worlds; this only marks the leave (a no-op when not recording).

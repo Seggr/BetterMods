@@ -1695,8 +1695,12 @@ namespace BetterMods.Profiles
         /// <c>ClientSettings</c> write at the end - the mod list toolbar's enable/disable-all. Same pair
         /// shape as <see cref="SetVersionSelections"/>, which has already written any choice about
         /// BetterMods itself; those are skipped here.
+        /// <para>
+        /// <paramref name="exactCase"/>: keys that differ only in case are different copies, as they are to the
+        /// game. For a copy that must not load, such as one whose license was declined.
+        /// </para>
         /// </summary>
-        public static bool PushGroupsToClientSettings(IEnumerable<KeyValuePair<List<string>, string>> selections)
+        public static bool PushGroupsToClientSettings(IEnumerable<KeyValuePair<List<string>, string>> selections, bool exactCase = false)
         {
             if (selections == null) return false;
 
@@ -1722,7 +1726,8 @@ namespace BetterMods.Profiles
                         continue;
                     }
 
-                    ApplyGroupToDisabledList(disabled, selection.Key, selection.Value);
+                    if (exactCase) DisabledListRules.ApplyGroup(disabled, selection.Key, selection.Value, StringComparison.Ordinal);
+                    else ApplyGroupToDisabledList(disabled, selection.Key, selection.Value);
                     any = true;
                 }
 
@@ -1731,36 +1736,12 @@ namespace BetterMods.Profiles
         }
 
         /// <summary>
-        /// The body of <see cref="PushGroupToClientSettings"/> against a list in hand: every key off
-        /// except <paramref name="enabledKey"/> (all of them when the mod is off). Never writes a bare
-        /// id, and clears one an older BetterMods left, exactly as <see cref="SetVersionSelection"/>
-        /// does for the profile, so the two never disagree.
+        /// The body of <see cref="PushGroupToClientSettings"/> against a list in hand, ignoring case exactly as
+        /// <see cref="SetVersionSelection"/> does for the profile, so the two never disagree.
         /// </summary>
         private static void ApplyGroupToDisabledList(List<string> disabled, IEnumerable<string> allVersionKeys, string enabledKey)
         {
-            string enabled = string.IsNullOrWhiteSpace(enabledKey) ? null : enabledKey.Trim();
-            string modId = null;
-
-            foreach (string key in allVersionKeys)
-            {
-                if (string.IsNullOrWhiteSpace(key) || BareIdRules.IsBareId(key)) continue;
-
-                string entry = key.Trim();
-                if (modId == null)
-                {
-                    WorldModList.Split(entry, out string parsed, out _);
-                    modId = parsed;
-                }
-
-                disabled.RemoveAll(e => string.Equals(e, entry, StringComparison.OrdinalIgnoreCase));
-                if (!string.Equals(entry, enabled, StringComparison.OrdinalIgnoreCase)) disabled.Add(entry);
-            }
-
-            if (!string.IsNullOrEmpty(modId))
-            {
-                string bare = modId;
-                disabled.RemoveAll(e => string.Equals(e?.Trim(), bare, StringComparison.OrdinalIgnoreCase));
-            }
+            DisabledListRules.ApplyGroup(disabled, allVersionKeys, enabledKey, StringComparison.OrdinalIgnoreCase);
         }
 
         /// <summary>

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using BetterMods.Licensing;
 using BetterMods.Localization;
 using BetterMods.Profiles;
 using Vintagestory.API.Common;
@@ -115,6 +116,10 @@ namespace BetterMods.Updates
             public readonly Dictionary<string, TrMessage> Failed = new Dictionary<string, TrMessage>(StringComparer.OrdinalIgnoreCase);
             public readonly HashSet<string> Attempted = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             public readonly List<TrMessage> Notes = new List<TrMessage>();
+
+            /// <summary>Installed dependencies whose license this run has asked about, and those the player did not accept.</summary>
+            public readonly HashSet<string> LicenseAsked = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            public readonly HashSet<string> LicenseDeclined = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         }
 
         private sealed class Resolution
@@ -196,7 +201,7 @@ namespace BetterMods.Updates
             return mods;
         }
 
-        private static List<KeyValuePair<string, string>> DependenciesOf(ModInfo info)
+        internal static List<KeyValuePair<string, string>> DependenciesOf(ModInfo info)
         {
             List<KeyValuePair<string, string>> dependencies = new List<KeyValuePair<string, string>>();
             if (info?.Dependencies == null) return dependencies;
@@ -289,8 +294,16 @@ namespace BetterMods.Updates
                 run.Failed[unfixable.Key] = unfixable.Value;
             }
 
+            if (AskLicenses(run, groups, plan.Enable)) return;
+
             foreach (KeyValuePair<string, string> enable in plan.Enable)
             {
+                if (run.LicenseDeclined.Contains(enable.Key))
+                {
+                    run.Failed[enable.Key] = Tr.Both(() => LicensePromptText.DeclinedReason);
+                    continue;
+                }
+
                 ApplyEnable(run, groups, enable.Key, enable.Value);
             }
 
@@ -350,6 +363,47 @@ namespace BetterMods.Updates
 
             Task.Run(() => ResolveAsync(downloads, modDbUrl, gameVersion, older))
                 .ContinueWith(task => Post(() => OnResolved(run, task)), TaskScheduler.Default);
+        }
+
+        /// <summary>
+        /// Asks for the licenses of installed dependencies that are about to be switched on, each once per
+        /// run. True: the round runs again once they are answered.
+        /// </summary>
+        private static bool AskLicenses(FixRun run, List<ModVersionGroup> groups, IEnumerable<KeyValuePair<string, string>> enables)
+        {
+            List<ModContainer> mods = new List<ModContainer>();
+            foreach (KeyValuePair<string, string> enable in enables)
+            {
+                if (!run.LicenseAsked.Add(enable.Key)) continue;
+
+                ModVersionGroup group = groups.FirstOrDefault(g => string.Equals(g?.ModId, enable.Key, StringComparison.OrdinalIgnoreCase));
+                int index = group == null ? -1 : group.Keys.FindIndex(k => string.Equals(k, enable.Value, StringComparison.OrdinalIgnoreCase));
+                if (index >= 0) mods.Add(group.Versions[index]);
+            }
+
+            return LicenseGate.AskFirst(LicensePromptKind.Enable, mods, outcome =>
+            {
+                if (run != running) return;
+
+                try
+                {
+                    // Closed counts as declined: a dependency cannot be left open.
+                    foreach (ModContainer mod in mods)
+                    {
+                        string modId = InstalledModScanner.ModIdOf(mod);
+                        if (outcome.IsDeclined(modId) || (outcome.Cancelled && LicenseStore.MustAsk(LicenseStore.Inspect(mod.SourcePath))))
+                        {
+                            run.LicenseDeclined.Add(modId);
+                        }
+                    }
+
+                    Round(run);
+                }
+                catch (Exception e)
+                {
+                    Abort(run, e);
+                }
+            });
         }
 
         /// <summary>Switches one dependency on in the profile, at the planned version.</summary>
@@ -677,6 +731,7 @@ namespace BetterMods.Updates
                         }
 
                         if (result.InstalledKey != null) run.Installed.Add(result.InstalledKey);
+                        else if (result.Declined) run.Failed[result.ModId] = result.Error;
                         else run.Failed[result.ModId] = Tr.Both(() => Tr.T("the download of {0} failed: {1}", result.Version, result.Error));
                     }
 

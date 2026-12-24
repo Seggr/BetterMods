@@ -392,7 +392,7 @@ namespace BetterMods.Updates
         private static bool IsBusy => ModUpdateService.IsInstalling || DependencyFixService.IsRunning || ModInstallQueue.IsRunning;
 
         /// <summary>A click is half done, or something is open on the mods screen.</summary>
-        private static bool IsInUse(GuiScreen screen)
+        internal static bool IsInUse(GuiScreen screen)
         {
             return ScreenManager.MouseButtonState[(int)EnumMouseButton.Left]
                    || (screen is GuiScreenMods mods && ModsScreenProfileUi.PopupOpen(mods));
@@ -520,7 +520,7 @@ namespace BetterMods.Updates
         /// returns to the first one's question, and a download goes on using its screen), and their
         /// composers go anyway with the next one of the same name or the next <c>StartMainMenu</c>.
         /// </summary>
-        private static void GoBack(ScreenManager screenManager, GuiScreen backTo)
+        internal static void GoBack(ScreenManager screenManager, GuiScreen backTo)
         {
             popup = null;
 
@@ -598,11 +598,21 @@ namespace BetterMods.Updates
 
         // ---------------------------------------------------------------- screens
 
+        /// <summary>The open screen, or null when it cannot be read.</summary>
+        internal static GuiScreen CurrentScreen => ClientProgram.screenManager == null ? null : CurrentScreenRef?.Invoke(ClientProgram.screenManager);
+
+        /// <summary>The game inside a running-game screen, or null when it cannot be read.</summary>
+        internal static ClientMain GameOf(GuiScreenRunningGame screen) => RunningGameRef?.Invoke(screen);
+
+        /// <summary>Home or the mods screen is open, nothing on it is in use, and no install is running.</summary>
+        internal static bool IsMenuIdle => CurrentScreen is { } open && IsHomeOrMods(open) && !IsInUse(open) && !IsBusy;
+
         /// <summary>
         /// <paramref name="screen"/>, or for one that has had its answer and cannot be used again (a
-        /// question, the mod download screen), the one it was opened from. Null when there is none.
+        /// question, the mod download screen, a wait that can be cancelled), the one it was opened from. Null
+        /// when there is none.
         /// </summary>
-        private static GuiScreen Behind(GuiScreen screen)
+        internal static GuiScreen Behind(GuiScreen screen)
         {
             while (IsPassing(screen)) screen = screen.ParentScreen;
 
@@ -618,6 +628,7 @@ namespace BetterMods.Updates
             for (; IsPassing(screen); screen = screen.ParentScreen)
             {
                 if (screen is GuiScreenBetterModsConfirm question && question.Cancel()) return true;
+                if (screen is GuiScreenLicensePrompt license && license.Cancel()) return true;
             }
 
             return false;
@@ -625,16 +636,16 @@ namespace BetterMods.Updates
 
         private static bool IsPassing(GuiScreen screen)
         {
-            return screen is GuiScreenBetterModsConfirm || screen is GuiScreenBetterModsTextPrompt
-                   || screen is GuiScreenProfileMismatch || screen is GuiScreenDownloadMods
+            return screen is GuiScreenBetterModsConfirm || screen is GuiScreenBetterModsTextPrompt || screen is GuiScreenLicensePrompt
+                   || screen is GuiScreenProfileMismatch || screen is GuiScreenDownloadMods || screen is GuiScreenBetterModsProgress { CanCancel: true }
                    || IsNamed(screen, "GuiScreenConfirmAction");
         }
 
         /// <summary>A world is running, being loaded or being left. <c>GuiScreenExitingServer</c> derives from the second type.</summary>
-        private static bool IsWorld(GuiScreen screen) => screen is GuiScreenRunningGame || IsNamed(screen, "GuiScreenConnectingToServer");
+        internal static bool IsWorld(GuiScreen screen) => screen is GuiScreenRunningGame || IsNamed(screen, "GuiScreenConnectingToServer");
 
         /// <summary>For the game's internal screen types, which cannot be named in code.</summary>
-        private static bool IsNamed(GuiScreen screen, string typeName)
+        internal static bool IsNamed(GuiScreen screen, string typeName)
         {
             for (Type type = screen?.GetType(); type != null; type = type.BaseType)
             {

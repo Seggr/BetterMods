@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 using BetterMods.Config;
+using BetterMods.Licensing;
 using BetterMods.Localization;
 using BetterMods.Profiles;
 using BetterMods.Startup;
@@ -998,6 +999,8 @@ namespace BetterMods.Gui
                 List<ModVersionGroup> groups = changed.Select(row => GroupFor(row.Item.cell.Mod)).Where(group => group != null).ToList();
                 if (groups.Count != changed.Count) return;
 
+                if (enable && AskLicenses(LicensePromptKind.Enable, groups.Select(group => group.Selected).ToList())) return;
+
                 bool applied = ModGrouping.SetEnabledMany(profileId, groups, enable, selections);
                 ShowWriteProblem();
                 if (!applied) return;
@@ -1085,6 +1088,8 @@ namespace BetterMods.Gui
                 // deliberately untouched - nothing is being enabled or disabled right now. BetterMods
                 // itself is shared by every profile, and ProfileStore writes ClientSettings for it now.
                 // The row only moves once the change holds.
+                if (!cell.On && AskLicenses(LicensePromptKind.Enable, new[] { group.Selected })) return;
+
                 bool applied = ModGrouping.SetEnabled(ViewedProfileId, group, !cell.On);
                 ShowWriteProblem();
                 if (!applied) return;
@@ -1207,6 +1212,9 @@ namespace BetterMods.Gui
                 switch (row?.Kind)
                 {
                     case VersionRowKind.Installed:
+                        // Of a mod that is off, the license is asked about when it is switched on.
+                        if (group.Enabled && AskLicenses(LicensePromptKind.SelectVersion, new[] { group.Versions[row.InstalledIndex] })) return VersionMenuPick.Close;
+
                         ModGrouping.SelectVersion(profileId, group, row.InstalledIndex);
                         ShowWriteProblem();
                         RecomposeDeferred();
@@ -1300,10 +1308,47 @@ namespace BetterMods.Gui
 
         private bool OnApplyProfile()
         {
+            string profileId = ViewedProfileId;
+            bool asked = LicenseGate.AskBeforeApply(profileId, InstalledModScanner.Scan(capi), () =>
+            {
+                // A declined mod's row shows it switched off now; the notice goes on the rebuilt window.
+                if (IsOpened()) Compose();
+                ApplyProfile(profileId);
+            });
+
+            if (!asked) ApplyProfile(profileId);
+            return true;
+        }
+
+        /// <summary>
+        /// Before <paramref name="mods"/> are switched on in the viewed profile: the in-game counterpart of
+        /// <c>ModsScreenProfileUi.AskLicenses</c>. False: nothing to ask, go ahead.
+        /// </summary>
+        private bool AskLicenses(LicensePromptKind kind, IReadOnlyList<ModContainer> mods)
+        {
+            string profileId = ViewedProfileId;
+            return LicenseGate.AskBeforeEnable(kind, profileId, InstalledModScanner.Scan(capi), mods, outcome =>
+            {
+                if (outcome.Cancelled) return;
+
+                List<string> keys = mods.Where(mod => !outcome.IsOff(InstalledModScanner.ModIdOf(mod)))
+                    .Select(InstalledModScanner.EntryKey).Where(key => key != null).ToList();
+                if (keys.Count == 0) return;
+
+                ProfileStore.SetVersionSelections(profileId, ModGrouping.Build(InstalledModScanner.Scan(capi), profileId)
+                    .Where(group => group.Keys.Exists(keys.Contains))
+                    .Select(group => new KeyValuePair<List<string>, string>(group.Keys, group.Keys.Find(keys.Contains))));
+                ShowWriteProblem();
+                RecomposeDeferred();
+            });
+        }
+
+        private void ApplyProfile(string profileId)
+        {
             try
             {
-                ModProfile profile = ProfileStore.FindProfile(ViewedProfileId);
-                bool applied = ProfileStore.ApplyProfile(ViewedProfileId);
+                ModProfile profile = ProfileStore.FindProfile(profileId);
+                bool applied = ProfileStore.ApplyProfile(profileId);
                 string problem = ProfileStore.TakeWriteProblem()?.Local;
 
                 // Nothing was applied, or not all of it reached the disk. That outranks the rest.
@@ -1312,7 +1357,7 @@ namespace BetterMods.Gui
                     SingleComposer?.GetDynamicText(NoticeKey)?.SetNewText(
                         (applied ? Tr.T("Applied.") + " " : "") + // tr: the mod profile was; what went wrong follows
                         (problem ?? Tr.T("The profile could not be applied (see the log)")));
-                    return true;
+                    return;
                 }
 
                 // A suspended store still applies - ClientSettings is a different file - but the
@@ -1332,11 +1377,9 @@ namespace BetterMods.Gui
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Error("[BetterMods] Applying profile '{0}' failed.", viewedProfileId);
+                BetterModsModSystem.Logger?.Error("[BetterMods] Applying profile '{0}' failed.", profileId);
                 BetterModsModSystem.Logger?.Error(e);
             }
-
-            return true;
         }
 
         /// <summary>

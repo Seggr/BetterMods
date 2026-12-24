@@ -4,6 +4,7 @@ using System.Linq;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
+using BetterMods.Licensing;
 using BetterMods.Localization;
 using BetterMods.Profiles;
 using BetterMods.Updates;
@@ -714,7 +715,8 @@ namespace BetterMods.Gui
                 List<ImportLookup> failures = new List<ImportLookup>();
                 foreach (DependencyInstallResult result in results)
                 {
-                    if (result == null || result.InstalledKey != null) continue;
+                    // A declined license is an answer, not something to look for another release of.
+                    if (result == null || result.InstalledKey != null || result.Declined) continue;
 
                     ImportMod mod = session.Plan.Downloads.FirstOrDefault(d => string.Equals(d.ModId, result.ModId, StringComparison.OrdinalIgnoreCase))
                                     ?? new ImportMod { ModId = result.ModId, Version = result.Version };
@@ -739,6 +741,9 @@ namespace BetterMods.Gui
                 string head;
                 if (session.Migrating) head = parts.Count > 0 ? Tr.T("Migrated \"{0}\" ({1})", name, details) : Tr.T("Migrated \"{0}\"", name); // tr: {0} is a profile's name
                 else head = parts.Count > 0 ? Tr.T("Imported \"{0}\" ({1})", name, details) : Tr.T("Imported \"{0}\"", name); // tr: {0} is a profile's name
+
+                List<string> declined = results.Where(r => r?.Declined == true).Select(r => r.ModId + " " + r.Version).ToList();
+                if (declined.Count > 0) head += " - " + LicensePromptText.NotInstalled(string.Join(", ", declined));
 
                 if (failures.Count == 0 && reviews.Count == 0)
                 {
@@ -1181,7 +1186,7 @@ namespace BetterMods.Gui
                     DependencyInstallResult first = results?.FirstOrDefault(r => r.InstalledKey == null);
                     // tr: {0} is the number of releases to install, {1} how many were installed, {2} a profile's name
                     Report(Tr.N(downloads.Count, "Installed {1} of {0} newest releases into \"{2}\"", "Installed {1} of {0} newest releases into \"{2}\"", ok, name) +
-                           (first != null ? " - " + first.ModId + ": " + first.Error?.Local : ""), first != null);
+                           (first != null ? " - " + first.ModId + ": " + first.Error?.Local : ""), results?.Exists(r => r.InstalledKey == null && !r.Declined) == true);
                 }, Tr.T("Installing newest releases")); // tr: before the progress of the downloads
 
                 if (!started) Report(Tr.T("Could not start installing the newest releases - see the log"), true);

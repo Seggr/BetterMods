@@ -203,6 +203,9 @@ world load:
     it there if the game has not yet, the same way it does for itself. A zip larger than 32 MB, or
     one that unpacks to more than 128 MB or 1000 entries, is not unpacked early.
 
+11. If it [declares a license](LICENSE-PROMPTS.md), the player has accepted it. Nothing can be asked this
+    early, so it is early-loaded from the launch after that.
+
 BetterMods itself is never early-loaded by this mechanism; the hook loads it directly.
 
 ## For players

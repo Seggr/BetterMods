@@ -27,6 +27,7 @@
     <Compile Include="..\..\src\Profiles\ResidentVersionTable.cs" Link="Profiles\ResidentVersionTable.cs" />
     <Compile Include="..\..\src\Profiles\SharedModRule.cs" Link="Profiles\SharedModRule.cs" />
     <Compile Include="..\..\src\Profiles\BareIdRules.cs" Link="Profiles\BareIdRules.cs" />
+    <Compile Include="..\..\src\Profiles\DisabledListRules.cs" Link="Profiles\DisabledListRules.cs" />
     <Compile Include="..\..\src\Profiles\UnlistedCopies.cs" Link="Profiles\UnlistedCopies.cs" />
     <Compile Include="..\..\src\Profiles\VersionPurgeRules.cs" Link="Profiles\VersionPurgeRules.cs" />
     <Compile Include="..\..\src\Profiles\WorldRestoreRules.cs" Link="Profiles\WorldRestoreRules.cs" />
@@ -111,6 +112,16 @@
          HookModLocator, which needs the rest of the hook's framework-only sources to compile).
          Nothing here calls the hook's IO paths. -->
     <Compile Include="..\..\src\Startup\EarlyLoadRules.cs" Link="Startup\EarlyLoadRules.cs" />
+    <Compile Include="..\..\src\Licensing\LicenseRules.cs" Link="Licensing\LicenseRules.cs" />
+    <Compile Include="..\..\src\Licensing\LicenseReader.cs" Link="Licensing\LicenseReader.cs" />
+    <Compile Include="..\..\src\Licensing\LicenseRecords.cs" Link="Licensing\LicenseRecords.cs" />
+    <Compile Include="..\..\src\Licensing\LicensePromptText.cs" Link="Licensing\LicensePromptText.cs" />
+    <Compile Include="..\..\src\Licensing\LicenseReading.cs" Link="Licensing\LicenseReading.cs" />
+    <Compile Include="..\..\src\Licensing\LicenseDeclinePlanner.cs" Link="Licensing\LicenseDeclinePlanner.cs" />
+    <Compile Include="..\..\src\Licensing\LicenseQueue.cs" Link="Licensing\LicenseQueue.cs" />
+    <Compile Include="..\..\src\Licensing\LoadedLicenses.cs" Link="Licensing\LoadedLicenses.cs" />
+    <Compile Include="..\..\src\Licensing\JoinTurns.cs" Link="Licensing\JoinTurns.cs" />
+    <Compile Include="..\..\src\Gui\LicensePromptLayout.cs" Link="Gui\LicensePromptLayout.cs" />
     <Compile Include="..\..\BetterModsHook\HookModLocator.cs" Link="Hook\HookModLocator.cs" />
     <Compile Include="..\..\BetterModsHook\HookPaths.cs" Link="Hook\HookPaths.cs" />
     <Compile Include="..\..\BetterModsHook\HookLog.cs" Link="Hook\HookLog.cs" />

@@ -709,7 +709,7 @@ namespace BetterMods.Profiles
         /// this restores exactly what vanilla would have captured had it captured it now.
         /// Unconditional on purpose: it costs one field write and it closes the aliasing hole for good.
         /// </summary>
-        private static void SyncServerArgs(StartServerArgs serverargs)
+        internal static void SyncServerArgs(StartServerArgs serverargs)
         {
             if (serverargs == null || DisabledModsRef == null) return;
 

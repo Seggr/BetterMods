@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Text;
+using BetterMods.Licensing;
 using BetterMods.Localization;
 
 namespace BetterMods.Updates
@@ -24,7 +25,10 @@ namespace BetterMods.Updates
         Installed,
 
         /// <summary>Already installed at the release the last run settled on. No longer queued; shown like <see cref="Installed"/>.</summary>
-        Skipped
+        Skipped,
+
+        /// <summary>The player declined its license. No longer queued; shown like <see cref="Installed"/>.</summary>
+        Declined
     }
 
     /// <summary>One mod waiting in the install queue. Main thread only.</summary>
@@ -461,6 +465,8 @@ namespace BetterMods.Updates
                     return resolved.Length > 0 ? Tr.T("Installed {0}", resolved) : Tr.T("Installed");
                 case QueueEntryState.Skipped:
                     return resolved.Length > 0 ? Tr.T("Skipped - {0} is already installed", resolved) : Tr.T("Skipped - it is already installed");
+                case QueueEntryState.Declined:
+                    return Tr.T("Could not install {0}: {1}", resolved, LicensePromptText.DeclinedReason);
                 case QueueEntryState.Failed:
                     isError = true;
                     return Tr.T("Failed: {0}", ModUpdateRules.DisplayLine(string.IsNullOrWhiteSpace(entry.Error) ? Tr.T("unexpected error") : entry.Error, 200));
@@ -508,9 +514,11 @@ namespace BetterMods.Updates
         /// The one-line outcome of an install run. <paramref name="installed"/> and
         /// <paramref name="skipped"/> are display strings (<c>id version</c>); <paramref name="failed"/>
         /// the entries left in the queue with an error; <paramref name="dependencyProblems"/> how many
-        /// of the dependency fixes that followed reported a problem.
+        /// of the dependency fixes that followed reported a problem; <paramref name="declined"/> those whose
+        /// license the player declined, which is no error.
         /// </summary>
-        public static string RunSummary(IReadOnlyList<string> installed, IReadOnlyList<string> skipped, int failed, int dependencyProblems, out bool isError)
+        public static string RunSummary(IReadOnlyList<string> installed, IReadOnlyList<string> skipped, int failed, int dependencyProblems, out bool isError,
+            IReadOnlyList<string> declined = null)
         {
             int installedCount = installed?.Count ?? 0;
             int skippedCount = skipped?.Count ?? 0;
@@ -519,6 +527,7 @@ namespace BetterMods.Updates
             List<string> parts = new List<string>();
             if (installedCount > 0) parts.Add(Tr.T("installed {0}", Join(installed)));
             if (skippedCount > 0) parts.Add(Tr.T("skipped {0} (already installed)", Join(skipped))); // tr: {0} lists mods
+            if (declined?.Count > 0) parts.Add(Join(declined) + " (" + LicensePromptText.DeclinedReason + ")");
             if (failed > 0) parts.Add(Tr.N(failed, "{0} failed and stay queued", "{0} failed and stay queued")); // tr: {0} counts mods
             if (dependencyProblems > 0) parts.Add(Tr.N(dependencyProblems, "{0} mod has unmet dependencies (see its card)", "{0} mods have unmet dependencies (see their cards)"));
 

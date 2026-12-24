@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Reflection;
 using BetterMods.Gui;
+using BetterMods.Licensing;
 using BetterMods.Profiles;
 using BetterMods.Updates;
 using HarmonyLib;
@@ -421,6 +422,8 @@ namespace BetterMods.Patches
 
                 // The row only moves once the change holds.
                 bool on = !guicell.On;
+                if (on && ModsScreenProfileUi.AskLicenses(__instance, LicensePromptKind.Enable, viewedId, new[] { group.Selected })) return false;
+
                 if (!ModGrouping.SetEnabled(viewedId, group, on))
                 {
                     ModsScreenProfileUi.ReportWriteProblem();

@@ -42,6 +42,7 @@ namespace BetterMods.Updates
             public readonly Dictionary<QueueEntry, TrMessage> Errors = new Dictionary<QueueEntry, TrMessage>();
             public readonly List<string> Installed = new List<string>();
             public readonly List<string> Skipped = new List<string>();
+            public readonly List<string> Declined = new List<string>();
             public readonly Queue<string> ToFix = new Queue<string>();
             public int DependencyProblems;
         }
@@ -66,7 +67,7 @@ namespace BetterMods.Updates
 
         /// <summary>
         /// What the last run took out of the queue - <see cref="QueueEntryState.Installed"/> and
-        /// <see cref="QueueEntryState.Skipped"/> entries, in the order they finished - for the panel to
+        /// <see cref="QueueEntryState.Skipped"/> or <see cref="QueueEntryState.Declined"/> entries, in the order they finished - for the panel to
         /// show. Emptied when the next run starts and by <see cref="Clear"/>. Do not keep.
         /// </summary>
         public static IReadOnlyList<QueueEntry> Finished => finished;
@@ -430,6 +431,15 @@ namespace BetterMods.Updates
                                                                    && string.Equals(e.ModId, result?.ModId, StringComparison.OrdinalIgnoreCase));
                 if (entry == null) continue;
 
+                if (result.Declined)
+                {
+                    entries = entries.Where(e => !ReferenceEquals(e, entry)).ToList();
+                    entry.State = QueueEntryState.Declined;
+                    finished.Add(entry);
+                    run.Declined.Add(entry.ModId + " " + result.Version);
+                    continue;
+                }
+
                 if (result.InstalledKey == null)
                 {
                     Fail(run, entry, Tr.Both(() => Tr.T("the download of {0} failed: {1}", result.Version, result.Error?.Current ?? Tr.T("unexpected error"))));
@@ -507,7 +517,7 @@ namespace BetterMods.Updates
 
             int failed = run.Entries.Count(e => e.State == QueueEntryState.Failed && entries.Contains(e));
             bool isError = false;
-            TrMessage summary = Tr.Both(() => ModInstallQueueRules.RunSummary(run.Installed, run.Skipped, failed, run.DependencyProblems, out isError));
+            TrMessage summary = Tr.Both(() => ModInstallQueueRules.RunSummary(run.Installed, run.Skipped, failed, run.DependencyProblems, out isError, run.Declined));
 
             BetterModsModSystem.Logger?.Notification("[BetterMods] Install queue: {0}", summary.English);
             foreach (QueueEntry entry in run.Entries.Where(e => e.State == QueueEntryState.Failed))

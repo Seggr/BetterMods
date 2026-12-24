@@ -64,6 +64,9 @@ namespace BetterMods.Updates
             public readonly List<RestoreMod> Installed = new List<RestoreMod>();
             public readonly List<KeyValuePair<string, string>> Failed = new List<KeyValuePair<string, string>>();
             public readonly List<string> FailedKeys = new List<string>();
+
+            /// <summary>How many of <see cref="Failed"/> are licenses the player declined.</summary>
+            public int Declined;
             public readonly List<string> DependencyProblems = new List<string>();
             public readonly Queue<string> ToFix = new Queue<string>();
         }
@@ -298,6 +301,15 @@ namespace BetterMods.Updates
                         continue;
                     }
 
+                    if (result?.Declined == true)
+                    {
+                        run.Declined++;
+                        run.Failed.Add(new KeyValuePair<string, string>(mod.ModId + " " + mod.Version, result.Error.Local));
+                        run.FailedKeys.Add(mod.Key);
+                        run.Log.Info(Line(() => Tr.T("could not install {0}: {1}", mod.Key, result.Error)));
+                        continue;
+                    }
+
                     TrMessage error = result == null ? Tr.Both(() => Tr.T("the installer did not report on it")) : result.Error;
                     AddFailure(run, mod, error);
                 }
@@ -435,6 +447,9 @@ namespace BetterMods.Updates
 
             ScreenManager manager = run.Manager;
             int total = run.Mods.Count;
+
+            // Nothing went wrong when the player only declined licenses: the same question, without the alarm.
+            bool onlyDeclined = run.Declined > 0 && run.Failed.Count == run.Declined && run.DependencyProblems.Count == 0;
             TrMessage toast = Tr.Both(() => WorldRestoreRules.FailureToastText(run.Failed.Count > 0 ? run.Failed.Count : run.DependencyProblems.Count,
                 run.Failed.Count > 0 ? total : 0));
 
@@ -442,7 +457,7 @@ namespace BetterMods.Updates
 
             try
             {
-                BetterModsToast.ShowError(toast.Local, WorldRestoreRules.ToastDetail, () =>
+                if (!onlyDeclined) BetterModsToast.ShowError(toast.Local, WorldRestoreRules.ToastDetail, () =>
                 {
                     GuiScreen current = CurrentScreenRef?.Invoke(manager);
                     GuiScreenBetterModsLog.Open(manager, current, run.Log);

@@ -254,7 +254,7 @@ namespace BetterMods.Hook
         /// name that could resolve differently on another platform, or alias another file on Windows,
         /// is refused outright. BetterMods' own archive contains none of them.
         /// </summary>
-        private static string ValidateName(string name, out bool isDirectory, out string reason)
+        internal static string ValidateName(string name, out bool isDirectory, out string reason)
         {
             isDirectory = false;
             reason = null;
