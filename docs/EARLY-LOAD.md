@@ -23,7 +23,7 @@ Add a `betterMods` block under `custom` in your `modinfo.json`:
   "name": "My Mod",
   "version": "1.0.0",
   "side": "client",
-  "dependencies": { "game": "1.22.0" },
+  "dependencies": { "game": "1.23.0-pre.1" },
   "custom": {
     "betterMods": {
       "earlyLoad": "MyMod.EarlyEntry.Load",
