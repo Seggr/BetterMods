@@ -55,6 +55,7 @@
     <Compile Include="..\..\src\Updates\SelfUpdateRules.cs" Link="Updates\SelfUpdateRules.cs" />
     <Compile Include="..\..\src\Gui\ModDbBrowserUi.cs" Link="Gui\ModDbBrowserUi.cs" />
     <Compile Include="..\..\src\Gui\LabelWrap.cs" Link="Gui\LabelWrap.cs" />
+    <Compile Include="..\..\src\Gui\LongWordBreaks.cs" Link="Gui\LongWordBreaks.cs" />
     <Compile Include="..\..\src\Gui\PopupKinds.cs" Link="Gui\PopupKinds.cs" />
     <Compile Include="..\..\src\Gui\ModManagerLayoutRules.cs" Link="Gui\ModManagerLayoutRules.cs" />
     <Compile Include="..\..\src\Gui\ModCardIconRules.cs" Link="Gui\ModCardIconRules.cs" />

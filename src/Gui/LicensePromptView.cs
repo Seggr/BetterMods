@@ -38,6 +38,8 @@ namespace BetterMods.Gui
         private readonly LicenseReading reading;
         private readonly double scale;
         private readonly LicensePromptLayout layout;
+        private readonly LongWordBreaks plainBreaks;
+        private readonly LongWordBreaks boldBreaks;
 
         /// <summary>The rows with a button for each text, with two texts, and the line that says why Accept is inactive.</summary>
         private readonly double openHeight;
@@ -67,23 +69,25 @@ namespace BetterMods.Gui
             // Room for the window's margins.
             double maxWidth = windowWidth / scale - 2.0 * GuiStyle.ElementToDialogPadding - 40.0;
             Width = Math.Max(MinWidth, Math.Min(PreferredWidth, maxWidth));
+            plainBreaks = BreaksFor(HeaderFont(), Width);
+            boldBreaks = BreaksFor(HeaderFont().WithWeight(Cairo.FontWeight.Bold), Width);
             if (texts.Agreement != null)
             {
                 openHeight = OpenButtonsStacked ? 2.0 * RowHeight : RowHeight;
 
                 // The first text is on screen from the start, so this names the other one.
-                blockedHeight = HeightOf(LicensePromptText.AcceptBlockedVtml(new[] { LicensePromptText.Pages(texts)[^1].Heading })) + Gap;
+                blockedHeight = HeightOf(Blocked(new[] { LicensePromptText.AgreementHeading(texts) })) + Gap;
             }
 
-            string name = LicensePromptText.NameVtml(info);
-            string whole = LicensePromptText.HeaderVtml(info, texts, kind, changed, dependents);
+            string name = Broken(LicensePromptText.NameVtml(info));
+            string whole = Broken(LicensePromptText.HeaderVtml(info, texts, kind, changed, dependents));
             layout = LicensePromptLayout.Fit(windowHeight / scale, HeightOf(whole), HeightOf(name), openHeight, blockedHeight);
             if (layout.HeaderScrolls)
             {
                 // The details are on screen first, so no text is open yet.
-                List<string> headings = new List<string> { LicensePromptText.Pages(texts)[0].Heading };
-                if (texts.Agreement != null) headings.Add(LicensePromptText.Pages(texts)[^1].Heading);
-                blockedHeight = HeightOf(LicensePromptText.AcceptBlockedVtml(headings)) + Gap;
+                List<string> headings = new List<string> { LicensePromptText.LicenseHeading(texts) };
+                if (texts.Agreement != null) headings.Add(LicensePromptText.AgreementHeading(texts));
+                blockedHeight = HeightOf(Blocked(headings)) + Gap;
                 layout = LicensePromptLayout.Fit(windowHeight / scale, HeightOf(whole), HeightOf(name), openHeight, blockedHeight);
             }
 
@@ -92,8 +96,14 @@ namespace BetterMods.Gui
             // Half of what the largest texture holds: the lines are counted by average character widths.
             int maxLines = (int)(ClippedList.MaxContentHeight(scale) / (FontSize * LineHeight) / 2.0);
             int columns = (int)(LicensePromptText.Columns * (BodyWidth / (PreferredWidth - ScrollbarGutter)));
-            pages = LicensePromptText.Pages(texts, columns, Math.Min(LicensePromptText.MaxLines, maxLines));
-            if (layout.HeaderScrolls) pages = LicensePromptText.WithDetails(LicensePromptText.DetailsVtml(info, texts, kind, changed, dependents), pages);
+            LongWordBreaks bodyBreaks = BreaksFor(BodyFont(), BodyWidth);
+            pages = LicensePromptText.Pages(texts, columns, Math.Min(LicensePromptText.MaxLines, maxLines), bodyBreaks.Break);
+            if (layout.HeaderScrolls)
+            {
+                string details = LicensePromptText.DetailsVtml(info, texts, kind, changed, dependents);
+                pages = LicensePromptText.WithDetails(LicensePromptText.BreakVtml(details, (line, _) => bodyBreaks.Break(line)), pages);
+            }
+
             reading = new LicenseReading(pages);
         }
 
@@ -150,7 +160,7 @@ namespace BetterMods.Gui
             if (!reading.CanAccept)
             {
                 CairoFont font = HeaderFont().WithColor(GuiStyle.WarningTextColor);
-                composer.AddRichtext(LicensePromptText.AcceptBlockedVtml(reading.Unopened()), font, ElementBounds.Fixed(0.0, y + Gap, Width, blockedHeight - Gap));
+                composer.AddRichtext(Blocked(reading.Unopened()), font, ElementBounds.Fixed(0.0, y + Gap, Width, blockedHeight - Gap));
             }
 
             y += blockedHeight;
@@ -252,6 +262,16 @@ namespace BetterMods.Gui
         private static CairoFont HeaderFont() => CairoFont.WhiteSmallText();
 
         private static CairoFont BodyFont() => CairoFont.WhiteSmallText().WithFontSize(FontSize).WithLineHeightMultiplier(LineHeight);
+
+        private static LongWordBreaks BreaksFor(CairoFont font, double width)
+        {
+            return new LongWordBreaks(GuiElement.scaled(width), text => font.GetTextExtents(text).Width);
+        }
+
+        private string Blocked(IReadOnlyList<string> headings) => Broken(LicensePromptText.AcceptBlockedVtml(headings));
+
+        /// <summary>For text in the header's font over the whole width.</summary>
+        private string Broken(string vtml) => LicensePromptText.BreakVtml(vtml, (line, bold) => (bold ? boldBreaks : plainBreaks).Break(line));
 
         private double HeightOf(string vtml)
         {
