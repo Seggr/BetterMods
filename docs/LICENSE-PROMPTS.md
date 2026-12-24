@@ -212,8 +212,8 @@ What that means in practice:
   and offers to download it.
 - **Singleplayer, BetterMods installed but switched off.** The same: to the game, a mod that is switched off
   is missing. The world does not start, and the download screen appears. That screen switches BetterMods back on
-  if the installed version is exactly the one you list. If it is newer, the player has to switch BetterMods on,
-  or your mod off, on the mods screen.
+  if you list `*`, or exactly the installed version. If you list an older one, the player has to switch
+  BetterMods on, or your mod off, on the mods screen.
 - **Joining a server.** A client-only mod is left out, and the player joins without it. If the server
   needs your mod too, the join fails with a list of mods with errors; your mod is on it, BetterMods is
   not, and the game does not offer to download BetterMods there.
