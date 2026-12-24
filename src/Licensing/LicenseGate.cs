@@ -612,11 +612,11 @@ namespace BetterMods.Licensing
             // The profile whose mods are the live ones, even when it is for another game version.
             ModProfile profile = ProfileStore.HiddenActiveProfile ?? ProfileStore.ActiveProfile;
             bool stored = profile != null && ProfileStore.SetVersionSelections(profile.Id, off).TrueForAll(held => held);
-            bool live = ProfileStore.PushGroupsToClientSettings(off);
+            bool live = ProfileStore.PushGroupsToClientSettings(off, exactCase: true);
             problem = ProfileStore.TakeWriteProblem();
 
             bool done = live && ProfileStore.TryGetLiveDisabledMods(out List<string> disabled)
-                             && off.TrueForAll(mod => mod.Key.TrueForAll(key => key == mod.Value || disabled.Contains(key)));
+                             && off.TrueForAll(mod => DisabledListRules.IsApplied(disabled, mod.Key, mod.Value));
             BetterModsModSystem.Logger?.Notification("[BetterMods] {0} after their licenses were declined: {1}{2} (profile '{3}'{4}).",
                 done ? "Switched off" : "Could not switch off", string.Join(", ", mods),
                 dependents.Count > 0 ? "; and because they need those: " + string.Join(", ", dependents.Select(copy => copy.Name)) : "", profile?.Name, stored ? "" : ", not stored in it");
