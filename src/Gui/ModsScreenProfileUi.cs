@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using BetterMods.Config;
+using BetterMods.Licensing;
 using BetterMods.Localization;
 using BetterMods.Profiles;
 using BetterMods.Updates;
@@ -296,6 +297,12 @@ namespace BetterMods.Gui
                 switch (row?.Kind)
                 {
                     case VersionRowKind.Installed:
+                        // Of a mod that is off, the license is asked about when it is switched on.
+                        if (group.Enabled && AskLicenses(screen, LicensePromptKind.SelectVersion, profileId, new[] { group.Versions[row.InstalledIndex] }))
+                        {
+                            return VersionMenuPick.Close;
+                        }
+
                         if (ModGrouping.SelectVersion(profileId, group, row.InstalledIndex)) MirrorToClientSettingsIfActive(group);
                         ReportWriteProblem();
                         RebuildDeferred(screen);
@@ -319,6 +326,35 @@ namespace BetterMods.Gui
             // somewhere that handled it, and it is what routes key events at it.
             composer.FocusElement(menu.TabIndex);
             composer.Api?.Gui.PlaySound("menubutton");
+        }
+
+        /// <summary>
+        /// Before <paramref name="mods"/> are switched on in a profile: asks for their licenses where that is
+        /// due. False: nothing to ask, go ahead. True: leave everything as it is; the mods whose license is
+        /// accepted are switched on, at exactly these versions, once the player has answered. Closing the
+        /// question changes nothing.
+        /// </summary>
+        public static bool AskLicenses(GuiScreenMods screen, LicensePromptKind kind, string profileId, IReadOnlyList<ModContainer> mods)
+        {
+            return LicenseGate.AskFirst(kind, mods, outcome =>
+            {
+                if (outcome.Cancelled) return;
+
+                List<string> keys = mods.Where(mod => !LicenseGate.IsDeclined(outcome, InstalledModScanner.ModIdOf(mod)))
+                    .Select(InstalledModScanner.EntryKey).Where(key => key != null).ToList();
+                if (keys.Count == 0) return;
+
+                // The screen was rebuilt when the question closed, and its groups with it.
+                List<ModVersionGroup> Chosen() => ModGrouping.Build(
+                        InstalledModScanner.MenuMods(ClientProgram.screenManager, out bool _).Where(mod => mod?.Info != null).ToList(), profileId)
+                    .Where(group => group.Keys.Exists(keys.Contains)).ToList();
+
+                ProfileStore.SetVersionSelections(profileId, Chosen()
+                    .Select(group => new KeyValuePair<List<string>, string>(group.Keys, group.Keys.Find(keys.Contains))));
+                MirrorToClientSettingsIfActive(profileId, Chosen());
+                ReportWriteProblem();
+                RebuildDeferred(screen);
+            });
         }
 
         /// <summary>
@@ -742,6 +778,8 @@ namespace BetterMods.Gui
                 // Unlocked rows always have a group (ModListToolbar.IsLockedForBulk), so this lines up with selections.
                 List<ModVersionGroup> groups = changed.Select(row => GroupFor(row.Item.Mod)).Where(group => group != null).ToList();
                 if (groups.Count != changed.Count) return;
+
+                if (enable && AskLicenses(screen, LicensePromptKind.Enable, profileId, groups.Select(group => group.Selected).ToList())) return;
 
                 if (!ModGrouping.SetEnabledMany(profileId, groups, enable, selections))
                 {
@@ -2014,9 +2052,17 @@ namespace BetterMods.Gui
 
         private static bool OnApplyProfile(GuiScreenMods screen)
         {
+            string profileId = ViewedProfileId;
+            List<ModContainer> installed = InstalledModScanner.MenuMods(screen.ScreenManager, out bool _);
+            if (!LicenseGate.AskBeforeApply(profileId, installed, () => ApplyProfile(screen, profileId))) ApplyProfile(screen, profileId);
+            return true;
+        }
+
+        private static void ApplyProfile(GuiScreenMods screen, string profileId)
+        {
             try
             {
-                ProfileStore.ApplyProfile(ViewedProfileId);
+                ProfileStore.ApplyProfile(profileId);
                 ReportWriteProblem();
 
                 // Deferred like every other rebuild, and for the same reason: this is a button
@@ -2028,11 +2074,9 @@ namespace BetterMods.Gui
             }
             catch (Exception e)
             {
-                BetterModsModSystem.Logger?.Error("[BetterMods] Applying profile '{0}' failed.", viewedProfileId);
+                BetterModsModSystem.Logger?.Error("[BetterMods] Applying profile '{0}' failed.", profileId);
                 BetterModsModSystem.Logger?.Error(e);
             }
-
-            return true;
         }
 
         /// <summary>

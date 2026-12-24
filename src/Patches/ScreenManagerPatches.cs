@@ -1,4 +1,5 @@
 using System;
+using BetterMods.Licensing;
 using BetterMods.Profiles;
 using BetterMods.Updates;
 using HarmonyLib;
@@ -31,7 +32,12 @@ namespace BetterMods.Patches
         [HarmonyPrefix]
         public static bool Prefix(ScreenManager __instance, StartServerArgs serverargs)
         {
-            return RestartAllows(__instance) && SavegameProfileGate.OnConnectToSingleplayer(__instance, serverargs);
+            if (!RestartAllows(__instance)) return false;
+
+            // Licenses last: only then is it settled which mods the world gets. A start that comes from
+            // their answers has the rest behind it.
+            return LicenseGate.IsAnswered(serverargs)
+                || (SavegameProfileGate.OnConnectToSingleplayer(__instance, serverargs) && LicenseGate.AllowWorldStart(__instance, serverargs));
         }
 
         /// <summary>

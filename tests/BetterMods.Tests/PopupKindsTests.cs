@@ -18,7 +18,7 @@ namespace BetterMods.Tests
             Assert.Equal(new[]
             {
                 "other", "delete", "failed", "install-other-game-version", "restart", "wait", "open-mod-page", "import-profile",
-                "choose-profile", "import-result", "replace-playstyle", "remove-comments", "save-playstyle", "profile-mismatch"
+                "choose-profile", "import-result", "replace-playstyle", "remove-comments", "save-playstyle", "profile-mismatch", "license"
             }, ids);
         }
     }

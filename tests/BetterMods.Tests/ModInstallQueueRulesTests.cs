@@ -688,6 +688,22 @@ namespace BetterMods.Tests
         }
 
         [Fact]
+        public void RunSummary_Declined_IsListed_AndNoError()
+        {
+            Assert.Equal("Queue: installed other 2.0.0; carryon 1.8.0 (you declined its license)",
+                ModInstallQueueRules.RunSummary(new List<string> { "other 2.0.0" }, null, 0, 0, out bool isError, new List<string> { "carryon 1.8.0" }));
+            Assert.False(isError);
+        }
+
+        [Fact]
+        public void CardStatus_Declined_IsNoError()
+        {
+            QueueEntry e = new QueueEntry { ModId = "carryon", State = QueueEntryState.Declined, ResolvedVersion = "1.8.0" };
+            Assert.Equal("Could not install 1.8.0: you declined its license", ModInstallQueueRules.CardStatus(e, out bool isError));
+            Assert.False(isError);
+        }
+
+        [Fact]
         public void RunSummary_ThreeItems_ListedInFull()
         {
             Assert.Equal("Queue: installed a 1.0.0, b 1.0.0, c 1.0.0",

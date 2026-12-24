@@ -52,5 +52,8 @@ namespace BetterMods.Gui
 
         /// <summary>The world and the profile about to be used do not fit together.</summary>
         public const string ProfileMismatch = "profile-mismatch";
+
+        /// <summary>The license of a mod, to accept or decline.</summary>
+        public const string License = "license";
     }
 }

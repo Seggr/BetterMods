@@ -158,6 +158,9 @@ namespace BetterMods.Startup
         /// </summary>
         public bool DotName;
 
+        /// <summary>It declares a license (<c>custom.license</c>) that the player has not accepted, and nothing can ask this early.</summary>
+        public bool LicenseOpen;
+
         /// <summary>On the game's mod blocklist (only known once the list has loaded).</summary>
         public bool Blocked;
 
@@ -622,6 +625,7 @@ namespace BetterMods.Startup
         /// the disabled mods), exactly one enabled copy is strictly newest (a tie is refused; the
         /// game's own pick could go either way), it is not blocked, its <c>type</c> and <c>side</c> are
         /// readable, and every dependency is met the game's way (<see cref="Loads"/>);</item>
+        /// <item>it declares no license, or one the player has accepted (<see cref="EarlyLoadCopy.LicenseOpen"/>);</item>
         /// <item>it is a <c>code</c> mod whose <c>side</c> includes the client;</item>
         /// <item>exactly one <c>.dll</c> at its root, no other (non-<c>native/</c>) dll, no <c>.cs</c>
         /// file (the game would compile those instead), no root <c>.ignore</c>;</item>
@@ -839,6 +843,7 @@ namespace BetterMods.Startup
                         : "version " + copy.Version + " (the one that loads) does not declare an early load";
                 }
 
+                if (copy.LicenseOpen) return "its license has not been accepted yet";
                 if (IsCode(copy.ModType) != true) return "it is not a code mod";
                 if (IncludesClient(copy.Side) != true) return "it is a server-side mod";
 

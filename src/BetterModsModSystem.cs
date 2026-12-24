@@ -30,6 +30,9 @@ namespace BetterMods
         /// <summary>Set once the client side starts. Null while the player is in the main menu.</summary>
         public static ICoreClientAPI ClientApi { get; private set; }
 
+        /// <summary>The mods of the world being loaded or played, some phases before <see cref="ClientApi"/>. Null in the main menu.</summary>
+        internal static IModLoader LoadedMods { get; private set; }
+
         /// <summary>
         /// A logger that works everywhere. Prefers the client API's logger, and falls back to the
         /// platform logger, which is the only one available in main-menu context (there is no
@@ -55,6 +58,8 @@ namespace BetterMods
         }
 
         public override bool ShouldLoad(EnumAppSide side) => side == EnumAppSide.Client;
+
+        public override void StartPre(ICoreAPI api) => LoadedMods = api.ModLoader;
 
         public override void StartClientSide(ICoreClientAPI api)
         {
@@ -100,6 +105,9 @@ namespace BetterMods
             // ConnectToSingleplayer prefix) covers every start where a patch was already installed;
             // this one covers the first world of a cold launch, where no third-party code had run yet.
             Profiles.SavegameProfileGate.OnWorldStarted(api);
+
+            // Loaded mods whose license the player has not accepted, once the world is up.
+            Licensing.LicenseGate.OnWorldStarted(api);
         }
 
         /// <summary>
@@ -239,6 +247,9 @@ namespace BetterMods
         public override void Dispose()
         {
             ClientApi = null;
+            LoadedMods = null;
+            // An open license dialog goes with the world.
+            Licensing.LicensePrompts.OnWorldLeave();
             // Tick timing belongs to the window of the world being left; the figures stay readable.
             Profiling.ModProfiler.Stop();
             // Diagnostics keep recording across worlds; this only marks the leave (a no-op when not recording).

@@ -137,6 +137,22 @@ namespace BetterMods.Tests
 
         private static List<string> L(params string[] items) => new List<string>(items);
 
+        [Fact]
+        public void OpenLicense_IsSkipped_WithItsDependents()
+        {
+            EarlyLoadCopy licensed = Mod("alpha");
+            EarlyLoadCopy dependent = Mod("beta", "1.0.0", ("alpha", "1.0.0"));
+            EarlyLoadCopy other = Mod("gamma");
+            AssertPlanned(Run(licensed, dependent, other), licensed);
+
+            licensed.LicenseOpen = true;
+            EarlyLoadPlan plan = Run(licensed, dependent, other);
+
+            AssertSkipped(plan, "alpha", "license has not been accepted");
+            Assert.DoesNotContain(plan.Order, c => c.ModId == "beta");
+            AssertPlanned(plan, other);
+        }
+
         // ---------------------------------------------------------------- entry point
 
         [Theory]

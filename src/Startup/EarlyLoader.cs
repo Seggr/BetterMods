@@ -234,6 +234,7 @@ namespace BetterMods.Startup
                 }
 
                 copy.DeclarationNote = EarlyLoadRules.DeclarationNote(location);
+                copy.LicenseOpen = copy.Declaration != null && !Licensing.LicenseStore.AllowsEarlyLoad(source.Path);
 
                 if (source.IsZip)
                 {

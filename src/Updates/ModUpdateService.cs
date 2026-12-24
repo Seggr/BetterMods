@@ -5,6 +5,7 @@ using System.IO.Compression;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using BetterMods.Licensing;
 using BetterMods.Localization;
 using BetterMods.Profiles;
 using Newtonsoft.Json;
@@ -76,6 +77,9 @@ namespace BetterMods.Updates
 
         /// <summary>The reason it failed, or null on success.</summary>
         public TrMessage Error;
+
+        /// <summary>Not installed because the player declined its license; <see cref="Error"/> says so too, but it is not a failure.</summary>
+        public bool Declined;
 
         /// <summary>Installed, but not selected: see <see cref="SelfInstallStep.InstallOnly"/>. Only for BetterMods.</summary>
         public bool KeptChoice;
@@ -172,6 +176,9 @@ namespace BetterMods.Updates
             public string InstalledKey;
             public string InstalledPath;
             public TrMessage Error;
+
+            /// <summary>The player declined its license. <see cref="Error"/> says so.</summary>
+            public bool Declined;
 
             // Main thread. The file is installed either way.
             public bool Selected;
@@ -936,6 +943,7 @@ namespace BetterMods.Updates
                         Version = j.TargetVersion,
                         InstalledKey = j.InstalledKey,
                         KeptChoice = j.KeptChoice,
+                        Declined = j.Declined,
                         Error = j.InstalledKey == null ? j.Error ?? UnexpectedError : null
                     }).ToList();
 
@@ -1021,7 +1029,7 @@ namespace BetterMods.Updates
                     else
                     {
                         InstallSummary = ModUpdateRules.DisplayLine(Tr.T("Could not install {0}: {1}", modId + " " + version, done?.Error ?? UnexpectedError), 300);
-                        InstallSummaryIsError = true;
+                        InstallSummaryIsError = done?.Declined != true;
                     }
                 });
 
@@ -1286,7 +1294,20 @@ namespace BetterMods.Updates
                     return;
                 }
 
-                // overwrite: false throws if the name was taken while we downloaded.
+                // Before the file is in the Mods folder, where the game would load it. Other downloads go on meanwhile.
+                LicenseInfo license = LicenseStore.Inspect(temp);
+                if (LicenseStore.MustAsk(license))
+                {
+                    releaseSlot();
+                    if (!await LicensePrompts.AskInstallAsync(license).ConfigureAwait(false))
+                    {
+                        job.Declined = true;
+                        job.Error = Tr.Both(() => LicensePromptText.DeclinedReason);
+                        return;
+                    }
+                }
+
+                // overwrite: false throws if the name was taken while we downloaded or waited.
                 File.Move(temp, destination, overwrite: false);
                 job.InstalledPath = destination;
                 job.InstalledKey = installedKey;
@@ -1545,8 +1566,16 @@ namespace BetterMods.Updates
 
             int installed = 0;
             List<InstallJob> failed = new List<InstallJob>();
+            List<string> declined = new List<string>();
             foreach (InstallJob job in jobs)
             {
+                if (job.Declined)
+                {
+                    declined.Add(job.ModId + " " + job.TargetVersion);
+                    BetterModsModSystem.Logger?.Notification("[BetterMods] Did not install {0}@{1}: the player declined its license.", job.ModId, job.TargetVersion);
+                    continue;
+                }
+
                 if (job.InstalledKey != null)
                 {
                     installed++;
@@ -1567,7 +1596,7 @@ namespace BetterMods.Updates
             {
                 if (failed.Count == 0)
                 {
-                    InstallSummary = Tr.N(installed, "Updated {0} mod", "Updated {0} mods");
+                    InstallSummary = installed > 0 || declined.Count == 0 ? Tr.N(installed, "Updated {0} mod", "Updated {0} mods") : null;
                     InstallSummaryIsError = false;
                 }
                 else
@@ -1579,6 +1608,12 @@ namespace BetterMods.Updates
                         ? Tr.N(installed, "Updated {0}, {1}", "Updated {0}, {1}", failure) // tr: {0} counts mods, {1} says what failed
                         : failure;
                     InstallSummaryIsError = true;
+                }
+
+                if (declined.Count > 0)
+                {
+                    string notInstalled = LicensePromptText.NotInstalled(string.Join(", ", declined));
+                    InstallSummary = ModUpdateRules.DisplayLine(InstallSummary == null ? notInstalled : InstallSummary + ". " + notInstalled, 300);
                 }
             }
 
