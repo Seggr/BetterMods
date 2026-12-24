@@ -22,12 +22,10 @@ namespace BetterMods.Gui
 
         private const double PreferredWidth = 700.0;
         private const double MinWidth = 320.0;
-        private const double PreferredBodyHeight = 460.0;
-        private const double MinBodyHeight = 80.0;
         private const double ScrollbarGutter = 40.0;
-        private const double HeadingHeight = 24.0;
-        private const double RowHeight = 34.0;
-        private const double Gap = 10.0;
+        private const double HeadingHeight = LicensePromptLayout.HeadingHeight;
+        private const double RowHeight = LicensePromptLayout.RowHeight;
+        private const double Gap = LicensePromptLayout.Gap;
         private const double ButtonPadX = 10.0;
         private const double ButtonSpacing = 12.0;
 
@@ -36,11 +34,11 @@ namespace BetterMods.Gui
 
         private readonly LicensePromptKind kind;
         private readonly string header;
+        private readonly string details;
         private readonly List<LicensePage> pages;
         private readonly LicenseReading reading;
         private readonly double scale;
-        private readonly double headerHeight;
-        private readonly double bodyHeight;
+        private readonly LicensePromptLayout layout;
 
         /// <summary>The rows with a button for each text, and the line that says why Accept is inactive. Only with two texts.</summary>
         private readonly double openHeight;
@@ -62,17 +60,12 @@ namespace BetterMods.Gui
         {
             this.kind = kind;
             Title = LicensePromptText.Title(number, total);
-            header = LicensePromptText.HeaderVtml(info, kind, changed, dependents);
-
             scale = RuntimeEnv.GUIScale;
             if (!(scale > 0.01)) scale = 1.0;
 
-            // Room for the window's margins, its title and, in a world, the title bar.
+            // Room for the window's margins.
             double maxWidth = windowWidth / scale - 2.0 * GuiStyle.ElementToDialogPadding - 40.0;
-            double maxHeight = windowHeight / scale - 2.0 * GuiStyle.ElementToDialogPadding - 90.0;
-
             Width = Math.Max(MinWidth, Math.Min(PreferredWidth, maxWidth));
-            headerHeight = HeightOf(header);
             if (info.AgreementText != null)
             {
                 openHeight = OpenButtonsStacked ? 2.0 * RowHeight : RowHeight;
@@ -81,9 +74,11 @@ namespace BetterMods.Gui
                 blockedHeight = HeightOf(LicensePromptText.AcceptBlockedVtml(new[] { LicensePromptText.Pages(info)[^1].Heading })) + Gap;
             }
 
-            double around = headerHeight + Gap + openHeight + blockedHeight + HeadingHeight + Gap + 6.0 + RowHeight + Gap + RowHeight;
-            bodyHeight = Math.Max(MinBodyHeight, Math.Min(PreferredBodyHeight, maxHeight - around));
-            Height = around + bodyHeight;
+            string name = LicensePromptText.NameVtml(info);
+            string whole = LicensePromptText.HeaderVtml(info, kind, changed, dependents);
+            layout = LicensePromptLayout.Fit(windowHeight / scale, HeightOf(whole), HeightOf(name), openHeight, blockedHeight);
+            header = layout.HeaderScrolls ? name : whole;
+            details = layout.HeaderScrolls ? LicensePromptText.DetailsVtml(info, kind, changed, dependents) : null;
 
             // Half of what the largest texture holds: the lines are counted by average character widths.
             int maxLines = (int)(ClippedList.MaxContentHeight(scale) / (FontSize * LineHeight) / 2.0);
@@ -97,7 +92,7 @@ namespace BetterMods.Gui
         /// <summary>Unscaled, without the window's own title and padding.</summary>
         public double Width { get; }
 
-        public double Height { get; }
+        public double Height => layout.Height;
 
         private double BodyWidth => Width - ScrollbarGutter;
 
@@ -114,8 +109,8 @@ namespace BetterMods.Gui
             reading.Shown();
             double y = top;
 
-            composer.AddRichtext(header, HeaderFont(), ElementBounds.Fixed(0.0, y, Width, headerHeight));
-            y += headerHeight + Gap;
+            composer.AddRichtext(header, HeaderFont(), ElementBounds.Fixed(0.0, y, Width, layout.HeaderHeight));
+            y += layout.HeaderHeight + Gap;
 
             if (reading.Documents > 1) AddOpenButtons(composer, y, recompose);
             y += openHeight;
@@ -124,7 +119,7 @@ namespace BetterMods.Gui
             y += HeadingHeight + Gap;
 
             // As in GuiScreenBetterModsConfirm: the clip is a copy taken before the text grows its own bounds.
-            bodyBounds = ElementBounds.Fixed(0.0, 0.0, BodyWidth, bodyHeight);
+            bodyBounds = ElementBounds.Fixed(0.0, 0.0, BodyWidth, layout.BodyHeight);
             ElementBounds insetBounds = bodyBounds.ForkBoundingParent(3.0, 3.0, 3.0, 3.0);
             insetBounds.fixedY = y;
             clipBounds = bodyBounds.CopyOffsetedSibling();
@@ -132,9 +127,9 @@ namespace BetterMods.Gui
             composer.AddInset(insetBounds)
                 .AddVerticalScrollbar(value => OnScroll(composer, value), ElementStdBounds.VerticalScrollbar(insetBounds), ScrollbarKey)
                 .BeginClip(clipBounds)
-                .AddRichtext(shown.Body, BodyFont(), bodyBounds, BodyKey)
+                .AddRichtext(details != null && reading.Page == 0 ? LicensePromptText.WithDetails(details, shown.Body) : shown.Body, BodyFont(), bodyBounds, BodyKey)
                 .EndClip();
-            y += bodyHeight + 6.0 + Gap;
+            y += layout.BodyHeight + LicensePromptLayout.InsetPadding + Gap;
 
             if (pages.Count > 1) AddPageRow(composer, y, recompose);
             y += RowHeight;

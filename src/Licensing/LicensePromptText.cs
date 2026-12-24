@@ -77,15 +77,22 @@ namespace BetterMods.Licensing
                 : Tr.T("Mod license"); // tr: window title
         }
 
-        /// <summary>Which mod, what kind of license, its texts when there are two, whether it changed, and what declining does.</summary>
+        /// <summary>Everything above the text: <see cref="NameVtml"/> and <see cref="DetailsVtml"/>.</summary>
         /// <param name="info">The license.</param>
         /// <param name="kind">Why it is asked about.</param>
         /// <param name="changed">The player accepted another license of this mod before.</param>
         /// <param name="dependents">The names of the mods that go off with it, or null.</param>
         public static string HeaderVtml(LicenseInfo info, LicensePromptKind kind, bool changed, IReadOnlyList<string> dependents = null)
         {
+            return NameVtml(info) + "\n" + DetailsVtml(info, kind, changed, dependents);
+        }
+
+        public static string NameVtml(LicenseInfo info) => "<strong>" + Line(NameOf(info), 90) + "</strong>";
+
+        /// <summary>What kind of license, its texts when there are two, whether it changed, and what declining does.</summary>
+        public static string DetailsVtml(LicenseInfo info, LicensePromptKind kind, bool changed, IReadOnlyList<string> dependents = null)
+        {
             StringBuilder header = new StringBuilder();
-            header.Append("<strong>").Append(Line(NameOf(info), 90)).Append("</strong>\n");
             header.Append(Tr.T("License type: {0}", Line(info.Declaration.Type, 80)));
             if (changed) header.Append('\n').Append(Tr.T("The license of this mod has changed since you last accepted it."));
             if (info.AgreementText != null)
@@ -105,6 +112,9 @@ namespace BetterMods.Licensing
 
             return header.ToString();
         }
+
+        /// <summary>The first page where there is no room for the details above it: they come first, and scroll with it.</summary>
+        public static string WithDetails(string details, string body) => details + "\n----------\n\n" + body;
 
         /// <summary>"Name 1.2.3", not escaped.</summary>
         public static string NameOf(LicenseInfo info)
