@@ -6,6 +6,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using BetterMods.Hook;
+using BetterMods.Startup;
 using Newtonsoft.Json.Linq;
 
 namespace BetterMods.Licensing
@@ -324,6 +325,18 @@ namespace BetterMods.Licensing
             }
 
             return result;
+        }
+
+        /// <summary>
+        /// The copies this client would load. New in 1.23 (<c>ModLoader.LoadMods</c>): on someone else's server
+        /// (<paramref name="onServer"/>) a mod whose <c>side</c> does not include the client is switched off. That comes
+        /// after the newest copy was chosen, so no older one takes its place. In singleplayer such a mod counts, as
+        /// the game's own server loads it. So does one whose side cannot be read.
+        /// </summary>
+        public static List<LicenseInfo> WillLoad(IEnumerable<LicenseInfo> copies, ICollection<string> disabled, bool onServer)
+        {
+            List<LicenseInfo> loading = WillLoad(copies, disabled, copy => copy.ModId, copy => copy.Version);
+            return onServer ? loading.FindAll(copy => EarlyLoadRules.IncludesClient(copy.Side) != false) : loading;
         }
     }
 }

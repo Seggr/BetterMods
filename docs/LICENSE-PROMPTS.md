@@ -128,7 +128,7 @@ Only for a license the player has not accepted yet:
 | Applying a profile that has it on | The profile is applied with the mod off |
 | The game starts with it on, for example after copying a zip into the Mods folder | It is switched off, in the profile too |
 | Starting a world, for a zip copied in while the game runs | It is switched off, then the world starts |
-| Joining a server, including mods the game downloaded for that server | The player does not join |
+| Joining a server, including mods the game downloaded for that server, but not `server` side mods, which are not loaded there | The player does not join |
 | In a world, for a mod that only turned out to be needed while joining | The player is told to leave the world |
 
 **With an `endUserAgreement`** the window names both files and has a button for each. **Accept** stays inactive,

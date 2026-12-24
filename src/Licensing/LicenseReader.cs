@@ -22,6 +22,9 @@ namespace BetterMods.Licensing
         /// <summary>The mod's display name; its id when it has none.</summary>
         public string Name;
 
+        /// <summary>The <c>side</c> of its <c>modinfo.json</c> as written, or null when it has none.</summary>
+        public string Side;
+
         /// <summary>Null when there is no license to ask about: nothing declared, or <see cref="Problem"/>.</summary>
         public LicenseDeclaration Declaration;
 
@@ -208,6 +211,7 @@ namespace BetterMods.Licensing
             info.ModId = source.ModId;
             info.Version = source.Version ?? "";
             info.Name = DisplayName(strict) ?? source.ModId;
+            info.Side = source.Side;
             info.Dependencies = source.Dependencies;
 
             LicenseDeclaration declaration = LicenseRules.ParseDeclaration(strict, out problem);

@@ -95,6 +95,16 @@ namespace BetterMods.Tests
             Assert.False(info.Transient);
         }
 
+        [Theory]
+        [InlineData("{\"modid\":\"alpha\"}", null)]
+        [InlineData("{\"modid\":\"alpha\",\"side\":\"Server\"}", "Server")]
+        [InlineData("{modid:'alpha',Side:1}", "1")]
+        public void Side_IsReadAsWritten(string modInfo, string expected)
+        {
+            using ConfigTempFolder temp = new ConfigTempFolder();
+            Assert.Equal(expected, LicenseReader.Read(temp.Zip("a.zip", ("modinfo.json", modInfo))).Side);
+        }
+
         [Fact]
         public void Dependencies_AreRead()
         {

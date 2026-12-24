@@ -296,7 +296,7 @@ namespace BetterMods.Licensing
             if (connection.IsFaulted || connection.IsCanceled) return true;
 
             string folder = connection.IsCompleted ? ServerFolder(connection.Result) : null;
-            return LicenseRounds.Settle(() => Pending(folder), (pending, answered) => LicensePrompts.Ask(LicensePromptKind.ServerJoin, pending, answered),
+            return LicenseRounds.Settle(() => Pending(folder, onServer: true), (pending, answered) => LicensePrompts.Ask(LicensePromptKind.ServerJoin, pending, answered),
                 outcome => outcome.AllAllowed && Turns.IsCurrent(turn), () => Join(screenManager, connection, password));
         }
 
@@ -417,7 +417,7 @@ namespace BetterMods.Licensing
                 ClientMain game = RestartGate.GameOf(screen);
                 if (game == null || (reconnect && game.GetRedirect() != null)) return true;
 
-                List<LicenseInfo> pending = Pending(game.IsSingleplayer ? null : ServerFolder(game.Connectdata));
+                List<LicenseInfo> pending = game.IsSingleplayer ? Pending(null) : Pending(ServerFolder(game.Connectdata), onServer: true);
                 if (pending.Count == 0) return true;
 
                 // Until this is cleared the game asks again every frame and draws nothing.
@@ -491,17 +491,18 @@ namespace BetterMods.Licensing
         /// <summary>
         /// The copies the game would load now whose license is open. Of a server's folder that is also the
         /// newest copy of each mod, switched off or not: the server decides about those.
+        /// <paramref name="onServer"/>: for someone else's server, where server-side mods are not loaded.
         /// </summary>
-        private static List<LicenseInfo> Pending(string serverFolder)
+        private static List<LicenseInfo> Pending(string serverFolder, bool onServer = false)
         {
             try
             {
                 if (!ProfileStore.TryGetLiveDisabledMods(out List<string> disabled)) return new List<LicenseInfo>();
 
-                List<LicenseInfo> loading = LicenseRules.WillLoad(LicenseStore.Installed(serverFolder), disabled, m => m.ModId, m => m.Version);
+                List<LicenseInfo> loading = LicenseRules.WillLoad(LicenseStore.Installed(serverFolder), disabled, onServer);
                 if (serverFolder != null)
                 {
-                    loading.AddRange(LicenseRules.WillLoad(LicenseStore.InFolder(serverFolder), new List<string>(), m => m.ModId, m => m.Version));
+                    loading.AddRange(LicenseRules.WillLoad(LicenseStore.InFolder(serverFolder), new List<string>(), onServer));
                 }
 
                 return loading.FindAll(LicenseStore.MustAsk);

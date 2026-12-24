@@ -201,5 +201,34 @@ namespace BetterMods.Tests
 
             Assert.Equal(2, LicenseRules.WillLoad(copies, new List<string>(), c => c[0], c => c[1]).Count);
         }
+
+        private static LicenseInfo Copy(string version, string side) => new LicenseInfo { ModId = "a", Version = version, Side = side };
+
+        [Theory]
+        [InlineData("server", false)]
+        [InlineData("Server", false)]
+        [InlineData("1", false)]
+        [InlineData("universal", true)]
+        [InlineData("client", true)]
+        [InlineData("Server, Client", true)]
+        [InlineData(null, true)]
+        [InlineData("everywhere", true)]
+        public void WillLoad_OnAServer_LeavesOutServerSideMods_SingleplayerDoesNot(string side, bool onServer)
+        {
+            LicenseInfo[] copies = { Copy("1.0.0", side) };
+
+            Assert.Equal(onServer ? copies : new LicenseInfo[0], LicenseRules.WillLoad(copies, new List<string>(), onServer: true));
+            Assert.Equal(copies, LicenseRules.WillLoad(copies, new List<string>(), onServer: false));
+        }
+
+        [Fact]
+        public void WillLoad_OnAServer_NewestIsServerSide_NoOlderCopyTakesItsPlace()
+        {
+            LicenseInfo older = Copy("1.0.0", "universal");
+            LicenseInfo newest = Copy("2.0.0", "server");
+
+            Assert.Empty(LicenseRules.WillLoad(new[] { older, newest }, new List<string>(), onServer: true));
+            Assert.Equal(new[] { older }, LicenseRules.WillLoad(new[] { older, newest }, new List<string> { "a@2.0.0" }, onServer: true));
+        }
     }
 }
