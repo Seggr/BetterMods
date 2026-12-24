@@ -1404,7 +1404,18 @@ namespace BetterMods.Gui
         private void CopySteamOptions()
         {
             bool copied = StartupOffer.CopySteamOptions(capi, out string headline, out string reason);
-            SingleComposer?.GetDynamicText(NoticeKey)?.SetNewText(headline);
+
+            GuiElementDynamicText notice = SingleComposer?.GetDynamicText(NoticeKey);
+            if (notice != null)
+            {
+                // The text is drawn at once, with the font of that moment. The line's own font goes back
+                // afterwards, so what an export writes there later keeps its colour.
+                CairoFont own = notice.Font;
+                notice.Font = own.Clone().WithColor(copied ? GuiStyle.SuccessTextColor : GuiStyle.ErrorTextColor);
+                notice.SetNewText(headline);
+                notice.Font = own;
+            }
+
             if (!copied) capi.ShowChatMessage("[BetterMods] " + StartupOffer.SteamFailureText(reason).Replace("<", "&lt;").Replace(">", "&gt;"));
             capi.Gui.PlaySound("menubutton");
         }
