@@ -13,6 +13,10 @@ namespace BetterMods.Gui
     /// </summary>
     public sealed class LongWordBreaks
     {
+        /// <summary>The most characters that count as one letter with its marks.</summary>
+        private const int LongestLetter = 32;
+
+        private readonly bool wrapsAnywhere;
         private readonly double limit;
         private readonly Func<string, double> measure;
 
@@ -24,9 +28,14 @@ namespace BetterMods.Gui
 
         /// <param name="boxWidth">Of the box the text is drawn in, in the units of <paramref name="measure"/>.</param>
         /// <param name="measure">Has to grow with the text.</param>
-        public LongWordBreaks(double boxWidth, Func<string, double> measure)
+        /// <param name="wrapsAnywhere">
+        /// The game wraps after any character in the current language. It loses none then, and breaks of ours would only
+        /// leave lines half empty, so there are none.
+        /// </param>
+        public LongWordBreaks(double boxWidth, Func<string, double> measure, bool wrapsAnywhere)
         {
             this.measure = measure;
+            this.wrapsAnywhere = wrapsAnywhere;
 
             // Less than the box: the game also cuts a word that is exactly as wide, and rounds the box.
             limit = boxWidth * 0.98 - 2.0;
@@ -42,7 +51,7 @@ namespace BetterMods.Gui
         public List<string> Break(string line)
         {
             List<string> pieces = new List<string>();
-            if (!HasLongWord(line))
+            if (wrapsAnywhere || !HasLongWord(line))
             {
                 pieces.Add(line);
                 return pieces;
@@ -158,11 +167,14 @@ namespace BetterMods.Gui
             return ModUpdateRules.CutPoint(text, count + 1) - 1;
         }
 
-        /// <summary>The first letter with its marks, for a box that is too narrow even for that.</summary>
+        /// <summary>
+        /// The first letter with its marks, for a box that is too narrow even for that; of endless marks only the first.
+        /// There is always a place to cut in front of a surrogate pair, so the end of that is never inside one.
+        /// </summary>
         private static int FirstLetter(string line, int start, int end)
         {
             int count = 1;
-            while (start + count < end && CutPoint(line, start, count) != count) count++;
+            while (count < LongestLetter && start + count < end && CutPoint(line, start, count) != count) count++;
             return count;
         }
     }

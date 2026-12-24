@@ -265,7 +265,9 @@ namespace BetterMods.Gui
 
         private static LongWordBreaks BreaksFor(CairoFont font, double width)
         {
-            return new LongWordBreaks(GuiElement.scaled(width), text => font.GetTextExtents(text).Width);
+            // Where RichTextComponent gets it.
+            bool wrapsAnywhere = Lang.AvailableLanguages[Lang.CurrentLocale].LineBreakBehavior == EnumLinebreakBehavior.AfterCharacter;
+            return new LongWordBreaks(GuiElement.scaled(width), text => font.GetTextExtents(text).Width, wrapsAnywhere);
         }
 
         private string Blocked(IReadOnlyList<string> headings) => Broken(LicensePromptText.AcceptBlockedVtml(headings));

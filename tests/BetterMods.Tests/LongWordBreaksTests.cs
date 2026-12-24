@@ -29,7 +29,7 @@ namespace BetterMods.Tests
             return width;
         }
 
-        private static LongWordBreaks Breaks(double box = Box) => new LongWordBreaks(box, Width);
+        private static LongWordBreaks Breaks(double box = Box) => new LongWordBreaks(box, Width, wrapsAnywhere: false);
 
         private static string Repeat(string text, int count) => string.Concat(Enumerable.Repeat(text, count));
 
@@ -160,6 +160,36 @@ namespace BetterMods.Tests
             Assert.Equal(new[] { "\u0e02\u0e49", "\U0001F600", "x" }, Breaks(5.0).Break("\u0e02\u0e49\U0001F600x"));
         }
 
+        /// <summary>Japanese and Korean: the game fills each line by itself, and breaks in between would leave holes.</summary>
+        [Fact]
+        public void WhereTheGameWrapsAnywhere_ThereAreNoBreaks()
+        {
+            string text = Repeat("\u8bb8", 20) + " " + Repeat("\u8bb8", 38) + " " + Repeat("\u8bb8", 60);
+
+            Assert.Equal(text, Assert.Single(new LongWordBreaks(43.0, line => line.Length, wrapsAnywhere: true).Break(text)));
+            Assert.True(new LongWordBreaks(43.0, line => line.Length, wrapsAnywhere: false).Break(text).Count > 1);
+        }
+
+        [Fact]
+        public void EndlessMarks_AreNotOneLetter()
+        {
+            // A font that gives each mark a width of its own.
+            LongWordBreaks breaks = new LongWordBreaks(43.0, line => line.Length, wrapsAnywhere: false);
+            string text = "e" + new string('\u0301', 300000);
+            List<string> pieces = breaks.Break(text);
+
+            Assert.Equal(text, string.Concat(pieces));
+            Assert.Equal(32, pieces[0].Length);
+            Assert.All(pieces, piece => Assert.True(piece.Length < 43));
+        }
+
+        [Fact]
+        public void ALetterAtTheCap_LeavesThePairBehindItWhole()
+        {
+            string letter = "e" + new string('\u0301', 30);
+            Assert.Equal(new[] { letter, "\U0001F600" }, Breaks(5.0).Break(letter + "\U0001F600"));
+        }
+
         [Fact]
         public void AWholeLicenseWithoutASpace_IsNotMeasuredOverAndOver()
         {
@@ -168,7 +198,7 @@ namespace BetterMods.Tests
             {
                 measured += text.Length;
                 return Width(text);
-            });
+            }, wrapsAnywhere: false);
 
             string license = Repeat("\u8bb8", 300000);
             Assert.Equal(license, string.Concat(breaks.Break(license)));
