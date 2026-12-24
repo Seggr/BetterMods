@@ -63,7 +63,8 @@ BetterMods finds them by name.
 | `LICENSE.en.txt` | `LICENSE.de.txt` | `LICENSE.pt-br.txt` |
 
 - Upper and lower case do not matter. The extension is what follows the last dot, and it has to be the same.
-- The rules for the English texts apply here too: plain text, UTF-8, at most 1 MB.
+- **Save translations as UTF-8**, not in an older encoding such as Windows-1251 or GBK (UTF-16 works with a
+  byte-order mark). Otherwise the same rules apply as for the English texts: plain text, at most 1 MB.
 - Every other name, such as `LICENSE.old.txt`, is ignored.
 
 **Which one is shown** follows the language the game is set to. The window has no language choice and does not say
@@ -97,7 +98,10 @@ Each text is looked up on its own, so you can translate the license and leave th
 | `ja` | Japanese | `vi` | Vietnamese |
 | `zh-cn` | Chinese (Simplified) | `zh-tw` | Chinese (Traditional) |
 
-**A broken translation** (empty, too large, not a text file) is not shown, and the player gets the English text.
+**Arabic is hard to read.** The game draws Arabic letters unjoined and from left to right, in every text and also here.
+A player whose game is set to Arabic gets your `ar` file all the same, so think about whether to ship one.
+
+**A broken translation** (empty, too large, not a text file, or not valid UTF-8) is not shown, and the player gets the English text.
 `client-main.log` has one error with your mod id, version, the file and the reason. A broken *English* file is
 [a broken declaration](#when-something-is-wrong), whatever translations there are.
 
