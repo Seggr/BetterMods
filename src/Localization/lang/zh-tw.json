@@ -984,6 +984,7 @@
   "To start the game from Steam: add Vintagestory.exe as a non-Steam game, open its Properties and set Target to {0}. Leave Start In on the game folder. Then use Copy Steam launch options and paste into Launch Options. The README has every step.": "從 Steam 啟動遊戲：將 Vintagestory.exe 新增為非 Steam 遊戲，開啟其內容，把「目標」設為 {0}。「開始位置」保持為遊戲資料夾。然後使用「複製 Steam 啟動選項」並貼到「啟動選項」。完整步驟請見 README。",
   "could not install the startup hook: {0}": "無法安裝啟動掛鉤：{0}",
   "Copied. In Steam: set Target to cmd.exe, paste into Launch Options. All steps: BetterMods README.": "已複製。在 Steam 中：將「目標」設為 cmd.exe，貼到「啟動選項」。完整步驟：BetterMods README。",
+  "Could not copy the Steam launch options": "無法複製 Steam 啟動選項",
   "Could not copy the Steam launch options: {0}": "無法複製 Steam 啟動選項：{0}",
   "the clipboard could not be set": "無法寫入剪貼簿",
   "Already fixing the dependencies of {0} - wait for it to finish": "正在修復 {0} 的相依性 - 請等待完成",

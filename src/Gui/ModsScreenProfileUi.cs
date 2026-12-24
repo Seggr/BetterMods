@@ -1699,11 +1699,11 @@ namespace BetterMods.Gui
         /// </summary>
         private static void CopySteamOptions(GuiScreenMods screen)
         {
-            bool copied = Startup.StartupOffer.CopySteamOptions(null, out string message);
-            ModUpdateService.ReportSummary(message, isError: !copied);
+            bool copied = Startup.StartupOffer.CopySteamOptions(null, out string headline, out string reason);
+            ModUpdateService.ReportSummary(copied ? headline : Startup.StartupOffer.SteamFailureText(reason), isError: !copied);
 
-            if (copied) BetterModsToast.ShowInfo(message);
-            else BetterModsToast.ShowError(message, null, null);
+            if (copied) BetterModsToast.ShowInfo(headline);
+            else BetterModsToast.ShowError(headline, reason, null);
 
             screen?.ElementComposer?.Api?.Gui.PlaySound("menubutton");
         }

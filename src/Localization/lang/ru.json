@@ -1158,6 +1158,7 @@
   "To start the game from Steam: add Vintagestory.exe as a non-Steam game, open its Properties and set Target to {0}. Leave Start In on the game folder. Then use Copy Steam launch options and paste into Launch Options. The README has every step.": "Чтобы запускать игру из Steam: добавьте Vintagestory.exe как стороннюю игру, откройте её свойства и укажите в поле «Расположение» {0}. В поле «Рабочая папка» оставьте папку игры. Затем нажмите «Скопировать параметры запуска Steam» и вставьте в поле «Параметры запуска». Все шаги есть в README.",
   "could not install the startup hook: {0}": "не удалось установить хук запуска: {0}",
   "Copied. In Steam: set Target to cmd.exe, paste into Launch Options. All steps: BetterMods README.": "Скопировано. В Steam: «Расположение» - cmd.exe, вставьте в «Параметры запуска». Шаги: README.",
+  "Could not copy the Steam launch options": "Не удалось скопировать параметры запуска Steam",
   "Could not copy the Steam launch options: {0}": "Не удалось скопировать параметры запуска Steam: {0}",
   "the clipboard could not be set": "не удалось скопировать в буфер обмена",
   "Already fixing the dependencies of {0} - wait for it to finish": "Зависимости мода {0} уже исправляются - дождитесь окончания",

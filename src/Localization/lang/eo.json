@@ -1072,6 +1072,7 @@
   "To start the game from Steam: add Vintagestory.exe as a non-Steam game, open its Properties and set Target to {0}. Leave Start In on the game folder. Then use Copy Steam launch options and paste into Launch Options. The README has every step.": "Por lanĉi la ludon el Steam: aldonu Vintagestory.exe kiel ludon ekster Steam, malfermu ĝiajn ecojn kaj metu {0} en Target. Lasu la ludan dosierujon en Start In. Poste uzu «Kopii lanĉopciojn por Steam» kaj algluu en Launch Options. Ĉiuj paŝoj estas en README.",
   "could not install the startup hook: {0}": "ne eblis instali la lanĉan hokon: {0}",
   "Copied. In Steam: set Target to cmd.exe, paste into Launch Options. All steps: BetterMods README.": "Kopiite. En Steam: metu cmd.exe en Target, algluu en Launch Options. Paŝoj: README de BetterMods.",
+  "Could not copy the Steam launch options": "Ne eblis kopii la lanĉopciojn por Steam",
   "Could not copy the Steam launch options: {0}": "Ne eblis kopii la lanĉopciojn por Steam: {0}",
   "the clipboard could not be set": "ne eblis kopii al la tondujo",
   "Already fixing the dependencies of {0} - wait for it to finish": "Jam riparas la dependaĵojn de {0} - atendu, ĝis tio finiĝos",

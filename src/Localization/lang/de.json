@@ -1071,6 +1071,7 @@
   "To start the game from Steam: add Vintagestory.exe as a non-Steam game, open its Properties and set Target to {0}. Leave Start In on the game folder. Then use Copy Steam launch options and paste into Launch Options. The README has every step.": "So startest du das Spiel über Steam: Füge Vintagestory.exe als Steam-fremdes Spiel hinzu, öffne die Eigenschaften und setze Ziel auf {0}. Lass \"Ausführen in\" auf dem Spielordner. Dann nutze \"Steam-Startoptionen kopieren\" und füge sie bei Startoptionen ein. Alle Schritte stehen in der README.",
   "could not install the startup hook: {0}": "der Startup-Hook konnte nicht installiert werden: {0}",
   "Copied. In Steam: set Target to cmd.exe, paste into Launch Options. All steps: BetterMods README.": "Kopiert. In Steam: Ziel auf cmd.exe setzen, bei Startoptionen einfügen. Schritte: BetterMods-README.",
+  "Could not copy the Steam launch options": "Die Steam-Startoptionen konnten nicht kopiert werden",
   "Could not copy the Steam launch options: {0}": "Die Steam-Startoptionen konnten nicht kopiert werden: {0}",
   "the clipboard could not be set": "die Zwischenablage konnte nicht gesetzt werden",
   "Already fixing the dependencies of {0} - wait for it to finish": "Die Abhängigkeiten von {0} werden bereits aufgelöst - warte, bis das fertig ist",

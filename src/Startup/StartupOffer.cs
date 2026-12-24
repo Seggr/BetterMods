@@ -226,21 +226,23 @@ namespace BetterMods.Startup
         /// <summary>
         /// The click on "Copy Steam launch options". Installs or updates the hook file, then puts the
         /// arguments the desktop shortcut would run (<see cref="DesktopShortcut.CmdArguments"/>) on the
-        /// clipboard. True when they are there; <paramref name="message"/> is the one line to show either
-        /// way. The result is only returned, never kept: <see cref="LastError"/> and
-        /// <see cref="LastSucceeded"/> are Add Shortcut's. <paramref name="capi"/> in a world, null in the
-        /// main menu. Never throws.
+        /// clipboard. True when they are there. <paramref name="headline"/> is the one line to show either
+        /// way; <paramref name="reason"/> is why it failed, uncut (null after a success), and
+        /// <see cref="SteamFailureText"/> puts the two in one text. The result is only returned, never kept:
+        /// <see cref="LastError"/> and <see cref="LastSucceeded"/> are Add Shortcut's.
+        /// <paramref name="capi"/> in a world, null in the main menu. Never throws.
         /// </summary>
-        public static bool CopySteamOptions(ICoreClientAPI capi, out string message)
+        public static bool CopySteamOptions(ICoreClientAPI capi, out string headline, out string reason)
         {
             TrMessage error;
+            reason = null;
 
             try
             {
                 if (TryCopySteamOptions(capi, out error))
                 {
                     // tr: one line in a dialog, a second one overlaps the buttons; Target and Launch Options are fields in Steam: use the words Steam uses in your language; max 100
-                    message = Tr.T("Copied. In Steam: set Target to cmd.exe, paste into Launch Options. All steps: BetterMods README.");
+                    headline = Tr.T("Copied. In Steam: set Target to cmd.exe, paste into Launch Options. All steps: BetterMods README.");
                     return true;
                 }
             }
@@ -251,9 +253,13 @@ namespace BetterMods.Startup
 
             if (string.IsNullOrWhiteSpace(error?.English)) error = Tr.Both(() => Tr.T("unknown error"));
             StartupLog.Warning("[BetterMods] Copy Steam launch options failed: " + error.English);
-            message = Tr.T("Could not copy the Steam launch options: {0}", Updates.ModUpdateRules.DisplayLine(error.Local, 160)); // tr: {0} is the reason
+            headline = Tr.T("Could not copy the Steam launch options");
+            reason = error.Local;
             return false;
         }
+
+        /// <summary>A failed <see cref="CopySteamOptions"/> with its reason, for where both go in one text.</summary>
+        public static string SteamFailureText(string reason) => Tr.T("Could not copy the Steam launch options: {0}", reason); // tr: {0} is the reason
 
         private static bool TryCopySteamOptions(ICoreClientAPI capi, out TrMessage error)
         {

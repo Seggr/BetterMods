@@ -1398,12 +1398,14 @@ namespace BetterMods.Gui
 
         /// <summary>
         /// BetterMods' own card's "Copy Steam launch options". Nothing on the card changes, so the outcome
-        /// only takes over the notice line until the next recompose, like an export's.
+        /// only takes over the notice line until the next recompose, like an export's. The line has no room
+        /// for the reason of a failure, which goes to the chat.
         /// </summary>
         private void CopySteamOptions()
         {
-            StartupOffer.CopySteamOptions(capi, out string message);
-            SingleComposer?.GetDynamicText(NoticeKey)?.SetNewText(message);
+            bool copied = StartupOffer.CopySteamOptions(capi, out string headline, out string reason);
+            SingleComposer?.GetDynamicText(NoticeKey)?.SetNewText(headline);
+            if (!copied) capi.ShowChatMessage("[BetterMods] " + StartupOffer.SteamFailureText(reason).Replace("<", "&lt;").Replace(">", "&gt;"));
             capi.Gui.PlaySound("menubutton");
         }
 

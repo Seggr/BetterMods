@@ -50,6 +50,10 @@ namespace BetterMods.Gui
     internal static class BetterModsToast
     {
         internal const int MaxToasts = 3;
+
+        /// <summary>Longest detail shown, characters: a failure reason with a file path in it ends in what went wrong.</summary>
+        private const int MaxDetailChars = 300;
+
         internal const double InfoSeconds = 5.0;
         internal const double ErrorSeconds = 10.0;
         private const double FadeSeconds = 0.4;
@@ -130,7 +134,7 @@ namespace BetterMods.Gui
                 {
                     Kind = kind,
                     Text = line,
-                    Detail = string.IsNullOrWhiteSpace(detail) ? null : ModUpdateRules.DisplayLine(detail, 160),
+                    Detail = string.IsNullOrWhiteSpace(detail) ? null : ModUpdateRules.DisplayLine(detail, MaxDetailChars),
                     OnClick = onClick,
                     Remaining = seconds
                 };
