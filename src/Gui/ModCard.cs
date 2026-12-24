@@ -117,6 +117,12 @@ namespace BetterMods.Gui
         /// <summary>What the button says, translated: go by <see cref="Kind"/>, <see cref="Busy"/> and <see cref="UpdateVersion"/>.</summary>
         public string Label { get; }
 
+        /// <summary>
+        /// A shorter <see cref="Label"/> for a classic card, where a label is cut at a fixed width; the "..." menu keeps the
+        /// full one. Null when they are the same.
+        /// </summary>
+        public string CardLabel { get; init; }
+
         /// <summary>It is running right now: "Updating..." (<see cref="ModCardActionKind.Update"/>) or "Fixing..." (<see cref="ModCardActionKind.FixDependencies"/>).</summary>
         public bool Busy { get; init; }
 
@@ -418,7 +424,7 @@ namespace BetterMods.Gui
                     continue;
                 }
 
-                texts[i] = ModCellLayout.Elide(state.Buttons[i].Label, font, maxLabel);
+                texts[i] = ModCellLayout.Elide(state.Buttons[i].CardLabel ?? state.Buttons[i].Label, font, maxLabel);
                 widths[i] = font.GetTextExtents(texts[i]).XAdvance + 2.0 * pad;
             }
 

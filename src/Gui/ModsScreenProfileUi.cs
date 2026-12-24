@@ -1531,6 +1531,7 @@ namespace BetterMods.Gui
                 OpenPage = modId => OpenModPage(screen, modId),
                 FixDependencies = target => FixDependencies(screen, target),
                 AddShortcut = () => AddShortcut(screen),
+                CopySteamOptions = () => CopySteamOptions(screen),
                 OpenConfig = configs => OpenConfigEditor(screen, configs),
                 PurgeVersions = PurgeExclusion(group, out _) == null ? target => PurgeUnusedVersions(screen, target) : null,
                 ToggleDiagnostics = () => ToggleDiagnostics(screen),
@@ -1689,6 +1690,22 @@ namespace BetterMods.Gui
             Startup.StartupOffer.AddShortcut();
             screen?.ElementComposer?.Api?.Gui.PlaySound("menubutton");
             RebuildDeferred(screen);
+        }
+
+        /// <summary>
+        /// BetterMods' own card's "Copy Steam launch options". The outcome goes on the header's status line
+        /// (which rebuilds the screen on the next frame) and in a toast, since the native header may not show
+        /// the status line at all.
+        /// </summary>
+        private static void CopySteamOptions(GuiScreenMods screen)
+        {
+            bool copied = Startup.StartupOffer.CopySteamOptions(null, out string message);
+            ModUpdateService.ReportSummary(message, isError: !copied);
+
+            if (copied) BetterModsToast.ShowInfo(message);
+            else BetterModsToast.ShowError(message, null, null);
+
+            screen?.ElementComposer?.Api?.Gui.PlaySound("menubutton");
         }
 
         /// <summary>

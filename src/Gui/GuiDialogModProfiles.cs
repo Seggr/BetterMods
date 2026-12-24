@@ -524,6 +524,7 @@ namespace BetterMods.Gui
                 OpenPage = OpenModPage,
                 FixDependencies = FixDependencies,
                 AddShortcut = AddShortcut,
+                CopySteamOptions = CopySteamOptions,
                 OpenConfig = configs => GuiDialogConfigEditor.Open(capi, configs),
                 CanDownload = false,
                 Dependencies = DependencyFixService.BuildView(groups)
@@ -1393,6 +1394,17 @@ namespace BetterMods.Gui
             showShortcutResult = true;
             capi.Gui.PlaySound("menubutton");
             RecomposeDeferred();
+        }
+
+        /// <summary>
+        /// BetterMods' own card's "Copy Steam launch options". Nothing on the card changes, so the outcome
+        /// only takes over the notice line until the next recompose, like an export's.
+        /// </summary>
+        private void CopySteamOptions()
+        {
+            StartupOffer.CopySteamOptions(capi, out string message);
+            SingleComposer?.GetDynamicText(NoticeKey)?.SetNewText(message);
+            capi.Gui.PlaySound("menubutton");
         }
 
         private static string ApplyLabel => ModsScreenProfileUi.ApplyButtonLabel;

@@ -41,6 +41,12 @@ namespace BetterMods.Gui
         public Action AddShortcut;
 
         /// <summary>
+        /// BetterMods' own card's "Copy Steam launch options": the surface runs
+        /// <see cref="Startup.StartupOffer.CopySteamOptions"/> and shows its message. Null for no button.
+        /// </summary>
+        public Action CopySteamOptions;
+
+        /// <summary>
         /// Opens the config editor for a mod's files. The card shows "Settings" only when the session's
         /// config list (<see cref="Config.ConfigCatalogCache"/>) has at least one file for the mod -
         /// BetterMods' own card always (<see cref="Config.OwnSettings"/>). Null for no button.
@@ -196,6 +202,13 @@ namespace BetterMods.Gui
                     ModCard.AddButton(cell, StartupOffer.CanAdd
                         ? new ModCardButton(StartupOffer.ButtonLabel, ModCardButtonPriority.Normal, ModCardButtonStyle.Button, addShortcut, ModCardActionKind.AddShortcut)
                         : new ModCardButton(StartupOffer.ButtonLabel, ModCardButtonPriority.Optional, ModCardButtonStyle.DisabledButton, null, ModCardActionKind.AddShortcut));
+
+                    // Optional: on a narrow card it goes before Settings, Fix dependencies and the update
+                    // action. The README has the same text to type.
+                    if (actions.CopySteamOptions != null && StartupOffer.CanCopySteamOptions)
+                    {
+                        ModCard.AddButton(cell, new ModCardButton(StartupOffer.SteamButtonLabel, ModCardButtonPriority.Optional, ModCardButtonStyle.Button, actions.CopySteamOptions, ModCardActionKind.CopySteamOptions) { CardLabel = StartupOffer.SteamCardLabel });
+                    }
                 }
 
                 // The mod's config files. Normal priority: it outlasts the mod page link and sits left of
