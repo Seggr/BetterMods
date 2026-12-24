@@ -111,6 +111,10 @@
          HookModLocator, which needs the rest of the hook's framework-only sources to compile).
          Nothing here calls the hook's IO paths. -->
     <Compile Include="..\..\src\Startup\EarlyLoadRules.cs" Link="Startup\EarlyLoadRules.cs" />
+    <Compile Include="..\..\src\Licensing\LicenseRules.cs" Link="Licensing\LicenseRules.cs" />
+    <Compile Include="..\..\src\Licensing\LicenseReader.cs" Link="Licensing\LicenseReader.cs" />
+    <Compile Include="..\..\src\Licensing\LicenseRecords.cs" Link="Licensing\LicenseRecords.cs" />
+    <Compile Include="..\..\src\Licensing\LicensePromptText.cs" Link="Licensing\LicensePromptText.cs" />
     <Compile Include="..\..\BetterModsHook\HookModLocator.cs" Link="Hook\HookModLocator.cs" />
     <Compile Include="..\..\BetterModsHook\HookPaths.cs" Link="Hook\HookPaths.cs" />
     <Compile Include="..\..\BetterModsHook\HookLog.cs" Link="Hook\HookLog.cs" />

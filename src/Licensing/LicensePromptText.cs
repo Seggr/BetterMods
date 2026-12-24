@@ -1,0 +1,266 @@
+using System;
+using System.Collections.Generic;
+using System.Text;
+using BetterMods.Localization;
+using BetterMods.Updates;
+
+namespace BetterMods.Licensing
+{
+    /// <summary>Why a license is being asked about, which decides what declining it means.</summary>
+    public enum LicensePromptKind
+    {
+        /// <summary>Installing or updating it. Declined or closed: not installed.</summary>
+        Install,
+
+        /// <summary>Switching it on in a profile. Declined or closed: stays off.</summary>
+        Enable,
+
+        /// <summary>Choosing another installed version. Declined or closed: nothing changes.</summary>
+        SelectVersion,
+
+        /// <summary>Applying a profile that has it on. Declined: applied with it off. Closed: not applied.</summary>
+        Profile,
+
+        /// <summary>The game started with it on. Declined: switched off. Closed: nothing changes.</summary>
+        StartUp,
+
+        /// <summary>Starting a world with it on. Declined: switched off, the world starts. Closed: the world does not start.</summary>
+        WorldStart,
+
+        /// <summary>Joining a server with it. Declined or closed: no join.</summary>
+        ServerJoin,
+
+        /// <summary>It is already running in the open world. Declined or closed: the player is told how to stop using it.</summary>
+        Loaded
+    }
+
+    /// <summary>The answer to one license prompt.</summary>
+    public enum LicenseAnswer
+    {
+        /// <summary>Escape, Cancel, Not now, or something else took the window's place. Never recorded.</summary>
+        Closed,
+
+        Decline,
+
+        Accept
+    }
+
+    /// <summary>One page of the license texts: the heading of its document and a piece of its text, both VTML.</summary>
+    public sealed class LicensePage
+    {
+        public string Heading;
+        public string Body;
+    }
+
+    /// <summary>
+    /// Everything a license prompt says, and how its texts are cut into pages. Mod names, types and license
+    /// texts come from mod authors: all of them are shown as plain text, never as markup. Pure.
+    /// </summary>
+    public static class LicensePromptText
+    {
+        /// <summary>How many average characters fit on a line of the license text; a wide (CJK) character counts twice.</summary>
+        public const int Columns = 76;
+
+        /// <summary>Most lines on one page. The page scrolls; this only keeps it well below the largest texture the game can draw.</summary>
+        public const int MaxLines = 120;
+
+        // ---------------------------------------------------------------- the window
+
+        /// <summary><paramref name="total"/> below two: just the title.</summary>
+        public static string Title(int number, int total)
+        {
+            return total > 1
+                ? Tr.T("Mod license ({0} of {1})", number, total) // tr: window title; the license of a mod; counts the licenses to answer
+                : Tr.T("Mod license"); // tr: window title
+        }
+
+        /// <summary>Which mod, what kind of license, whether it changed, and what declining does.</summary>
+        public static string HeaderVtml(LicenseInfo info, LicensePromptKind kind, bool changed)
+        {
+            StringBuilder header = new StringBuilder();
+            header.Append("<strong>").Append(Line(NameOf(info), 90)).Append("</strong>\n");
+            header.Append(Tr.T("License type: {0}", Line(info.Declaration.Type, 80)));
+            if (changed) header.Append('\n').Append(Tr.T("The license of this mod has changed since you last accepted it."));
+            header.Append('\n').Append(DeclineMeans(kind));
+            return header.ToString();
+        }
+
+        /// <summary>"Name 1.2.3", not escaped.</summary>
+        public static string NameOf(LicenseInfo info)
+        {
+            string name = string.IsNullOrWhiteSpace(info.Name) ? info.ModId : info.Name;
+            return string.IsNullOrEmpty(info.Version) ? name : name + " " + info.Version;
+        }
+
+        private static string DeclineMeans(LicensePromptKind kind)
+        {
+            switch (kind)
+            {
+                case LicensePromptKind.Install: return Tr.T("If you decline, it is not installed."); // tr: "it" is a mod
+                case LicensePromptKind.Enable: return Tr.T("If you decline, it stays switched off."); // tr: "it" is a mod
+                case LicensePromptKind.SelectVersion: return Tr.T("If you decline, the version is not changed."); // tr: of a mod
+                case LicensePromptKind.Profile: return Tr.T("If you decline, the profile is applied with this mod switched off.");
+                case LicensePromptKind.ServerJoin: return Tr.T("If you decline, you do not join the server.");
+                case LicensePromptKind.Loaded: return Tr.T("It is running in this world. If you decline, leave the world to stop using it."); // tr: "it" is a mod
+                default: return Tr.T("If you decline, it is switched off."); // tr: "it" is a mod
+            }
+        }
+
+        /// <summary>The third button, or null where closing the window means the same as declining.</summary>
+        public static string CloseLabel(LicensePromptKind kind)
+        {
+            switch (kind)
+            {
+                case LicensePromptKind.StartUp: return Tr.T("Not now");
+                case LicensePromptKind.Profile:
+                case LicensePromptKind.WorldStart: return Tr.T("Cancel");
+                default: return null;
+            }
+        }
+
+        // ---------------------------------------------------------------- the texts
+
+        /// <summary>
+        /// The license, then the end user agreement, each starting on a page of its own. Never empty.
+        /// <paramref name="maxLines"/> is lowered on a large GUI scale.
+        /// </summary>
+        public static List<LicensePage> Pages(LicenseInfo info, int columns = Columns, int maxLines = MaxLines)
+        {
+            List<LicensePage> pages = new List<LicensePage>();
+            Add(pages, Tr.T("License ({0})", Line(info.Declaration.BaseLicense, 80)), info.BaseText, columns, maxLines); // tr: heading; {0} is a file name
+            if (info.AgreementText != null)
+            {
+                Add(pages, Tr.T("End user license agreement ({0})", Line(info.Declaration.EndUserAgreement, 80)), info.AgreementText, columns, maxLines); // tr: heading; {0} is a file name
+            }
+
+            return pages;
+        }
+
+        private static void Add(List<LicensePage> pages, string heading, string text, int columns, int maxLines)
+        {
+            foreach (string page in Split(text, columns, maxLines))
+            {
+                pages.Add(new LicensePage { Heading = heading, Body = Vtml(page) });
+            }
+        }
+
+        /// <summary>
+        /// The text in pieces of at most <paramref name="maxLines"/> lines of <paramref name="columns"/>
+        /// characters, cut at line ends - inside a line only when that line alone does not fit. Joined with
+        /// <c>\n</c> where a line ended, the pieces are the text again.
+        /// </summary>
+        public static List<string> Split(string text, int columns, int maxLines)
+        {
+            columns = Math.Max(10, columns);
+            maxLines = Math.Max(1, maxLines);
+
+            List<string> pages = new List<string>();
+            StringBuilder page = new StringBuilder();
+            int used = 0;
+
+            void EndPage()
+            {
+                pages.Add(page.ToString());
+                page.Clear();
+                used = 0;
+            }
+
+            foreach (string line in (text ?? "").Split('\n'))
+            {
+                string rest = line;
+                int height = Height(rest, columns);
+
+                if (used > 0 && used + height > maxLines) EndPage();
+                while (height > maxLines)
+                {
+                    int cut = ModUpdateRules.CutPoint(rest, FitLength(rest, columns * maxLines));
+                    page.Append(rest, 0, cut);
+                    EndPage();
+                    rest = rest.Substring(cut);
+                    height = Height(rest, columns);
+                }
+
+                if (used > 0) page.Append('\n');
+                page.Append(rest);
+                used += height;
+            }
+
+            if (used > 0 || pages.Count == 0) EndPage();
+            return pages;
+        }
+
+        private static int Height(string line, int columns)
+        {
+            int width = 0;
+            foreach (char c in line) width += Width(c);
+            return Math.Max(1, (width + columns - 1) / columns);
+        }
+
+        /// <summary>How many characters of <paramref name="line"/> fit into <paramref name="width"/>; at least one.</summary>
+        private static int FitLength(string line, int width)
+        {
+            int length = 0;
+            for (int used = 0; length < line.Length; length++)
+            {
+                used += Width(line[length]);
+                if (used > width) break;
+            }
+
+            return Math.Max(1, length);
+        }
+
+        /// <summary>From the Hangul letters on (U+1100, and all of CJK) a character is about as wide as it is high.</summary>
+        private static int Width(char c) => c >= 0x1100 && c <= 0x11FF || c >= 0x2E80 ? 2 : 1;
+
+        /// <summary>
+        /// Text from a mod as a VTML body that shows it as it is: line breaks and spaces kept, <c>&lt;</c> and
+        /// <c>&gt;</c> escaped, so there is no tag in it, hence no link and no formatting. (VTML does not
+        /// decode <c>&amp;amp;</c>, so a plain <c>&amp;</c> stays.)
+        /// </summary>
+        public static string Vtml(string text)
+        {
+            return ModUpdateRules.DisplayVtml((text ?? "").Replace("\t", "    ")).Replace("<", "&lt;").Replace(">", "&gt;");
+        }
+
+        private static string Line(string text, int maxLength)
+        {
+            return ModUpdateRules.DisplayLine(text, maxLength).Replace("<", "&lt;").Replace(">", "&gt;");
+        }
+
+        // ---------------------------------------------------------------- outcomes
+
+        /// <summary>Why something was not installed, after "Could not install x: " and the like.</summary>
+        public static string DeclinedReason => Tr.T("you declined its license"); // tr: why a mod was not installed or switched on
+
+        public static string NotInstalled(string mods) => Tr.T("Not installed, because you declined the license: {0}", mods); // tr: {0} lists mods
+
+        public static string SwitchedOff(string mods) => Tr.T("Switched off, because you declined the license: {0}", mods); // tr: {0} lists mods
+
+        public static string NotSwitchedOff(string mods, string reason)
+        {
+            return Tr.T("Could not switch off {0}: {1}. You declined the license, so switch it off on the Mods screen.", mods, reason); // tr: {0} lists mods, {1} the reason
+        }
+
+        public static string NotReloaded(string mods)
+        {
+            return Tr.T("The world was not reloaded, because you have not accepted the license of {0}. Leave to the main menu and start from there to be asked.", mods); // tr: {0} lists mods
+        }
+
+        public static string NotSaved(string reason)
+        {
+            return Tr.T("Your answer could not be saved ({0}), so you will be asked again the next time you start the game.", reason);
+        }
+
+        /// <summary>Several mods by name and version, on one line.</summary>
+        public static string List(IReadOnlyList<LicenseInfo> mods)
+        {
+            const int shown = 3;
+            List<string> names = new List<string>();
+            for (int i = 0; i < mods.Count && i < shown; i++) names.Add(ModUpdateRules.DisplayLine(NameOf(mods[i]), 60));
+
+            string joined = string.Join(", ", names);
+            int rest = mods.Count - shown;
+            return rest > 0 ? Tr.N(rest, "{1} and {0} more", "{1} and {0} more", joined) : joined; // tr: {1} is a list of mods
+        }
+    }
+}
