@@ -58,28 +58,23 @@ namespace BetterMods.Licensing
         /// <summary>One file of the mod by its relative path; null when it is not there.</summary>
         private delegate Stream Opener(string relativePath);
 
+        /// <summary>
+        /// Every file of the mod with this relative path when upper and lower case do not count: its real path,
+        /// and what opens it.
+        /// </summary>
+        private delegate List<(string Path, Func<Stream> Open)> Finder(string relativePath);
+
         public static LicenseInfo Read(string path)
         {
             LicenseInfo info = new LicenseInfo { Path = path };
 
             try
             {
-                if (Directory.Exists(path))
-                {
-                    Read(info, relative =>
-                    {
-                        string file = Path.Combine(path, relative);
-                        return File.Exists(file) ? OpenShared(file) : null;
-                    });
-                    return info;
-                }
-
                 string extension = Path.GetExtension(path);
-                if (extension.Equals(".dll", StringComparison.OrdinalIgnoreCase) || extension.Equals(".cs", StringComparison.OrdinalIgnoreCase)) return info;
+                bool isLooseCode = extension.Equals(".dll", StringComparison.OrdinalIgnoreCase) || extension.Equals(".cs", StringComparison.OrdinalIgnoreCase);
+                if (isLooseCode && !Directory.Exists(path)) return info;
 
-                using FileStream stream = OpenShared(path);
-                using ZipArchive zip = new ZipArchive(stream, ZipArchiveMode.Read, leaveOpen: false);
-                Read(info, relative => FindEntry(zip, relative)?.Open());
+                OpenMod(path, (open, _) => Read(info, open));
             }
             catch (InvalidDataException e)
             {
@@ -91,6 +86,102 @@ namespace BetterMods.Licensing
             }
 
             return info;
+        }
+
+        /// <summary>
+        /// The texts of <paramref name="info"/>, which has a declaration, for a player of
+        /// <paramref name="language"/> (a code of the game). Each text is looked for on its own, and no other
+        /// translation is read. Where there is no usable one it is the English text. Never throws.
+        /// <para>
+        /// The mod may have been updated since <paramref name="info"/> was read. A translation only counts while the
+        /// English file next to it still has the text of <paramref name="info"/>, as that is what gets accepted.
+        /// </para>
+        /// </summary>
+        public static LicenseTexts ReadTexts(LicenseInfo info, string language)
+        {
+            LicenseTexts texts = LicenseTexts.English(info);
+            List<string> codes = LicenseTranslationRules.Codes(language);
+            if (codes.Count == 0) return texts;
+
+            try
+            {
+                OpenMod(info.Path, (open, find) =>
+                {
+                    Translate(texts, texts.License, "baseLicense", codes, open, find);
+                    if (texts.Agreement != null) Translate(texts, texts.Agreement, "endUserAgreement", codes, open, find);
+                });
+            }
+            catch (Exception e)
+            {
+                texts.Failure = "the mod's files cannot be read (" + e.Message + ")";
+            }
+
+            return texts;
+        }
+
+        /// <summary>Puts the best translation into <paramref name="document"/>. When that one is broken, English stays.</summary>
+        private static void Translate(LicenseTexts texts, LicenseDocument document, string field, List<string> codes, Opener open, Finder find)
+        {
+            foreach (string code in codes)
+            {
+                string wanted = LicenseTranslationRules.PathFor(document.EnglishFile, code);
+                List<(string Path, Func<Stream> Open)> files = wanted == null ? null : find(wanted);
+                if (files == null || files.Count == 0) continue;
+
+                if (ReadLicense(open, document.EnglishFile, out _) != document.EnglishText)
+                {
+                    texts.Failure = "the mod was changed after its license was read";
+                    return;
+                }
+
+                int chosen = files.Count == 1 ? 0 : files.FindIndex(file => file.Path == wanted);
+                string path = chosen < 0 ? wanted : files[chosen].Path;
+                string problem = "is there more than once, differing only in upper and lower case";
+                string text = chosen < 0 ? null : ReadTranslation(files[chosen].Open, out problem);
+
+                if (problem != null)
+                {
+                    texts.Problems.Add("the " + field + " translation '" + path + "' " + problem);
+                    return;
+                }
+
+                document.File = path;
+                document.Text = text;
+                document.Language = code;
+                return;
+            }
+        }
+
+        private static string ReadTranslation(Func<Stream> open, out string problem)
+        {
+            try
+            {
+                return ReadLicense(_ => open(), "", out problem, strict: true);
+            }
+            catch (InvalidDataException e)
+            {
+                // Only this entry of the zip: the English one could be read.
+                problem = "cannot be unpacked (" + e.Message + ")";
+                return null;
+            }
+        }
+
+        /// <summary>Gives <paramref name="read"/> access to the files of a zip or folder mod. Throws when that is not possible.</summary>
+        private static void OpenMod(string path, Action<Opener, Finder> read)
+        {
+            if (Directory.Exists(path))
+            {
+                read(relative =>
+                {
+                    string file = Path.Combine(path, relative);
+                    return File.Exists(file) ? OpenShared(file) : null;
+                }, relative => FindFiles(path, relative));
+                return;
+            }
+
+            using FileStream stream = OpenShared(path);
+            using ZipArchive zip = new ZipArchive(stream, ZipArchiveMode.Read, leaveOpen: false);
+            read(relative => FindEntry(zip, relative)?.Open(), relative => FindEntries(zip, relative));
         }
 
         private static void Read(LicenseInfo info, Opener open)
@@ -147,23 +238,32 @@ namespace BetterMods.Licensing
 
         private static string ReadLicense(Opener open, string field, string relativePath, out string problem)
         {
-            string text = ReadText(open, relativePath, LicenseRules.MaxTextBytes, out problem);
+            string text = ReadLicense(open, relativePath, out problem);
+            if (problem != null) problem = "the " + field + " file '" + relativePath + "' " + problem;
+            return text;
+        }
+
+        /// <summary>A usable text, line endings normalised; or null, and what is wrong with the file.</summary>
+        private static string ReadLicense(Opener open, string relativePath, out string problem, bool strict = false)
+        {
+            string text = ReadText(open, relativePath, LicenseRules.MaxTextBytes, out problem, strict);
             if (problem == null && text == null) problem = "is not in the mod";
             else if (problem == null && string.IsNullOrWhiteSpace(text)) problem = "is empty";
             else if (problem == null && text.Contains('\0')) problem = "is not a text file";
 
-            if (problem == null) return LicenseRules.NormalizeText(text);
-
-            problem = "the " + field + " file '" + relativePath + "' " + problem;
-            return null;
+            return problem == null ? LicenseRules.NormalizeText(text) : null;
         }
 
         /// <summary>
         /// A whole text file: UTF-8, or UTF-16 with a byte-order mark. Null when there is no such file, or
         /// with <paramref name="problem"/> when it is too large. The size is counted while reading: the one a
         /// zip states need not be true.
+        /// <para>
+        /// <paramref name="strict"/>: also a problem when the bytes are not in that encoding. Only for translations.
+        /// In an English file such bytes become U+FFFD, and that has to stay: it is in the fingerprints players accepted.
+        /// </para>
         /// </summary>
-        private static string ReadText(Opener open, string relativePath, int maxBytes, out string problem)
+        private static string ReadText(Opener open, string relativePath, int maxBytes, out string problem, bool strict = false)
         {
             problem = null;
 
@@ -184,9 +284,42 @@ namespace BetterMods.Licensing
                 bytes.Write(buffer, 0, read);
             }
 
+            if (strict) return Decode(bytes.GetBuffer(), (int)bytes.Length, out problem);
+
             bytes.Position = 0;
             using StreamReader reader = new StreamReader(bytes, Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
             return reader.ReadToEnd();
+        }
+
+        /// <summary>As <see cref="StreamReader"/> does it, which does not stay strict once it finds a byte-order mark.</summary>
+        private static string Decode(byte[] bytes, int length, out string problem)
+        {
+            problem = null;
+            Encoding[] marked =
+            {
+                // UTF-32 first: its little-endian mark starts with the one of UTF-16.
+                new UTF32Encoding(bigEndian: false, byteOrderMark: true, throwOnInvalidCharacters: true),
+                new UTF32Encoding(bigEndian: true, byteOrderMark: true, throwOnInvalidCharacters: true),
+                new UnicodeEncoding(bigEndian: false, byteOrderMark: true, throwOnInvalidBytes: true),
+                new UnicodeEncoding(bigEndian: true, byteOrderMark: true, throwOnInvalidBytes: true),
+                new UTF8Encoding(encoderShouldEmitUTF8Identifier: true, throwOnInvalidBytes: true)
+            };
+
+            ReadOnlySpan<byte> all = bytes.AsSpan(0, length);
+            try
+            {
+                foreach (Encoding encoding in marked)
+                {
+                    if (all.StartsWith(encoding.Preamble)) return encoding.GetString(all.Slice(encoding.Preamble.Length));
+                }
+
+                return new UTF8Encoding(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true).GetString(all);
+            }
+            catch (DecoderFallbackException)
+            {
+                problem = "is not valid UTF-8, so it has to be saved again as UTF-8";
+                return null;
+            }
         }
 
         /// <summary>
@@ -201,12 +334,53 @@ namespace BetterMods.Licensing
             ZipArchiveEntry similar = null;
             foreach (ZipArchiveEntry entry in zip.Entries)
             {
-                if (!string.Equals(entry.FullName.Replace('\\', '/'), relativePath, StringComparison.OrdinalIgnoreCase)) continue;
+                if (!IsNamed(entry, relativePath)) continue;
                 if (similar != null) return null;
                 similar = entry;
             }
 
             return similar;
+        }
+
+        private static List<(string Path, Func<Stream> Open)> FindEntries(ZipArchive zip, string relativePath)
+        {
+            List<(string, Func<Stream>)> found = new List<(string, Func<Stream>)>();
+            foreach (ZipArchiveEntry entry in zip.Entries)
+            {
+                if (IsNamed(entry, relativePath)) found.Add((entry.FullName.Replace('\\', '/'), entry.Open));
+            }
+
+            return found;
+        }
+
+        private static bool IsNamed(ZipArchiveEntry entry, string relativePath)
+        {
+            return string.Equals(entry.FullName.Replace('\\', '/'), relativePath, StringComparison.OrdinalIgnoreCase);
+        }
+
+        /// <summary>Compares the names itself, folders included: not every file system ignores case.</summary>
+        private static List<(string Path, Func<Stream> Open)> FindFiles(string root, string relativePath)
+        {
+            List<string> found = new List<string> { "" };
+            string[] names = relativePath.Split('/');
+
+            for (int i = 0; i < names.Length; i++)
+            {
+                List<string> next = new List<string>();
+                foreach (string parent in found)
+                {
+                    string folder = Path.Combine(root, parent);
+                    foreach (string entry in i < names.Length - 1 ? Directory.EnumerateDirectories(folder) : Directory.EnumerateFiles(folder))
+                    {
+                        string name = Path.GetFileName(entry);
+                        if (name.Equals(names[i], StringComparison.OrdinalIgnoreCase)) next.Add(parent.Length == 0 ? name : parent + "/" + name);
+                    }
+                }
+
+                found = next;
+            }
+
+            return found.ConvertAll<(string, Func<Stream>)>(file => (file, () => OpenShared(Path.Combine(root, file))));
         }
 
         private static string DisplayName(string strictJson)

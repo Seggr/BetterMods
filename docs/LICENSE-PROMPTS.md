@@ -39,6 +39,7 @@ Add a `license` block under `custom` in your `modinfo.json`, and put the text fi
 - **Zip and folder mods only.** A loose `.dll` or `.cs` has no `modinfo.json`, so it cannot declare one.
 - **Paths** are relative to the mod's root, with `/` between folders (`legal/EULA.txt`). Not allowed:
   absolute paths, `..`, `:`, backslashes, and names Windows reserves (`con.txt`).
+- **The declared texts are English.** You can [add translations](#translations) next to them.
 - **Texts** are plain text, UTF-8 (or UTF-16 with a byte-order mark), at most 1 MB each. They are shown as
   they are: tags and links in them do not work.
 - **Use `custom`.** The mod DB does not know a top-level `license` key and its check complains about it.
@@ -47,6 +48,73 @@ Add a `license` block under `custom` in your `modinfo.json`, and put the text fi
 
 Only declare a license here if you want the player to be asked. For an ordinary open-source license, a
 `LICENSE` file in the zip is enough.
+
+## Translations
+
+English is required: `baseLicense` and `endUserAgreement` name the English files. A translation is a file next
+to the English one, with the game's language code before the extension. You do not list translations anywhere;
+BetterMods finds them by name.
+
+| Declared (English) | German | Portuguese (Brazil) |
+|---|---|---|
+| `LICENSE.txt` | `LICENSE.de.txt` | `LICENSE.pt-br.txt` |
+| `docs/EULA.md` | `docs/EULA.de.md` | `docs/EULA.pt-br.md` |
+| `LICENSE` | `LICENSE.de` | `LICENSE.pt-br` |
+| `LICENSE.en.txt` | `LICENSE.de.txt` | `LICENSE.pt-br.txt` |
+
+- Upper and lower case do not matter. The extension is what follows the last dot, and it has to be the same.
+- **Save translations as UTF-8**, not in an older encoding such as Windows-1251 or GBK (UTF-16 works with a
+  byte-order mark). Otherwise the same rules apply as for the English texts: plain text, at most 1 MB.
+- Every other name, such as `LICENSE.old.txt`, is ignored.
+
+**Which one is shown** follows the language the game is set to. The window has no language choice and does not say
+that there are other languages; it names the file it shows. BetterMods takes the first of these that is there:
+
+1. The file with exactly that code (`pt-br`).
+2. For a code with a region, the file with the language alone (`pt`).
+3. The English file you declared.
+
+Another region is never used: a player with `es-419` does not get `LICENSE.es-es.txt`. To give one text to both, name
+it `LICENSE.es.txt`. Be careful with `LICENSE.zh.txt`: it covers both Simplified and Traditional Chinese.
+
+Each text is looked up on its own, so you can translate the license and leave the agreement in English.
+
+| Code | Language | Code | Language |
+|---|---|---|---|
+| `ar` | Arabic | `ko` | Korean |
+| `be` | Belarusian | `lt` | Lithuanian |
+| `bg` | Bulgarian | `nl` | Dutch |
+| `cs` | Czech | `no` | Norwegian |
+| `da` | Danish | `pl` | Polish |
+| `de` | German | `pt-br` | Portuguese (Brazil) |
+| `eo` | Esperanto | `pt-pt` | Portuguese (Portugal) |
+| `es-419` | Spanish (Latin America) | `ru` | Russian |
+| `es-es` | Spanish (Spain) | `sk` | Slovak |
+| `fi` | Finnish | `sr` | Serbian |
+| `fr` | French | `sv-se` | Swedish |
+| `hu` | Hungarian | `th` | Thai |
+| `is` | Icelandic | `tr` | Turkish |
+| `it` | Italian | `uk` | Ukrainian |
+| `ja` | Japanese | `vi` | Vietnamese |
+| `zh-cn` | Chinese (Simplified) | `zh-tw` | Chinese (Traditional) |
+
+**Arabic is hard to read.** The game draws Arabic letters unjoined and from left to right, in every text and also here.
+A player whose game is set to Arabic gets your `ar` file all the same, so think about whether to ship one.
+
+**A broken translation** (empty, too large, not a text file, or not valid UTF-8) is not shown, and the player gets the English text.
+`client-main.log` has one error with your mod id, version, the file and the reason. A broken *English* file is
+[a broken declaration](#when-something-is-wrong), whatever translations there are.
+
+**The acceptance is tied to the English text**, whatever the player read. Adding, changing or removing a translation
+therefore never asks anyone again. It also means that:
+
+- **You have to keep translations up to date.** When you change the English text, change or remove every translation in
+  the same release. BetterMods cannot tell that one is out of date, and shows it.
+- **Your license should say which language prevails** when the texts differ, in the English text and in each
+  translation.
+
+BetterMods does not translate your texts, does not check translations against the English text, and does not say
+which version is binding.
 
 ## When the player is asked
 
@@ -77,21 +145,29 @@ world load like any other mod, and early from the launch after the player accept
 
 ## What counts as a changed license
 
-BetterMods records a fingerprint: a SHA-256 hash over `type` and both texts. Line endings and a
-byte-order mark do not count, and neither do file names or your mod's version. So:
+BetterMods records a fingerprint: a SHA-256 hash over `type` and both English texts. Line endings and a
+byte-order mark do not count, and neither do file names, [translations](#translations) or your mod's version. So:
 
 - An update that keeps the license does not ask again.
-- Any other change to the texts or the type asks again and says that the license changed. That includes
+- Any other change to the English texts or the type asks again and says that the license changed. That includes
   fixing a typo or raising a copyright year, so do not generate the texts at build time.
 - Every accepted license is kept: going back to a version whose license was accepted does not ask.
 
-The record is `ModConfig\BetterMods\license-acceptances.json` in the player's data folder: mod id,
-fingerprint, license type, mod version and the date (UTC). It is never sent anywhere.
+The record is `ModConfig\BetterMods\license-acceptances.json` in the player's data folder. It is never sent
+anywhere. One entry per accepted license:
+
+| Field | Content |
+|---|---|
+| `modId`, `modVersion` | Your mod, and the version the player was asked about |
+| `fingerprint`, `licenseType` | The fingerprint above, and your `type` |
+| `acceptedUtc` | The date and time (UTC) |
+| `licenseLanguage` | The code of the translation the license was shown in, such as `de`. Missing: English |
+| `agreementLanguage` | The same for the end user agreement. Also missing when there is none |
 
 ## When something is wrong
 
 A mistake in the declaration never keeps a mod from loading. If a required field is missing, a path is not
-allowed, or a text is missing, empty or too large:
+allowed, or an English text is missing, empty or too large:
 
 - The mod installs and loads as if it declared nothing, and the player is **not** asked.
 - Nothing is recorded, and the API says `unreadable`. The same goes for a `modinfo.json` that cannot be read.

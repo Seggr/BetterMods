@@ -955,13 +955,15 @@ never ask.
   yet - for example a zip you copied into the Mods folder.
 - **Two texts:** some mods add an end user license agreement. The window has a button for each text, and
   **Accept** becomes active once you have opened both.
+- **Language:** the texts show in the game's language by themselves when the mod comes with that translation, otherwise
+  in English. Your acceptance is for the English text.
 - **Decline** leaves the mod uninstalled or switched off. Mods that need it are switched off as well, since
   the game would not start a world without it; the window names them first. When joining a server it means
   not joining.
 - **Closing the window** accepts nothing. **Not now** at game start leaves the mod on and asks again later.
-- **What is kept:** what you accepted and when, in `ModConfig\BetterMods\license-acceptances.json` on your
+- **What is kept:** what you accepted, when and in which language you saw it, in `ModConfig\BetterMods\license-acceptances.json` on your
   computer. It is never sent anywhere. Delete the file to be asked again.
-- **For mod authors:** how to declare a license, and how your mod can ask whether it was accepted, is in
+- **For mod authors:** how to declare a license and add translations, and how your mod can ask whether it was accepted, is in
   [docs/LICENSE-PROMPTS.md](docs/LICENSE-PROMPTS.md).
 
 ## Editing mod configs

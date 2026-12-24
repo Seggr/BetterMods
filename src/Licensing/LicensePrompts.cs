@@ -207,8 +207,8 @@ namespace BetterMods.Licensing
             try
             {
                 ScreenManager manager = ClientProgram.screenManager;
-                LicensePromptView view = new LicensePromptView(item, kind, number, total, changed, Queue.Current.DependentsOfNext().ConvertAll(copy => copy.Name),
-                    manager.GamePlatform.WindowSize.Width, manager.GamePlatform.WindowSize.Height);
+                LicensePromptView view = new LicensePromptView(item, LicenseStore.TextsOf(item), kind, number, total, changed,
+                    Queue.Current.DependentsOfNext().ConvertAll(copy => copy.Name), manager.GamePlatform.WindowSize.Width, manager.GamePlatform.WindowSize.Height);
                 ICoreClientAPI capi = BetterModsModSystem.ClientApi;
                 GuiScreen now = RestartGate.CurrentScreen;
 
@@ -283,7 +283,7 @@ namespace BetterMods.Licensing
             dialog = null;
 
             LicenseInfo item = Queue.Current.Items[0];
-            if (answer == LicenseAnswer.Accept && !LicenseStore.Accept(item, out TrMessage error)) Tell(LicensePromptText.NotSaved(error.Local));
+            if (answer == LicenseAnswer.Accept && !LicenseStore.Accept(item, out TrMessage error, view.Texts)) Tell(LicensePromptText.NotSaved(error.Local));
             if (answer == LicenseAnswer.Decline) BetterModsModSystem.Logger?.Notification("[BetterMods] The player declined the license of {0}.", item);
 
             if (Queue.Answer(answer)) Finish();
