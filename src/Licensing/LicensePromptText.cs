@@ -82,26 +82,27 @@ namespace BetterMods.Licensing
 
         /// <summary>Everything above the text: <see cref="NameVtml"/> and <see cref="DetailsVtml"/>.</summary>
         /// <param name="info">The license.</param>
+        /// <param name="texts">Its texts as they are shown.</param>
         /// <param name="kind">Why it is asked about.</param>
         /// <param name="changed">The player accepted another license of this mod before.</param>
         /// <param name="dependents">The names of the mods that go off with it, or null.</param>
-        public static string HeaderVtml(LicenseInfo info, LicensePromptKind kind, bool changed, IReadOnlyList<string> dependents = null)
+        public static string HeaderVtml(LicenseInfo info, LicenseTexts texts, LicensePromptKind kind, bool changed, IReadOnlyList<string> dependents = null)
         {
-            return NameVtml(info) + "\n" + DetailsVtml(info, kind, changed, dependents);
+            return NameVtml(info) + "\n" + DetailsVtml(info, texts, kind, changed, dependents);
         }
 
         public static string NameVtml(LicenseInfo info) => "<strong>" + Line(NameOf(info), 90) + "</strong>";
 
         /// <summary>What kind of license, its texts when there are two, whether it changed, and what declining does.</summary>
-        public static string DetailsVtml(LicenseInfo info, LicensePromptKind kind, bool changed, IReadOnlyList<string> dependents = null)
+        public static string DetailsVtml(LicenseInfo info, LicenseTexts texts, LicensePromptKind kind, bool changed, IReadOnlyList<string> dependents = null)
         {
             StringBuilder header = new StringBuilder();
             header.Append(Tr.T("License type: {0}", Line(info.Declaration.Type, 80)));
             if (changed) header.Append('\n').Append(Tr.T("The license of this mod has changed since you last accepted it."));
-            if (info.AgreementText != null)
+            if (texts.Agreement != null)
             {
                 header.Append('\n').Append(Tr.T("You are asked to accept two texts: the license ({0}) and the end user license agreement ({1}).", // tr: two file names
-                    Line(info.Declaration.BaseLicense, 60), Line(info.Declaration.EndUserAgreement, 60)));
+                    Line(texts.License.File, 60), Line(texts.Agreement.File, 60)));
             }
 
             header.Append('\n').Append(DeclineMeans(kind));
@@ -178,16 +179,16 @@ namespace BetterMods.Licensing
         // ---------------------------------------------------------------- the texts
 
         /// <summary>
-        /// The license, then the end user agreement, each starting on a page of its own. Never empty.
+        /// The license, then the end user agreement, each as it is shown and starting on a page of its own. Never empty.
         /// <paramref name="maxLines"/> is lowered on a large GUI scale.
         /// </summary>
-        public static List<LicensePage> Pages(LicenseInfo info, int columns = Columns, int maxLines = MaxLines)
+        public static List<LicensePage> Pages(LicenseTexts texts, int columns = Columns, int maxLines = MaxLines)
         {
             List<LicensePage> pages = new List<LicensePage>();
-            Add(pages, 0, Tr.T("License ({0})", Line(info.Declaration.BaseLicense, 80)), info.BaseText, columns, maxLines); // tr: heading; {0} is a file name
-            if (info.AgreementText != null)
+            Add(pages, 0, Tr.T("License ({0})", Line(texts.License.File, 80)), texts.License.Text, columns, maxLines); // tr: heading; {0} is a file name
+            if (texts.Agreement != null)
             {
-                Add(pages, 1, Tr.T("End user license agreement ({0})", Line(info.Declaration.EndUserAgreement, 80)), info.AgreementText, columns, maxLines); // tr: heading; {0} is a file name
+                Add(pages, 1, Tr.T("End user license agreement ({0})", Line(texts.Agreement.File, 80)), texts.Agreement.Text, columns, maxLines); // tr: heading; {0} is a file name
             }
 
             return pages;

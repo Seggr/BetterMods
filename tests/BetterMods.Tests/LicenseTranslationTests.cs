@@ -269,6 +269,10 @@ namespace BetterMods.Tests
             AssertEnglish(texts.License, "LICENSE.txt");
             Assert.NotNull(texts.Failure);
             Assert.Empty(texts.Problems);
+
+            // What Accept records is what was on screen, and the changed mod is asked about again.
+            Assert.Equal(LicenseRules.Fingerprint(info.Declaration.Type, texts.License.Text, null), info.Fingerprint);
+            if (!gone) Assert.NotEqual(info.Fingerprint, LicenseReader.Read(temp.File("alpha")).Fingerprint);
         }
 
         // ---------------------------------------------------------------- the acceptance

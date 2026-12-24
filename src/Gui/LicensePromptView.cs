@@ -47,6 +47,7 @@ namespace BetterMods.Gui
         private ElementBounds clipBounds;
 
         /// <param name="info">The license.</param>
+        /// <param name="texts">Its texts, as the player gets to see them.</param>
         /// <param name="kind">Why it is asked about.</param>
         /// <param name="number">Which one of <paramref name="total"/> this is, from 1.</param>
         /// <param name="total">How many there are to answer.</param>
@@ -54,10 +55,11 @@ namespace BetterMods.Gui
         /// <param name="dependents">The names of the mods that are switched off with it when it is declined.</param>
         /// <param name="windowWidth">The game window's width, in pixels.</param>
         /// <param name="windowHeight">The game window's height, in pixels.</param>
-        public LicensePromptView(LicenseInfo info, LicensePromptKind kind, int number, int total, bool changed, IReadOnlyList<string> dependents,
-            int windowWidth, int windowHeight)
+        public LicensePromptView(LicenseInfo info, LicenseTexts texts, LicensePromptKind kind, int number, int total, bool changed,
+            IReadOnlyList<string> dependents, int windowWidth, int windowHeight)
         {
             this.kind = kind;
+            Texts = texts;
             Title = LicensePromptText.Title(number, total);
             scale = RuntimeEnv.GUIScale;
             if (!(scale > 0.01)) scale = 1.0;
@@ -65,22 +67,22 @@ namespace BetterMods.Gui
             // Room for the window's margins.
             double maxWidth = windowWidth / scale - 2.0 * GuiStyle.ElementToDialogPadding - 40.0;
             Width = Math.Max(MinWidth, Math.Min(PreferredWidth, maxWidth));
-            if (info.AgreementText != null)
+            if (texts.Agreement != null)
             {
                 openHeight = OpenButtonsStacked ? 2.0 * RowHeight : RowHeight;
 
                 // The first text is on screen from the start, so this names the other one.
-                blockedHeight = HeightOf(LicensePromptText.AcceptBlockedVtml(new[] { LicensePromptText.Pages(info)[^1].Heading })) + Gap;
+                blockedHeight = HeightOf(LicensePromptText.AcceptBlockedVtml(new[] { LicensePromptText.Pages(texts)[^1].Heading })) + Gap;
             }
 
             string name = LicensePromptText.NameVtml(info);
-            string whole = LicensePromptText.HeaderVtml(info, kind, changed, dependents);
+            string whole = LicensePromptText.HeaderVtml(info, texts, kind, changed, dependents);
             layout = LicensePromptLayout.Fit(windowHeight / scale, HeightOf(whole), HeightOf(name), openHeight, blockedHeight);
             if (layout.HeaderScrolls)
             {
                 // The details are on screen first, so no text is open yet.
-                List<string> headings = new List<string> { LicensePromptText.Pages(info)[0].Heading };
-                if (info.AgreementText != null) headings.Add(LicensePromptText.Pages(info)[^1].Heading);
+                List<string> headings = new List<string> { LicensePromptText.Pages(texts)[0].Heading };
+                if (texts.Agreement != null) headings.Add(LicensePromptText.Pages(texts)[^1].Heading);
                 blockedHeight = HeightOf(LicensePromptText.AcceptBlockedVtml(headings)) + Gap;
                 layout = LicensePromptLayout.Fit(windowHeight / scale, HeightOf(whole), HeightOf(name), openHeight, blockedHeight);
             }
@@ -90,12 +92,15 @@ namespace BetterMods.Gui
             // Half of what the largest texture holds: the lines are counted by average character widths.
             int maxLines = (int)(ClippedList.MaxContentHeight(scale) / (FontSize * LineHeight) / 2.0);
             int columns = (int)(LicensePromptText.Columns * (BodyWidth / (PreferredWidth - ScrollbarGutter)));
-            pages = LicensePromptText.Pages(info, columns, Math.Min(LicensePromptText.MaxLines, maxLines));
-            if (layout.HeaderScrolls) pages = LicensePromptText.WithDetails(LicensePromptText.DetailsVtml(info, kind, changed, dependents), pages);
+            pages = LicensePromptText.Pages(texts, columns, Math.Min(LicensePromptText.MaxLines, maxLines));
+            if (layout.HeaderScrolls) pages = LicensePromptText.WithDetails(LicensePromptText.DetailsVtml(info, texts, kind, changed, dependents), pages);
             reading = new LicenseReading(pages);
         }
 
         public string Title { get; }
+
+        /// <summary>What is shown, for as long as the prompt is open: the files are not read again.</summary>
+        public LicenseTexts Texts { get; }
 
         /// <summary>Unscaled, without the window's own title and padding.</summary>
         public double Width { get; }

@@ -62,7 +62,7 @@ namespace BetterMods.Tests
                 AgreementText = texts == 2 ? "agreement text" : null,
                 Declaration = new LicenseDeclaration { Type = "Proprietary", BaseLicense = "LICENSE.txt", EndUserAgreement = texts == 2 ? "EULA.txt" : null }
             };
-            LicenseReading reading = new LicenseReading(LicensePromptText.WithDetails("details", LicensePromptText.Pages(info)));
+            LicenseReading reading = new LicenseReading(LicensePromptText.WithDetails("details", LicensePromptText.Pages(LicenseTexts.English(info))));
 
             reading.Shown();
             Assert.Equal("details", reading.Current.Body);
