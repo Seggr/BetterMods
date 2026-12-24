@@ -233,7 +233,18 @@ namespace BetterMods.Licensing
             catch (Exception e)
             {
                 LicenseStore.LogFailure(e);
-                if (current != null) Finish();
+                if (current != null)
+                {
+                    Finish();
+                    return;
+                }
+
+                // Nobody may wait for a prompt that cannot come: they all go ahead, unrecorded.
+                foreach (Request request in Waiting.ToArray())
+                {
+                    Waiting.Remove(request);
+                    Report(request);
+                }
             }
         }
 
