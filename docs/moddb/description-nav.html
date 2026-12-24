@@ -71,6 +71,7 @@
 <ul style="line-height: 1.6; padding-left: 22px; margin: 8px 0;">
 <li style="margin: 6px 0;"><strong>Nothing to copy by hand:</strong> BetterMods writes the hook to <code style="background: #efe8da; padding: 1px 5px; border-radius: 4px; overflow-wrap: anywhere;">ModConfig\BetterMods\BetterModsHook.dll</code> and keeps it matching the installed version, even after updates.</li>
 <li style="margin: 6px 0;">The entry greys out once the shortcut exists - hover the row to see which shortcut it found. If creating it fails, the Mods screen says "Add Shortcut failed" and the row's tooltip gives the reason.</li>
+<li style="margin: 6px 0;"><strong>From Steam (Windows):</strong> <strong>Copy Steam launch options</strong> in the same menu; steps in the <a href="https://github.com/Seggr/BetterMods#starting-from-steam">README</a>.</li>
 <li style="margin: 6px 0;"><strong>Off means off:</strong> switch BetterMods off in the mod manager and the hook does nothing either, from the next launch.</li>
 <li style="margin: 6px 0;"><strong>Other mods can opt in</strong> to start with BetterMods, so their menu changes show on the first screen too. To stop that, switch off "Allow other mods to load early" in <strong>Settings</strong> on the BetterMods card. <strong>Mod authors:</strong> how to opt in is in <a href="https://github.com/Seggr/BetterMods/blob/main/docs/EARLY-LOAD.md">EARLY-LOAD.md</a>.</li>
 </ul>
@@ -211,7 +212,7 @@ fi</pre>
 <div style="font-size: 0.85em; color: #7a6f5f;">Mod tooltip: name, mod id, version and side on one line; authors; description; then dependencies, an update for an older game version and the retraction reason</div>
 </div>
 <ul>
-<li style="margin: 6px 0;"><strong>Compact rows:</strong> name with badges (type, Core, Update, Retracted), authors and description, a <strong>...</strong> menu with the actions (Update to x.y.z, Fix dependencies, Settings, Open mod page, Add Shortcut, Purge unused versions), the version and the switch. Hover for details, a retraction's reason included.</li>
+<li style="margin: 6px 0;"><strong>Compact rows:</strong> name with badges (type, Core, Update, Retracted), authors and description, a <strong>...</strong> menu with the actions (Update to x.y.z, Fix dependencies, Settings, Open mod page, Add Shortcut, Copy Steam launch options, Purge unused versions), the version and the switch. Hover for details, a retraction's reason included.</li>
 <li style="margin: 6px 0;"><strong>Classic cards</strong> (small windows) show the actions as buttons, a yellow triangle for an update.</li>
 <li style="margin: 6px 0;"><strong>Core-mod protection:</strong> switching off <code style="background: #efe8da; padding: 1px 5px; border-radius: 4px;">game</code>, <code style="background: #efe8da; padding: 1px 5px; border-radius: 4px;">survival</code>, <code style="background: #efe8da; padding: 1px 5px; border-radius: 4px;">creative</code> or another core mod asks first, with the game's own warning.</li>
 </ul>

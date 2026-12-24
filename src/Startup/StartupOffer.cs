@@ -2,6 +2,8 @@ using System;
 using System.IO;
 using System.Reflection;
 using BetterMods.Localization;
+using BetterMods.Profiles;
+using Vintagestory.API.Client;
 using Vintagestory.Common;
 
 namespace BetterMods.Startup
@@ -15,11 +17,20 @@ namespace BetterMods.Startup
     /// whether or not this process was hook-launched. On Linux/macOS there is no shortcut: the button is
     /// shown disabled and its tooltip carries the exact launch command, which is also logged once.
     /// </para>
+    /// <para>
+    /// Also "Copy Steam launch options", for starting the game from a non-Steam game entry
+    /// (<see cref="CopySteamOptions"/>). Windows only: it hands out the shortcut's cmd.exe arguments.
+    /// </para>
     /// </summary>
     public static class StartupOffer
     {
         // tr: button on the BetterMods card, cut at 160 px and dropped when the row is full; max 20
         public static string ButtonLabel => Tr.T("Add Shortcut");
+
+        public static string SteamButtonLabel => Tr.T("Copy Steam launch options"); // tr: menu entry on the BetterMods row; launch options are Steam's: use the words Steam uses in your language
+
+        // tr: the same as "Copy Steam launch options", as a button on the BetterMods card, cut at 160 px and dropped when the row is full; max 22
+        public static string SteamCardLabel => Tr.T("Copy Steam options");
 
         /// <summary>The in-game dialog's lowest-priority notice; shown only while it is true and useful (<see cref="ShowHint"/>).</summary>
         public static string HintWindows => Tr.T("Use Add Shortcut on the BetterMods card to have profiles on the main menu from startup."); // tr: one line in a dialog, a second one overlaps the buttons; Add Shortcut is the button's name; max 100
@@ -114,6 +125,12 @@ namespace BetterMods.Startup
         public static bool CanAdd => DesktopShortcut.IsSupported && !ShortcutExists;
 
         /// <summary>
+        /// "Copy Steam launch options" is offered: Windows, whether or not the desktop shortcut exists.
+        /// Elsewhere Steam would have to start a script (README, "Starting from Steam").
+        /// </summary>
+        public static bool CanCopySteamOptions => DesktopShortcut.IsSupported;
+
+        /// <summary>
         /// The one-line hint is worth showing: not hook-launched, and (on Windows) no shortcut yet.
         /// Every surface ranks it below all of its own notices.
         /// </summary>
@@ -154,7 +171,15 @@ namespace BetterMods.Startup
 
             if (LastError != null) line += "\n<font color=\"#ff8080\">" + Tr.T("Last attempt failed: {0}", Escape(LastError)) + "</font>";
 
-            return Dim(why) + "\n" + line;
+            return Dim(why) + "\n" + line + "\n" + SteamTooltipLine();
+        }
+
+        /// <summary>The Steam steps, in VTML. The path is this Windows' own cmd.exe.</summary>
+        private static string SteamTooltipLine()
+        {
+            // tr: Target, Start In and Launch Options are fields in Steam's window for a non-Steam game: use the words Steam uses in your language; {0} is a file path
+            return Tr.T("To start the game from Steam: add Vintagestory.exe as a non-Steam game, open its Properties and set Target to {0}. Leave Start In on the game folder. Then use Copy Steam launch options and paste into Launch Options. The README has every step.",
+                Escape(Path.Combine(Environment.SystemDirectory, "cmd.exe")));
         }
 
         /// <summary>
@@ -196,6 +221,72 @@ namespace BetterMods.Startup
             {
                 Refresh();
             }
+        }
+
+        /// <summary>
+        /// The click on "Copy Steam launch options". Installs or updates the hook file, then puts the
+        /// arguments the desktop shortcut would run (<see cref="DesktopShortcut.CmdArguments"/>) on the
+        /// clipboard. True when they are there. <paramref name="headline"/> is the one line to show either
+        /// way; <paramref name="reason"/> is why it failed, uncut (null after a success), and
+        /// <see cref="SteamFailureText"/> puts the two in one text. The result is only returned, never kept:
+        /// <see cref="LastError"/> and <see cref="LastSucceeded"/> are Add Shortcut's.
+        /// <paramref name="capi"/> in a world, null in the main menu. Never throws.
+        /// </summary>
+        public static bool CopySteamOptions(ICoreClientAPI capi, out string headline, out string reason)
+        {
+            TrMessage error;
+            reason = null;
+
+            try
+            {
+                if (TryCopySteamOptions(capi, out error))
+                {
+                    // tr: one line in a dialog, a second one overlaps the buttons; Target and Launch Options are fields in Steam: use the words Steam uses in your language; max 100
+                    headline = Tr.T("Copied. In Steam: set Target to cmd.exe, paste into Launch Options. All steps: BetterMods README.");
+                    return true;
+                }
+            }
+            catch (Exception e)
+            {
+                error = TrMessage.Raw(e.Message);
+            }
+
+            if (string.IsNullOrWhiteSpace(error?.English)) error = Tr.Both(() => Tr.T("unknown error"));
+            StartupLog.Warning("[BetterMods] Copy Steam launch options failed: " + error.English);
+            headline = Tr.T("Could not copy the Steam launch options");
+            reason = error.Local;
+            return false;
+        }
+
+        /// <summary>A failed <see cref="CopySteamOptions"/> with its reason, for where both go in one text.</summary>
+        public static string SteamFailureText(string reason) => Tr.T("Could not copy the Steam launch options: {0}", reason); // tr: {0} is the reason
+
+        private static bool TryCopySteamOptions(ICoreClientAPI capi, out TrMessage error)
+        {
+            if (StartupHookInstaller.Ensure(out TrMessage installError) == HookInstallOutcome.Failed)
+            {
+                error = Tr.Both(() => Tr.T("could not install the startup hook: {0}", installError));
+                return false;
+            }
+
+            string gameExe = DesktopShortcut.GameExecutable();
+            if (gameExe == null)
+            {
+                error = Tr.Both(() => Tr.T("could not find Vintagestory.exe"));
+                return false;
+            }
+
+            string arguments = DesktopShortcut.CmdArguments(StartupHookInstaller.HookPath, gameExe, DesktopShortcut.DataPathArgument(), out error);
+            if (arguments == null) return false;
+
+            if (!ProfileExports.TrySetClipboard(arguments, capi))
+            {
+                error = Tr.Both(() => Tr.T("the clipboard could not be set"));
+                return false;
+            }
+
+            StartupLog.Notification("[BetterMods] Copied the Steam launch options: " + arguments);
+            return true;
         }
 
         private static void Fail(TrMessage reason)

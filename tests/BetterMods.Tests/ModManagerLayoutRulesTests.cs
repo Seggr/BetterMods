@@ -600,6 +600,35 @@ namespace BetterMods.Tests
         }
 
         [Fact]
+        public void MenuOrder_CopySteamOptions_BetweenAddShortcutAndPurge()
+        {
+            int steam = ModManagerLayoutRules.MenuOrder(ModCardActionKind.CopySteamOptions);
+            Assert.True(steam > ModManagerLayoutRules.MenuOrder(ModCardActionKind.AddShortcut));
+            Assert.True(steam < ModManagerLayoutRules.MenuOrder(ModCardActionKind.PurgeVersions));
+        }
+
+        /// <summary>BetterMods' own card adds the Steam button before Add Shortcut (it keeps its place longer on a narrow card); the menu shows it after.</summary>
+        [Fact]
+        public void MenuEntries_OwnCard_SteamAfterAddShortcut()
+        {
+            // In the order ModCardContent adds them.
+            ModCardActionKind[] kinds =
+            {
+                ModCardActionKind.CopySteamOptions, ModCardActionKind.AddShortcut, ModCardActionKind.Settings,
+                ModCardActionKind.OpenPage, ModCardActionKind.PurgeVersions
+            };
+            bool[] framed = { true, true, true, true, true };
+
+            Assert.Equal(
+                new[]
+                {
+                    ModCardActionKind.Settings, ModCardActionKind.OpenPage, ModCardActionKind.AddShortcut,
+                    ModCardActionKind.CopySteamOptions, ModCardActionKind.PurgeVersions
+                },
+                ModManagerLayoutRules.MenuEntries(kinds, framed).Select(i => kinds[i]).ToArray());
+        }
+
+        [Fact]
         public void MenuEntries_StableOrder_ExcludesUnframed()
         {
             ModCardActionKind[] kinds =

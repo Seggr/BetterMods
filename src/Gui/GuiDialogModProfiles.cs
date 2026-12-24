@@ -524,6 +524,7 @@ namespace BetterMods.Gui
                 OpenPage = OpenModPage,
                 FixDependencies = FixDependencies,
                 AddShortcut = AddShortcut,
+                CopySteamOptions = CopySteamOptions,
                 OpenConfig = configs => GuiDialogConfigEditor.Open(capi, configs),
                 CanDownload = false,
                 Dependencies = DependencyFixService.BuildView(groups)
@@ -1393,6 +1394,30 @@ namespace BetterMods.Gui
             showShortcutResult = true;
             capi.Gui.PlaySound("menubutton");
             RecomposeDeferred();
+        }
+
+        /// <summary>
+        /// BetterMods' own card's "Copy Steam launch options". Nothing on the card changes, so the outcome
+        /// only takes over the notice line until the next recompose, like an export's. The line has no room
+        /// for the reason of a failure, which goes to the chat.
+        /// </summary>
+        private void CopySteamOptions()
+        {
+            bool copied = StartupOffer.CopySteamOptions(capi, out string headline, out string reason);
+
+            GuiElementDynamicText notice = SingleComposer?.GetDynamicText(NoticeKey);
+            if (notice != null)
+            {
+                // The text is drawn at once, with the font of that moment. The line's own font goes back
+                // afterwards, so what an export writes there later keeps its colour.
+                CairoFont own = notice.Font;
+                notice.Font = own.Clone().WithColor(copied ? GuiStyle.SuccessTextColor : GuiStyle.ErrorTextColor);
+                notice.SetNewText(headline);
+                notice.Font = own;
+            }
+
+            if (!copied) capi.ShowChatMessage("[BetterMods] " + StartupOffer.SteamFailureText(reason).Replace("<", "&lt;").Replace(">", "&gt;"));
+            capi.Gui.PlaySound("menubutton");
         }
 
         private static string ApplyLabel => ModsScreenProfileUi.ApplyButtonLabel;

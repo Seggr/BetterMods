@@ -41,6 +41,12 @@ namespace BetterMods.Gui
         public Action AddShortcut;
 
         /// <summary>
+        /// BetterMods' own card's "Copy Steam launch options": the surface runs
+        /// <see cref="Startup.StartupOffer.CopySteamOptions"/> and shows its message. Null for no button.
+        /// </summary>
+        public Action CopySteamOptions;
+
+        /// <summary>
         /// Opens the config editor for a mod's files. The card shows "Settings" only when the session's
         /// config list (<see cref="Config.ConfigCatalogCache"/>) has at least one file for the mod -
         /// BetterMods' own card always (<see cref="Config.OwnSettings"/>). Null for no button.
@@ -184,14 +190,24 @@ namespace BetterMods.Gui
                     ModCard.AddButton(cell, DiagnosticsToggleButton(actions.ToggleDiagnostics));
                 }
 
-                // BetterMods' own card only, added first so it is the leftmost and the update action
-                // keeps the corner.
-                // Normal priority: it outlasts the mod page link, goes before the update action.
-                // Disabled once our shortcut is on the desktop, and always off Windows, where the
-                // tooltip carries the launch command instead. Then only optional: on a narrow card a
-                // button that does nothing must not push out Settings.
+                // BetterMods' own card only.
                 if (ownCard)
                 {
+                    // Optional: on a narrow card it goes before Settings, Fix dependencies and the update
+                    // action. Added before Add Shortcut, because the first of two optional buttons keeps its
+                    // place longer, and that one is optional exactly when it is disabled. The "..." menu has
+                    // its own order (ModManagerLayoutRules.MenuOrder).
+                    if (actions.CopySteamOptions != null && StartupOffer.CanCopySteamOptions)
+                    {
+                        ModCard.AddButton(cell, new ModCardButton(StartupOffer.SteamButtonLabel, ModCardButtonPriority.Optional, ModCardButtonStyle.Button, actions.CopySteamOptions, ModCardActionKind.CopySteamOptions) { CardLabel = StartupOffer.SteamCardLabel });
+                    }
+
+                    // Added before Settings and the rest, so of the text buttons only the Steam one is left of
+                    // it and the update action keeps the corner.
+                    // Normal priority: it outlasts the mod page link, goes before the update action.
+                    // Disabled once our shortcut is on the desktop, and always off Windows, where the
+                    // tooltip carries the launch command instead. Then only optional: on a narrow card a
+                    // button that does nothing must not push out Settings.
                     Action addShortcut = actions.AddShortcut;
                     ModCard.AddButton(cell, StartupOffer.CanAdd
                         ? new ModCardButton(StartupOffer.ButtonLabel, ModCardButtonPriority.Normal, ModCardButtonStyle.Button, addShortcut, ModCardActionKind.AddShortcut)

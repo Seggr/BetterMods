@@ -100,7 +100,10 @@ namespace BetterMods.Gui
         AddShortcut,
 
         /// <summary>"Purge unused versions" (menu only): last, after everything else.</summary>
-        PurgeVersions
+        PurgeVersions,
+
+        /// <summary>"Copy Steam launch options" (BetterMods' own card): one of "the rest", so right after <see cref="AddShortcut"/>.</summary>
+        CopySteamOptions
     }
 
     /// <summary>
