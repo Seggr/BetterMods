@@ -386,7 +386,8 @@ Without the button, type this into **Launch Options**, with your install folder 
 With a custom data folder, change the hook path to
 `<your data folder>\ModConfig\BetterMods\BetterModsHook.dll` and add
 `--dataPath "<your data folder>"` at the end. The button does both for you if you started the game
-with `--dataPath`.
+with `--dataPath`. It refuses, for the same reason as **Add Shortcut**, when the data folder's path is
+very long or a path contains a character `cmd.exe` cannot pass on (`%`, `!`, `^` or `"`).
 
 **Linux, Steam Deck and macOS: not tested.** There is no button here; this is what should work, and
 reports are welcome.
