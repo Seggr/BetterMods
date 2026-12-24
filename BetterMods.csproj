@@ -19,7 +19,7 @@
     <OutputPath>bin/$(Configuration)/Mods/bettermods</OutputPath>
     <!-- VINTAGE_STORY is normally an environment variable pointing at the game install.
          When it is not set, fall back to this install path. -->
-    <VINTAGE_STORY Condition="'$(VINTAGE_STORY)' == ''">A:\Vintagestory-1.22.7</VINTAGE_STORY>
+    <VINTAGE_STORY Condition="'$(VINTAGE_STORY)' == ''">A:\Vintagestory-1.22.8</VINTAGE_STORY>
   </PropertyGroup>
 
   <ItemGroup>

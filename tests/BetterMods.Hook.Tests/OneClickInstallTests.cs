@@ -364,7 +364,7 @@ namespace BetterMods.Hook.Tests
         // ---------------------------------------------------------------- game dependency
 
         [GameApiFact]
-        public void ReleaseFor1_23_On1_22_7_BlocksTheCompatibleVersion_LoadsNothing()
+        public void ReleaseFor1_23_On1_22_8_BlocksTheCompatibleVersion_LoadsNothing()
         {
             box.ExtractAsGame(box.Install(Old, "1.22.0"));
             string zip = box.Install("1.3.2", "1.23.0-pre.1");

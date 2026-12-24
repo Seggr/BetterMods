@@ -9,7 +9,7 @@ namespace BetterMods.Hook.Tests
     /// <summary>Where the things the tests need are. Everything here is only ever read.</summary>
     internal static class TestEnvironment
     {
-        public const string ExpectedGameVersion = "1.22.7";
+        public const string ExpectedGameVersion = "1.22.8";
 
         private static readonly string TestsDir = Metadata("TestsDir");
 
@@ -19,13 +19,13 @@ namespace BetterMods.Hook.Tests
 
         public static string PatchBootstrapSource => Path.Combine(TestsDir, "..", "src", "PatchBootstrap.cs");
 
-        /// <summary>The 1.22.7 API dll, or null. BETTERMODS_TEST_GAME_DIR overrides the install folder.</summary>
+        /// <summary>The 1.22.8 API dll, or null. BETTERMODS_TEST_GAME_DIR overrides the install folder.</summary>
         public static string GameApi
         {
             get
             {
                 string dir = Environment.GetEnvironmentVariable("BETTERMODS_TEST_GAME_DIR");
-                string dll = Path.Combine(string.IsNullOrEmpty(dir) ? @"A:\Vintagestory-1.22.7" : dir, "VintagestoryAPI.dll");
+                string dll = Path.Combine(string.IsNullOrEmpty(dir) ? @"A:\Vintagestory-1.22.8" : dir, "VintagestoryAPI.dll");
                 return File.Exists(dll) ? dll : null;
             }
         }
@@ -56,7 +56,7 @@ namespace BetterMods.Hook.Tests
     {
         public GameApiFactAttribute()
         {
-            if (TestEnvironment.GameApi == null) Skip = "No VintagestoryAPI.dll (set BETTERMODS_TEST_GAME_DIR to a 1.22.7 install).";
+            if (TestEnvironment.GameApi == null) Skip = "No VintagestoryAPI.dll (set BETTERMODS_TEST_GAME_DIR to a 1.22.8 install).";
         }
     }
 
@@ -67,7 +67,7 @@ namespace BetterMods.Hook.Tests
         public ReleasedHookTheoryAttribute()
         {
             if (TestEnvironment.ReleasedHooks == null) Skip = "Set BETTERMODS_TEST_RELEASED_HOOKS to a folder of extracted release hooks.";
-            else if (TestEnvironment.GameApi == null) Skip = "No VintagestoryAPI.dll (set BETTERMODS_TEST_GAME_DIR to a 1.22.7 install).";
+            else if (TestEnvironment.GameApi == null) Skip = "No VintagestoryAPI.dll (set BETTERMODS_TEST_GAME_DIR to a 1.22.8 install).";
         }
     }
 }
