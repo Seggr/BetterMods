@@ -104,6 +104,43 @@ namespace BetterMods.Tests
             Assert.Equal(new[] { "game@1.22.0", "lib@" }, System.Linq.Enumerable.Select(info.Dependencies, d => d.Key + "@" + d.Value));
         }
 
+        /// <summary>Expected values from the game's own ModInfo (1.22.8): dependency versions become numbers there first.</summary>
+        [Theory]
+        [InlineData("1.10", "1.10", "1.1")]
+        [InlineData("1.0", "1.0", "1")]
+        [InlineData("2", "2", "2")]
+        [InlineData("1e3", "1e3", "1000")]
+        [InlineData("0x10", "0x10", "16")]
+        [InlineData("'1.10'", "1.10", "1.10")]
+        [InlineData("null", "", "")]
+        public void UnquotedVersions_AreWhatTheGameMakesOfThem(string written, string version, string dependency)
+        {
+            using ConfigTempFolder temp = new ConfigTempFolder();
+            LicenseInfo info = LicenseReader.Read(temp.Zip("a.zip",
+                ("modinfo.json", "{\"modid\":\"alpha\",\"name\":7.50,\"version\":" + written + ",\"dependencies\":{\"lib\":" + written + "}}")));
+
+            Assert.Null(info.Problem);
+            Assert.Equal(version, info.Version);
+            Assert.Equal("7.50", info.Name);
+            Assert.Equal(dependency, System.Linq.Enumerable.Single(info.Dependencies).Value);
+        }
+
+        [Fact]
+        public void UnquotedVersion_IsTheSameForTheStartupHook()
+        {
+            const string modInfo = "{\"modid\":\"alpha\",\"version\":1.10}";
+
+            Assert.Equal("1.10", BetterMods.Hook.HookModLocator.ParseModInfo(modInfo).Version);
+            Assert.Equal("1.10", BetterMods.Hook.HookModLocator.ParseModInfo(LicenseRules.ToStrictJson(modInfo, out _)).Version);
+        }
+
+        [Fact]
+        public void DependencyVersionThatIsNoValue_IsAProblem()
+        {
+            using ConfigTempFolder temp = new ConfigTempFolder();
+            Assert.NotNull(LicenseReader.Read(temp.Zip("a.zip", ("modinfo.json", "{\"modid\":\"alpha\",\"dependencies\":{\"lib\":{}}}"))).Problem);
+        }
+
         [Theory]
         [InlineData("mod.dll")]
         [InlineData("mod.cs")]

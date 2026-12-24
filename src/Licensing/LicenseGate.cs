@@ -525,10 +525,20 @@ namespace BetterMods.Licensing
                 Dependencies = info.Dependencies
             });
 
-            HashSet<string> onDisk = new HashSet<string>(copies.Select(copy => copy.Path), StringComparer.OrdinalIgnoreCase);
+            int onDisk = copies.Count;
             foreach (ModContainer mod in InstalledModScanner.MenuMods(ClientProgram.screenManager, out bool _))
             {
-                if (InstalledModScanner.ModIdOf(mod) != null && !onDisk.Contains(mod.SourcePath) && File.Exists(mod.SourcePath)) copies.Add(CopyOf(mod));
+                if (InstalledModScanner.ModIdOf(mod) == null) continue;
+
+                int same = copies.FindIndex(0, onDisk, copy => Same(copy.Path, mod.SourcePath));
+                if (same < 0)
+                {
+                    if (File.Exists(mod.SourcePath)) copies.Add(CopyOf(mod));
+                    continue;
+                }
+
+                string key = InstalledModScanner.EntryKey(mod);
+                if (key != copies[same].Key) copies[same].MenuKey = key;
             }
 
             foreach (LicensedCopy copy in copies) copy.Enabled = !HookModLocator.IsDisabled(disabled, copy.ModId, copy.Version);

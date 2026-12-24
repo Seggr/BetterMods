@@ -54,6 +54,17 @@ namespace BetterMods.Tests
         }
 
         [Fact]
+        public void KeyOfTheMenusList_GoesOffToo_WhereItIsAnotherOne()
+        {
+            Add("lib", "1.1", licenseOpen: true);
+            Add("mod", "1.0", needs: "lib");
+            copies[0].MenuKey = "lib@1.10";
+            copies[1].MenuKey = "mod@0.9";
+
+            Assert.Equal(new[] { "lib@1.1", "lib@1.10", "mod@0.9", "mod@1.0" }, Decline("lib@1.1").Selections.SelectMany(s => s.Key).OrderBy(key => key, StringComparer.Ordinal));
+        }
+
+        [Fact]
         public void MutualDependency_Ends()
         {
             Add("lib", "1.0.0", licenseOpen: true, needs: "mod");

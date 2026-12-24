@@ -59,6 +59,10 @@ namespace BetterMods.Licensing
         /// also takes single quotes and unquoted names: such a mod loads, so its license counts. Null, with
         /// <paramref name="problem"/>, when Newtonsoft cannot read it either. Never throws.
         /// <para>
+        /// Id, name and version become the text that is in the file, and dependency versions what the game makes
+        /// of them: an unquoted 1.10 is version "1.10", but as a dependency "1.1".
+        /// </para>
+        /// <para>
         /// The startup hook reads strict JSON only (it has no Newtonsoft yet), and does not early-load a mod it
         /// cannot read. So nothing it does load is read differently here.
         /// </para>
@@ -68,7 +72,8 @@ namespace BetterMods.Licensing
             problem = null;
             try
             {
-                using Newtonsoft.Json.JsonTextReader reader = new Newtonsoft.Json.JsonTextReader(new StringReader((modInfoJson ?? "").TrimStart('\uFEFF')))
+                string text = (modInfoJson ?? "").TrimStart('\uFEFF');
+                using Newtonsoft.Json.JsonTextReader reader = new Newtonsoft.Json.JsonTextReader(new StringReader(text))
                 {
                     DateParseHandling = Newtonsoft.Json.DateParseHandling.None
                 };
@@ -79,6 +84,8 @@ namespace BetterMods.Licensing
                 {
                 }
 
+                KeepTexts(root, Newtonsoft.Json.JsonConvert.DeserializeObject<ModInfoTexts>(text));
+
                 // Half a surrogate pair is fine for Newtonsoft and not for System.Text.Json.
                 return Encoding.UTF8.GetString(Encoding.UTF8.GetBytes(root.ToString(Newtonsoft.Json.Formatting.None)));
             }
@@ -87,7 +94,41 @@ namespace BetterMods.Licensing
                 problem = "modinfo.json cannot be read (" + e.Message + ")";
                 return null;
             }
+            catch (ArgumentException e)
+            {
+                // A dependency version that is no plain value. The game does not load the mod either.
+                problem = "modinfo.json cannot be read (" + e.Message + ")";
+                return null;
+            }
         }
+
+        /// <summary>The members that <c>ModInfo</c> has as strings: Newtonsoft fills those with a number as it is written.</summary>
+        private sealed class ModInfoTexts
+        {
+            public string ModID { get; set; }
+
+            public string Name { get; set; }
+
+            public string Version { get; set; }
+        }
+
+        /// <summary>A <see cref="JObject"/> holds numbers, so 1.10 has become 1.1 in <paramref name="root"/>.</summary>
+        private static void KeepTexts(JObject root, ModInfoTexts texts)
+        {
+            foreach (JProperty property in root.Properties())
+            {
+                if (IsNamed(property, nameof(ModInfoTexts.ModID))) property.Value = JValue.CreateString(texts.ModID);
+                else if (IsNamed(property, nameof(ModInfoTexts.Name))) property.Value = JValue.CreateString(texts.Name);
+                else if (IsNamed(property, nameof(ModInfoTexts.Version))) property.Value = JValue.CreateString(texts.Version);
+                else if (IsNamed(property, "dependencies") && property.Value is JObject dependencies)
+                {
+                    // ModInfo.DependenciesConverter goes through a JObject as well (1.22.8).
+                    foreach (JProperty dependency in dependencies.Properties()) dependency.Value = JValue.CreateString((string)dependency.Value);
+                }
+            }
+        }
+
+        private static bool IsNamed(JProperty property, string name) => property.Name.Equals(name, StringComparison.OrdinalIgnoreCase);
 
         /// <summary>
         /// Reads the license block of a <c>modinfo.json</c>: <c>custom.license</c>, or the legacy top-level

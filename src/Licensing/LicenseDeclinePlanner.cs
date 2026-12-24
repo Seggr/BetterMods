@@ -23,6 +23,12 @@ namespace BetterMods.Licensing
 
         /// <summary><c>"modid@version"</c>, the profile key.</summary>
         public string Key => ModId + "@" + Version;
+
+        /// <summary>
+        /// The key the menu's mod list has for the same file, where that is another one: the game read it
+        /// differently, or before the file changed. It goes off with <see cref="Key"/>. Null otherwise.
+        /// </summary>
+        public string MenuKey;
     }
 
     /// <summary>What declining some licenses switches off.</summary>
@@ -80,7 +86,8 @@ namespace BetterMods.Licensing
                     .Values.FirstOrDefault();
 
                 List<string> keys = KeysOf(mod.Key);
-                keys.AddRange(off.Where(key => !keys.Contains(key, StringComparer.OrdinalIgnoreCase)));
+                keys.AddRange(off.Where(key => !keys.Contains(key)));
+                if (keep?.MenuKey != null) keys.Remove(keep.MenuKey);
                 plan.Selections.Add(new KeyValuePair<List<string>, string>(keys, keep?.Key));
 
                 changed.Add(mod.Key);
@@ -118,9 +125,10 @@ namespace BetterMods.Licensing
             return !after.TryGetValue(needed.Key, out LicensedCopy now) || !satisfies(needed.Value, now.Version);
         }
 
+        /// <summary>Told apart by case, as the game does it.</summary>
         private List<string> KeysOf(string modId)
         {
-            return copies.Where(copy => Same(copy.ModId, modId)).Select(copy => copy.Key).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            return copies.Where(copy => Same(copy.ModId, modId)).SelectMany(copy => new[] { copy.Key, copy.MenuKey }).Where(key => key != null).Distinct().ToList();
         }
 
         /// <summary>The copy the game would load of each mod; the first one where it cannot be told.</summary>
