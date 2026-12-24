@@ -208,7 +208,7 @@ namespace BetterMods.Licensing
             {
                 ScreenManager manager = ClientProgram.screenManager;
                 LicensePromptView view = new LicensePromptView(item, LicenseStore.TextsOf(item), kind, number, total, changed,
-                    Queue.Current.DependentsOfNext().ConvertAll(copy => copy.Name), manager.GamePlatform.WindowSize.Width, manager.GamePlatform.WindowSize.Height);
+                    Queue.Current.DependentsOfNext().ConvertAll(copy => copy.Name), manager.GamePlatform.FramebufferSize.Width, manager.GamePlatform.FramebufferSize.Height);
                 ICoreClientAPI capi = BetterModsModSystem.ClientApi;
                 GuiScreen now = RestartGate.CurrentScreen;
 
