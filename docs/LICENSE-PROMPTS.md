@@ -66,11 +66,12 @@ BetterMods finds them by name.
 - The rules for the English texts apply here too: plain text, UTF-8, at most 1 MB.
 - Every other name, such as `LICENSE.old.txt`, is ignored.
 
-**Which one is shown** follows the language the game is set to:
+**Which one is shown** follows the language the game is set to. The window has no language choice and does not say
+that there are other languages; it names the file it shows. BetterMods takes the first of these that is there:
 
 1. The file with exactly that code (`pt-br`).
 2. For a code with a region, the file with the language alone (`pt`).
-3. English.
+3. The English file you declared.
 
 Another region is never used: a player with `es-419` does not get `LICENSE.es-es.txt`. To give one text to both, name
 it `LICENSE.es.txt`. Be careful with `LICENSE.zh.txt`: it covers both Simplified and Traditional Chinese.
@@ -148,8 +149,16 @@ byte-order mark do not count, and neither do file names, [translations](#transla
   fixing a typo or raising a copyright year, so do not generate the texts at build time.
 - Every accepted license is kept: going back to a version whose license was accepted does not ask.
 
-The record is `ModConfig\BetterMods\license-acceptances.json` in the player's data folder: mod id,
-fingerprint, license type, mod version and the date (UTC). It is never sent anywhere.
+The record is `ModConfig\BetterMods\license-acceptances.json` in the player's data folder. It is never sent
+anywhere. One entry per accepted license:
+
+| Field | Content |
+|---|---|
+| `modId`, `modVersion` | Your mod, and the version the player was asked about |
+| `fingerprint`, `licenseType` | The fingerprint above, and your `type` |
+| `acceptedUtc` | The date and time (UTC) |
+| `licenseLanguage` | The code of the translation the license was shown in, such as `de`. Missing: English |
+| `agreementLanguage` | The same for the end user agreement. Also missing when there is none |
 
 ## When something is wrong
 
