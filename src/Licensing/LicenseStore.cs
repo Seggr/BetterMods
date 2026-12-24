@@ -91,6 +91,37 @@ namespace BetterMods.Licensing
             }
         }
 
+        /// <summary>
+        /// The texts of <paramref name="info"/>, which has a declaration, in the language the game is set to now.
+        /// Read from the mod each time: call it once, when a prompt is built, and keep the result. A
+        /// translation that cannot be used is logged, once, and the English text is there instead.
+        /// </summary>
+        public static LicenseTexts TextsOf(LicenseInfo info)
+        {
+            try
+            {
+                LicenseTexts texts = LicenseReader.ReadTexts(info, Lang.CurrentLocale);
+                foreach (string problem in texts.Problems)
+                {
+                    LogOnce("[BetterMods] The mod " + info + " has a translated license text that cannot be shown, so the English one is: " + problem +
+                            ". This is a mistake in that mod, for its author to fix ('" + info.Path + "').");
+                }
+
+                if (texts.Failure != null)
+                {
+                    StartupLog.Notification("[BetterMods] The license of " + info + " ('" + info.Path + "') was not checked for a translation, so it is shown in English: " +
+                                            texts.Failure + ".");
+                }
+
+                return texts;
+            }
+            catch (Exception e)
+            {
+                LogFailure(e);
+                return LicenseTexts.English(info);
+            }
+        }
+
         public static LicenseStatus StatusOf(LicenseInfo info)
         {
             try
@@ -113,11 +144,14 @@ namespace BetterMods.Licensing
         public static bool MustAsk(LicenseInfo info) => LicenseRules.MustAsk(StatusOf(info));
 
         /// <summary>Records the player's Accept. False, with the reason, when it could not be saved and only holds until the game is closed.</summary>
-        public static bool Accept(LicenseInfo info, out TrMessage error)
+        /// <param name="info">The license.</param>
+        /// <param name="error">The reason.</param>
+        /// <param name="shownLanguage"><see cref="LicenseRecord.ShownLanguage"/>.</param>
+        public static bool Accept(LicenseInfo info, out TrMessage error, string shownLanguage = null)
         {
             try
             {
-                if (Records.Accept(info, out error))
+                if (Records.Accept(info, out error, shownLanguage))
                 {
                     StartupLog.Notification("[BetterMods] The player accepted the license (" + info.Declaration.Type + ") of " + info + ".");
                     return true;

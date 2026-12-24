@@ -114,6 +114,7 @@
     <Compile Include="..\..\src\Startup\EarlyLoadRules.cs" Link="Startup\EarlyLoadRules.cs" />
     <Compile Include="..\..\src\Licensing\LicenseRules.cs" Link="Licensing\LicenseRules.cs" />
     <Compile Include="..\..\src\Licensing\LicenseReader.cs" Link="Licensing\LicenseReader.cs" />
+    <Compile Include="..\..\src\Licensing\LicenseTexts.cs" Link="Licensing\LicenseTexts.cs" />
     <Compile Include="..\..\src\Licensing\LicenseRecords.cs" Link="Licensing\LicenseRecords.cs" />
     <Compile Include="..\..\src\Licensing\LicensePromptText.cs" Link="Licensing\LicensePromptText.cs" />
     <Compile Include="..\..\src\Licensing\LicenseReading.cs" Link="Licensing\LicenseReading.cs" />

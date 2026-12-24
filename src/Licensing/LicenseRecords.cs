@@ -25,6 +25,12 @@ namespace BetterMods.Licensing
 
         /// <summary>UTC, ISO 8601.</summary>
         public string AcceptedUtc;
+
+        /// <summary>
+        /// The language code of the translation that was shown. Null for the English text, or when that was not
+        /// recorded. Only information: the English text is what was accepted.
+        /// </summary>
+        public string ShownLanguage;
     }
 
     /// <summary>
@@ -102,7 +108,10 @@ namespace BetterMods.Licensing
         /// Records that the player accepted <paramref name="info"/>'s license. False, with
         /// <paramref name="error"/>, when it could not be saved: it then holds only until the game is closed.
         /// </summary>
-        public bool Accept(LicenseInfo info, out TrMessage error)
+        /// <param name="info">The license.</param>
+        /// <param name="error">Why it could not be saved.</param>
+        /// <param name="shownLanguage"><see cref="LicenseRecord.ShownLanguage"/>.</param>
+        public bool Accept(LicenseInfo info, out TrMessage error, string shownLanguage = null)
         {
             error = null;
 
@@ -114,7 +123,8 @@ namespace BetterMods.Licensing
                     Fingerprint = info.Fingerprint,
                     LicenseType = info.Declaration?.Type,
                     ModVersion = info.Version,
-                    AcceptedUtc = utcNow().ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture)
+                    AcceptedUtc = utcNow().ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture),
+                    ShownLanguage = shownLanguage
                 });
 
                 Refresh(force: true);
@@ -253,7 +263,8 @@ namespace BetterMods.Licensing
                         Fingerprint = Text(item, "fingerprint", ref unusable),
                         LicenseType = Text(item, "licenseType", ref unusable),
                         ModVersion = Text(item, "modVersion", ref unusable),
-                        AcceptedUtc = Text(item, "acceptedUtc", ref unusable)
+                        AcceptedUtc = Text(item, "acceptedUtc", ref unusable),
+                        ShownLanguage = Text(item, "shownLanguage", ref unusable)
                     };
 
                     if (string.IsNullOrWhiteSpace(record?.ModId) || string.IsNullOrWhiteSpace(record.Fingerprint)) unusable = true;
@@ -286,6 +297,7 @@ namespace BetterMods.Licensing
                     json.WriteString("licenseType", record.LicenseType);
                     json.WriteString("modVersion", record.ModVersion);
                     json.WriteString("acceptedUtc", record.AcceptedUtc);
+                    if (record.ShownLanguage != null) json.WriteString("shownLanguage", record.ShownLanguage);
                     json.WriteEndObject();
                 }
 
