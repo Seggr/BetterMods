@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Text;
+using BetterMods.Gui;
 using BetterMods.Localization;
 using BetterMods.Updates;
 
@@ -82,26 +83,27 @@ namespace BetterMods.Licensing
 
         /// <summary>Everything above the text: <see cref="NameVtml"/> and <see cref="DetailsVtml"/>.</summary>
         /// <param name="info">The license.</param>
+        /// <param name="texts">Its texts as they are shown.</param>
         /// <param name="kind">Why it is asked about.</param>
         /// <param name="changed">The player accepted another license of this mod before.</param>
         /// <param name="dependents">The names of the mods that go off with it, or null.</param>
-        public static string HeaderVtml(LicenseInfo info, LicensePromptKind kind, bool changed, IReadOnlyList<string> dependents = null)
+        public static string HeaderVtml(LicenseInfo info, LicenseTexts texts, LicensePromptKind kind, bool changed, IReadOnlyList<string> dependents = null)
         {
-            return NameVtml(info) + "\n" + DetailsVtml(info, kind, changed, dependents);
+            return NameVtml(info) + "\n" + DetailsVtml(info, texts, kind, changed, dependents);
         }
 
         public static string NameVtml(LicenseInfo info) => "<strong>" + Line(NameOf(info), 90) + "</strong>";
 
         /// <summary>What kind of license, its texts when there are two, whether it changed, and what declining does.</summary>
-        public static string DetailsVtml(LicenseInfo info, LicensePromptKind kind, bool changed, IReadOnlyList<string> dependents = null)
+        public static string DetailsVtml(LicenseInfo info, LicenseTexts texts, LicensePromptKind kind, bool changed, IReadOnlyList<string> dependents = null)
         {
             StringBuilder header = new StringBuilder();
             header.Append(Tr.T("License type: {0}", Line(info.Declaration.Type, 80)));
             if (changed) header.Append('\n').Append(Tr.T("The license of this mod has changed since you last accepted it."));
-            if (info.AgreementText != null)
+            if (texts.Agreement != null)
             {
                 header.Append('\n').Append(Tr.T("You are asked to accept two texts: the license ({0}) and the end user license agreement ({1}).", // tr: two file names
-                    Line(info.Declaration.BaseLicense, 60), Line(info.Declaration.EndUserAgreement, 60)));
+                    Line(texts.License.File, 60), Line(texts.Agreement.File, 60)));
             }
 
             header.Append('\n').Append(DeclineMeans(kind));
@@ -178,27 +180,57 @@ namespace BetterMods.Licensing
         // ---------------------------------------------------------------- the texts
 
         /// <summary>
-        /// The license, then the end user agreement, each starting on a page of its own. Never empty.
-        /// <paramref name="maxLines"/> is lowered on a large GUI scale.
+        /// The license, then the end user agreement, each as it is shown and starting on a page of its own. Never empty.
+        /// <paramref name="maxLines"/> is lowered on a large GUI scale. For <paramref name="breakLine"/> see <see cref="Split"/>.
         /// </summary>
-        public static List<LicensePage> Pages(LicenseInfo info, int columns = Columns, int maxLines = MaxLines)
+        public static List<LicensePage> Pages(LicenseTexts texts, int columns = Columns, int maxLines = MaxLines, Func<string, List<string>> breakLine = null)
         {
             List<LicensePage> pages = new List<LicensePage>();
-            Add(pages, 0, Tr.T("License ({0})", Line(info.Declaration.BaseLicense, 80)), info.BaseText, columns, maxLines); // tr: heading; {0} is a file name
-            if (info.AgreementText != null)
-            {
-                Add(pages, 1, Tr.T("End user license agreement ({0})", Line(info.Declaration.EndUserAgreement, 80)), info.AgreementText, columns, maxLines); // tr: heading; {0} is a file name
-            }
-
+            Add(pages, 0, LicenseHeading(texts), texts.License.Text, columns, maxLines, breakLine);
+            if (texts.Agreement != null) Add(pages, 1, AgreementHeading(texts), texts.Agreement.Text, columns, maxLines, breakLine);
             return pages;
         }
 
-        private static void Add(List<LicensePage> pages, int document, string heading, string text, int columns, int maxLines)
+        public static string LicenseHeading(LicenseTexts texts)
         {
-            foreach (string page in Split(text, columns, maxLines))
+            return Tr.T("License ({0})", Line(texts.License.File, 80)); // tr: heading; {0} is a file name
+        }
+
+        public static string AgreementHeading(LicenseTexts texts)
+        {
+            return Tr.T("End user license agreement ({0})", Line(texts.Agreement.File, 80)); // tr: heading; {0} is a file name
+        }
+
+        private static void Add(List<LicensePage> pages, int document, string heading, string text, int columns, int maxLines, Func<string, List<string>> breakLine)
+        {
+            foreach (string page in Split(Shown(text), columns, maxLines, breakLine))
             {
-                pages.Add(new LicensePage { Document = document, Heading = heading, Body = Vtml(page) });
+                pages.Add(new LicensePage { Document = document, Heading = heading, Body = Escape(page) });
             }
+        }
+
+        /// <summary>
+        /// The prompt's own VTML with breaks in the words that are too wide (<see cref="LongWordBreaks"/>): a
+        /// sentence in Chinese is one word to the game. Only for text whose sole tags are a <c>strong</c> around a
+        /// whole line.
+        /// </summary>
+        /// <param name="vtml">The text.</param>
+        /// <param name="breakLine">The pieces of a line, as it is shown; the second argument is whether it is bold.</param>
+        public static string BreakVtml(string vtml, Func<string, bool, List<string>> breakLine)
+        {
+            const string open = "<strong>";
+            const string close = "</strong>";
+
+            string[] lines = vtml.Split('\n');
+            for (int i = 0; i < lines.Length; i++)
+            {
+                bool bold = lines[i].StartsWith(open, StringComparison.Ordinal) && lines[i].EndsWith(close, StringComparison.Ordinal);
+                string line = bold ? lines[i].Substring(open.Length, lines[i].Length - open.Length - close.Length) : lines[i];
+                line = string.Join("\n", breakLine(line.Replace("&lt;", "<").Replace("&gt;", ">"), bold).ConvertAll(Escape));
+                lines[i] = bold ? open + line + close : line;
+            }
+
+            return string.Join("\n", lines);
         }
 
         /// <summary>
@@ -206,7 +238,14 @@ namespace BetterMods.Licensing
         /// characters, cut at line ends - inside a line only when that line alone does not fit. Joined with
         /// <c>\n</c> where a line ended, the pieces are the text again.
         /// </summary>
-        public static List<string> Split(string text, int columns, int maxLines)
+        /// <param name="text">As it is shown.</param>
+        /// <param name="columns">What a line holds, in average characters.</param>
+        /// <param name="maxLines">The most lines of a page.</param>
+        /// <param name="breakLine">
+        /// The pieces that a line has to be shown in, because of a word that is too wide (<see cref="LongWordBreaks"/>).
+        /// Each becomes a line of its own.
+        /// </param>
+        public static List<string> Split(string text, int columns, int maxLines, Func<string, List<string>> breakLine = null)
         {
             columns = Math.Max(10, columns);
             maxLines = Math.Max(1, maxLines);
@@ -222,10 +261,10 @@ namespace BetterMods.Licensing
                 used = 0;
             }
 
-            foreach (string line in (text ?? "").Split('\n'))
+            foreach ((string line, bool isOneLine) in Lines(text ?? "", breakLine))
             {
                 string rest = line;
-                int height = Height(rest, columns);
+                int height = isOneLine ? 1 : Height(rest, columns);
 
                 if (used > 0 && used + height > maxLines) EndPage();
                 while (height > maxLines)
@@ -244,6 +283,22 @@ namespace BetterMods.Licensing
 
             if (used > 0 || pages.Count == 0) EndPage();
             return pages;
+        }
+
+        /// <summary>The lines, and for the pieces of a word that was too wide that they take one line, whatever the average says.</summary>
+        private static IEnumerable<(string Line, bool IsOneLine)> Lines(string text, Func<string, List<string>> breakLine)
+        {
+            foreach (string line in text.Split('\n'))
+            {
+                List<string> pieces = breakLine?.Invoke(line);
+                if (pieces == null || pieces.Count < 2)
+                {
+                    yield return (line, false);
+                    continue;
+                }
+
+                foreach (string piece in pieces) yield return (piece, !piece.Contains(' '));
+            }
         }
 
         private static int Height(string line, int columns)
@@ -270,18 +325,20 @@ namespace BetterMods.Licensing
         private static int Width(char c) => c >= 0x1100 && c <= 0x11FF || c >= 0x2E80 ? 2 : 1;
 
         /// <summary>
-        /// Text from a mod as a VTML body that shows it as it is: line breaks and spaces kept, <c>&lt;</c> and
-        /// <c>&gt;</c> escaped, so there is no tag in it, hence no link and no formatting. (VTML does not
-        /// decode <c>&amp;amp;</c>, so a plain <c>&amp;</c> stays.)
+        /// Text from a mod with the characters the game can draw. Line breaks and spaces are kept.
+        /// <see cref="Escape"/> comes last, after everything that measures or cuts the text.
         /// </summary>
-        public static string Vtml(string text)
-        {
-            return ModUpdateRules.DisplayVtml((text ?? "").Replace("\t", "    ")).Replace("<", "&lt;").Replace(">", "&gt;");
-        }
+        private static string Shown(string text) => ModUpdateRules.DisplayVtml((text ?? "").Replace("\t", "    "));
+
+        /// <summary>
+        /// Makes text VTML that shows it as it is: there is no tag in it, hence no link and no formatting. (VTML
+        /// does not decode <c>&amp;amp;</c>, so a plain <c>&amp;</c> stays.)
+        /// </summary>
+        private static string Escape(string text) => text.Replace("<", "&lt;").Replace(">", "&gt;");
 
         private static string Line(string text, int maxLength)
         {
-            return ModUpdateRules.DisplayLine(text, maxLength).Replace("<", "&lt;").Replace(">", "&gt;");
+            return Escape(ModUpdateRules.DisplayLine(text, maxLength));
         }
 
         // ---------------------------------------------------------------- outcomes
