@@ -34,7 +34,8 @@ Add a `license` block under `custom` in your `modinfo.json`, and put the text fi
 | `baseLicense` | yes | The license text: a file in your mod |
 | `endUserAgreement` | no | A second text the player has to accept, such as an EULA |
 
-- **Field names** may be in any case.
+- **Field names** may be in any case. The file is read as the game reads it, so comments, trailing commas,
+  single quotes and unquoted names are fine.
 - **Zip and folder mods only.** A loose `.dll` or `.cs` has no `modinfo.json`, so it cannot declare one.
 - **Paths** are relative to the mod's root, with `/` between folders (`legal/EULA.txt`). Not allowed:
   absolute paths, `..`, `:`, backslashes, and names Windows reserves (`con.txt`).
@@ -61,6 +62,13 @@ Only for a license the player has not accepted yet:
 | Joining a server, including mods the game downloaded for that server | The player does not join |
 | In a world, for a mod that only turned out to be needed while joining | The player is told to leave the world |
 
+**With an `endUserAgreement`** the window names both files and has a button for each. **Accept** stays inactive,
+and says why, until the first page of both was on screen. **Decline** always works.
+
+**Mods that need yours** go off with it when the player declines, and so do the ones that need those: the game
+does not start a world with an unmet dependency. The window lists them by name first. If another version of your
+mod is switched on as well, needs no answer and is new enough for them, that one is used instead and they stay on.
+
 Closing the window without an answer records nothing. Escape never accepts, and nothing is preselected.
 At game start **Not now** leaves the mod on, and the player is asked again at the next check.
 
@@ -86,7 +94,7 @@ A mistake in the declaration never keeps a mod from loading. If a required field
 allowed, or a text is missing, empty or too large:
 
 - The mod installs and loads as if it declared nothing, and the player is **not** asked.
-- Nothing is recorded, and the API says `unreadable`.
+- Nothing is recorded, and the API says `unreadable`. The same goes for a `modinfo.json` that cannot be read.
 - `client-main.log` has one error with your mod id, version and the reason.
 
 So check the log, and see the prompt yourself, before you publish. The same holds if BetterMods' own check
@@ -109,10 +117,11 @@ license, changes the record or opens the prompt.
 | `not-accepted` | A license is declared, and the player never accepted one of this mod |
 | `changed` | The player accepted another license of this mod, not this one |
 | `not-declared` | No license is declared. Also for a loose `.dll` or `.cs` mod, and for BetterMods itself |
-| `unreadable` | The declaration or the check is broken; the player was not asked |
+| `unreadable` | The declaration, the mod's files or the check are broken; the player was not asked |
 | `unknown-mod` | No such mod is installed |
 
-- **Which copy.** In a world: the version that is really loaded. In the main menu: the version the game
+- **Which copy.** In a world: the version that is really loaded, with the license it had when the world
+  started, even if its file was updated or deleted since. In the main menu: the version the game
   would load, or the newest installed one when the mod is off.
 - **When.** Reliable from `ModSystem.Start` on; the simplest place is `StartClientSide`. In `StartPre`,
   before BetterMods' own ran, it answers as in the main menu.
@@ -201,7 +210,10 @@ What that means in practice:
 
 - **Singleplayer, BetterMods not installed.** The game does not start the world, names the missing mod
   and offers to download it.
-- **Singleplayer, BetterMods installed but switched off.** The world starts without your mod.
+- **Singleplayer, BetterMods installed but switched off.** The same: to the game, a mod that is switched off
+  is missing. The world does not start, and the download screen appears. That screen switches BetterMods back on
+  if the installed version is exactly the one you list. If it is newer, the player has to switch BetterMods on,
+  or your mod off, on the mods screen.
 - **Joining a server.** A client-only mod is left out, and the player joins without it. If the server
   needs your mod too, the join fails with a list of mods with errors; your mod is on it, BetterMods is
   not, and the game does not offer to download BetterMods there.

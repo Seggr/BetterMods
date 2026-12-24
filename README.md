@@ -891,7 +891,11 @@ never ask.
 - **When:** before BetterMods installs such a mod, before you switch it on or apply a profile that has
   it on, and when the game starts, a world starts or you join a server with one you have not answered
   yet - for example a zip you copied into the Mods folder.
-- **Decline** leaves the mod uninstalled or switched off. When joining a server it means not joining.
+- **Two texts:** some mods add an end user license agreement. The window has a button for each text, and
+  **Accept** becomes active once you have opened both.
+- **Decline** leaves the mod uninstalled or switched off. Mods that need it are switched off as well, since
+  the game would not start a world without it; the window names them first. When joining a server it means
+  not joining.
 - **Closing the window** accepts nothing. **Not now** at game start leaves the mod on and asks again later.
 - **What is kept:** what you accepted and when, in `ModConfig\BetterMods\license-acceptances.json` on your
   computer. It is never sent anywhere. Delete the file to be asked again.
