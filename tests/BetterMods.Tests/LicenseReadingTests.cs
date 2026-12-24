@@ -50,6 +50,42 @@ namespace BetterMods.Tests
             Assert.True(reading.CanAccept);
         }
 
+        [Theory]
+        [InlineData(1)]
+        [InlineData(2)]
+        public void DetailsOnAPageOfTheirOwn_OpenNoText(int texts)
+        {
+            LicenseInfo info = new LicenseInfo
+            {
+                ModId = "alpha",
+                BaseText = "license text",
+                AgreementText = texts == 2 ? "agreement text" : null,
+                Declaration = new LicenseDeclaration { Type = "Proprietary", BaseLicense = "LICENSE.txt", EndUserAgreement = texts == 2 ? "EULA.txt" : null }
+            };
+            LicenseReading reading = new LicenseReading(LicensePromptText.WithDetails("details", LicensePromptText.Pages(info)));
+
+            reading.Shown();
+            Assert.Equal("details", reading.Current.Body);
+            Assert.Equal(texts, reading.Documents);
+            Assert.False(reading.CanAccept);
+            Assert.Equal(texts, reading.Unopened().Count);
+
+            reading.Open(0);
+            Assert.Equal("license text", reading.Current.Body);
+            reading.Shown();
+            Assert.Equal(texts == 1, reading.CanAccept);
+            if (texts == 1) return;
+
+            reading.Open(1);
+            Assert.Equal("agreement text", reading.Current.Body);
+            reading.Shown();
+            Assert.True(reading.CanAccept);
+
+            reading.Turn(-5);
+            reading.Shown();
+            Assert.True(reading.CanAccept);
+        }
+
         [Fact]
         public void Turning_StaysInside()
         {

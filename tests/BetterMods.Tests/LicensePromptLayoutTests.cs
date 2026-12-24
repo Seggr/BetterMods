@@ -30,7 +30,7 @@ namespace BetterMods.Tests
                 Declaration = new LicenseDeclaration { Type = new string('t', 200), BaseLicense = new string('b', 200), EndUserAgreement = new string('e', 200) }
             };
             string[] dependents = Enumerable.Range(0, 30).Select(i => new string('d', 80)).ToArray();
-            string blocked = LicensePromptText.AcceptBlockedVtml(new[] { LicensePromptText.Pages(info)[1].Heading });
+            string blocked = LicensePromptText.AcceptBlockedVtml(LicensePromptText.Pages(info).ConvertAll(page => page.Heading));
 
             LicensePromptLayout layout = LicensePromptLayout.Fit(540.0,
                 HeightOf(LicensePromptText.HeaderVtml(info, LicensePromptKind.WorldStart, true, dependents)),

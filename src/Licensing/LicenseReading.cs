@@ -6,14 +6,15 @@ namespace BetterMods.Licensing
     /// <summary>
     /// Where the player is in the texts of one license, and which of them they have opened. A license can only
     /// be accepted once the first page of every text was on screen: the agreement comes after the license, and
-    /// someone who never turns the page would accept a text they do not know is there. Pure.
+    /// someone who never turns the page would accept a text they do not know is there. A page with the prompt's
+    /// own details (<see cref="LicensePage.Details"/>) opens no text. Pure.
     /// </summary>
     public sealed class LicenseReading
     {
         private readonly IReadOnlyList<LicensePage> pages;
         private readonly HashSet<int> opened = new HashSet<int>();
 
-        /// <param name="pages">In order, the pages of each document together. Not empty.</param>
+        /// <param name="pages">In order, the pages of each document together, after the details if they have a page. At least one document.</param>
         public LicenseReading(IReadOnlyList<LicensePage> pages)
         {
             this.pages = pages;
@@ -30,7 +31,7 @@ namespace BetterMods.Licensing
         /// <summary><see cref="Page"/> is on screen.</summary>
         public void Shown()
         {
-            if (Page == FirstPageOf(Current.Document)) opened.Add(Current.Document);
+            if (Current.Document != LicensePage.Details && Page == FirstPageOf(Current.Document)) opened.Add(Current.Document);
         }
 
         public void Turn(int by) => Page = Math.Clamp(Page + by, 0, pages.Count - 1);

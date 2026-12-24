@@ -5,7 +5,7 @@ namespace BetterMods.Gui
     /// <summary>
     /// The heights of a license prompt, unscaled: whatever its header says, Decline and Accept stay inside the
     /// game window. Where the header leaves too little room for the text, only the mod's name keeps its place
-    /// and the rest of the header scrolls with the text. Pure.
+    /// and the rest of the header gets a page of its own before it. Pure.
     /// </summary>
     internal sealed class LicensePromptLayout
     {
@@ -35,7 +35,7 @@ namespace BetterMods.Gui
             Height = height;
         }
 
-        /// <summary>Only the mod's name is above the text; the rest of the header is in it.</summary>
+        /// <summary>Only the mod's name is above the text; the rest of the header has its own page.</summary>
         public bool HeaderScrolls { get; }
 
         public double HeaderHeight { get; }

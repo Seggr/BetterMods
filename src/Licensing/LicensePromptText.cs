@@ -48,7 +48,10 @@ namespace BetterMods.Licensing
     /// <summary>One page of the license texts: the heading of its document and a piece of its text, both VTML.</summary>
     public sealed class LicensePage
     {
-        /// <summary>Which text it belongs to: 0 for the license, 1 for the agreement.</summary>
+        /// <summary>For <see cref="Document"/>: what the prompt itself says, no text of the mod.</summary>
+        public const int Details = -1;
+
+        /// <summary>Which text it belongs to: 0 for the license, 1 for the agreement, or <see cref="Details"/>.</summary>
         public int Document;
 
         public string Heading;
@@ -113,8 +116,16 @@ namespace BetterMods.Licensing
             return header.ToString();
         }
 
-        /// <summary>The first page where there is no room for the details above it: they come first, and scroll with it.</summary>
-        public static string WithDetails(string details, string body) => details + "\n----------\n\n" + body;
+        /// <summary>
+        /// The pages where there is no room for the details above the text: a page of their own comes first, so
+        /// that each text still starts at the top of its page.
+        /// </summary>
+        public static List<LicensePage> WithDetails(string details, List<LicensePage> pages)
+        {
+            List<LicensePage> all = new List<LicensePage> { new LicensePage { Document = LicensePage.Details, Heading = Title(1, 1), Body = details } };
+            all.AddRange(pages);
+            return all;
+        }
 
         /// <summary>"Name 1.2.3", not escaped.</summary>
         public static string NameOf(LicenseInfo info)

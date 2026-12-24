@@ -34,13 +34,12 @@ namespace BetterMods.Gui
 
         private readonly LicensePromptKind kind;
         private readonly string header;
-        private readonly string details;
         private readonly List<LicensePage> pages;
         private readonly LicenseReading reading;
         private readonly double scale;
         private readonly LicensePromptLayout layout;
 
-        /// <summary>The rows with a button for each text, and the line that says why Accept is inactive. Only with two texts.</summary>
+        /// <summary>The rows with a button for each text, with two texts, and the line that says why Accept is inactive.</summary>
         private readonly double openHeight;
         private readonly double blockedHeight;
 
@@ -77,13 +76,22 @@ namespace BetterMods.Gui
             string name = LicensePromptText.NameVtml(info);
             string whole = LicensePromptText.HeaderVtml(info, kind, changed, dependents);
             layout = LicensePromptLayout.Fit(windowHeight / scale, HeightOf(whole), HeightOf(name), openHeight, blockedHeight);
+            if (layout.HeaderScrolls)
+            {
+                // The details are on screen first, so no text is open yet.
+                List<string> headings = new List<string> { LicensePromptText.Pages(info)[0].Heading };
+                if (info.AgreementText != null) headings.Add(LicensePromptText.Pages(info)[^1].Heading);
+                blockedHeight = HeightOf(LicensePromptText.AcceptBlockedVtml(headings)) + Gap;
+                layout = LicensePromptLayout.Fit(windowHeight / scale, HeightOf(whole), HeightOf(name), openHeight, blockedHeight);
+            }
+
             header = layout.HeaderScrolls ? name : whole;
-            details = layout.HeaderScrolls ? LicensePromptText.DetailsVtml(info, kind, changed, dependents) : null;
 
             // Half of what the largest texture holds: the lines are counted by average character widths.
             int maxLines = (int)(ClippedList.MaxContentHeight(scale) / (FontSize * LineHeight) / 2.0);
             int columns = (int)(LicensePromptText.Columns * (BodyWidth / (PreferredWidth - ScrollbarGutter)));
             pages = LicensePromptText.Pages(info, columns, Math.Min(LicensePromptText.MaxLines, maxLines));
+            if (layout.HeaderScrolls) pages = LicensePromptText.WithDetails(LicensePromptText.DetailsVtml(info, kind, changed, dependents), pages);
             reading = new LicenseReading(pages);
         }
 
@@ -127,7 +135,7 @@ namespace BetterMods.Gui
             composer.AddInset(insetBounds)
                 .AddVerticalScrollbar(value => OnScroll(composer, value), ElementStdBounds.VerticalScrollbar(insetBounds), ScrollbarKey)
                 .BeginClip(clipBounds)
-                .AddRichtext(details != null && reading.Page == 0 ? LicensePromptText.WithDetails(details, shown.Body) : shown.Body, BodyFont(), bodyBounds, BodyKey)
+                .AddRichtext(shown.Body, BodyFont(), bodyBounds, BodyKey)
                 .EndClip();
             y += layout.BodyHeight + LicensePromptLayout.InsetPadding + Gap;
 
